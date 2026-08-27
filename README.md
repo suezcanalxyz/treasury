@@ -1,8 +1,18 @@
-# PumpPortal WS Signal Engine
+# Treasury
 
-Real-time WebSocket signal engine for Solana pump.fun token launches: ingests live create/trade events, scores each mint through a multi-stage decision pipeline (micro gate → watchlist → entry gate → runner/exit), and can route trade execution through PumpPortal's Lightning Transaction API. Ships with structured JSON logging, a live HTTP dashboard, and a deterministic replay harness for testing gate logic against recorded event streams.
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Solana](https://img.shields.io/badge/Solana-mainnet-14F195?logo=solana&logoColor=black)](https://solana.com)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+
+Built to answer: can a stream of noisy on-chain events be turned into a disciplined, unit-testable trading decision — not a gut call? Treasury is a real-time WebSocket signal engine for Solana pump.fun token launches: it ingests live create/trade events, scores each mint through a multi-stage decision pipeline (micro gate → watchlist → entry gate → runner/exit), and can route trade execution through PumpPortal's Lightning Transaction API. Ships with structured JSON logging, a live HTTP dashboard, and a deterministic replay harness for testing gate logic against recorded event streams.
 
 > Educational / research project demonstrating real-time stream processing, stateful decision-gate design, and exchange API integration. Not financial advice; trading memecoins carries high risk of total loss.
+
+## Live token chart, engine markers overlaid
+SB = signal buy, SS = signal sell — captured from the dashboard's linked chart view:
+
+![dashboard example 1](docs/dashboard-1.png)
+![dashboard example 2](docs/dashboard-2.png)
 
 ## Architecture
 - **Ingestion** (`src/ws/PumpPortalClient.js`, `src/engine/SubscriptionManager.js`) — WebSocket client subscribing to per-mint create/trade streams with backpressure-aware batching (`TRACKING_*` limits).
@@ -10,12 +20,6 @@ Real-time WebSocket signal engine for Solana pump.fun token launches: ingests li
 - **Decision** (`src/decision/DecisionEngine.js`, `DecisionConfig.js`) — pure, config-driven gate functions (micro → watchlist → entry → early-sell/runner) so thresholds can be tuned or unit-tested without touching I/O.
 - **Trading** (`src/trading/PumpPortalTrader.js`, `PositionManager.js`, `RiskManager.js`, `Wallet.js`) — position sizing, take-profit/stop-loss/trailing exit policy, trade requests via PumpPortal Lightning API, confirmation via Helius (primary) / QuickNode (fallback).
 - **Observability** (`src/http/server.js` + `dashboard.html`, `src/logger.js`, `src/loggers/*`) — JSON-line event log for every pipeline step, `/state` and `/state/:mint` HTTP endpoints, live dashboard polling every 3s.
-
-## Screenshots
-Live token chart with engine entry/exit markers (SB = signal buy, SS = signal sell) overlaid, sourced from the dashboard's linked chart view:
-
-![dashboard example 1](docs/dashboard-1.png)
-![dashboard example 2](docs/dashboard-2.png)
 
 ## Overview
 - WS PumpPortal handles `create` and `trade` feed (subscribeNewToken and subscribeTokenTrade) with payloads as documented by PumpPortal WebSocket (see official PumpPortal doc at https://pumpportal.io/docs/ws).

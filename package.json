@@ -1,5 +1,5 @@
 {
-  "name": "pumpportal-rugcheck-signal-engine",
+  "name": "treasury",
   "version": "0.1.0",
   "type": "module",
   "description": "Signal engine wiring PumpPortal WS with the Lightning Transaction API",
