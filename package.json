@@ -1,0 +1,21 @@
+{
+  "name": "pumpportal-rugcheck-signal-engine",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Signal engine wiring PumpPortal WS with the Lightning Transaction API",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "replay": "node scripts/replay.js",
+    "lint": "node --check src/index.js"
+  },
+  "dependencies": {
+    "@solana/web3.js": "^1.70.0",
+    "dotenv": "^16.4.0",
+    "node-fetch": "^3.3.2",
+    "ws": "^8.13.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

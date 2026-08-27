@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Signal Engine Dashboard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background:#020617; color:#f8fafc; }
+    header { padding: 16px; background:#0f172a; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #1e293b; }
+    main { padding: 16px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { padding: 10px 12px; border-bottom:1px solid #1e293b; text-align:left; vertical-align:top; font-size:0.9rem; }
+    th { background:#020617; color:#cbd5f5; font-weight:600; font-size:0.85rem; letter-spacing:0.05em; text-transform:uppercase; }
+    .chip { padding:2px 8px; border-radius:999px; font-size:0.7rem; background:#1d4ed8; margin-right:4px; display:inline-flex; align-items:center; }
+    .state-chip { background:#0ea5e9; color:#020617; font-weight:600; }
+    .decision-chip { background:#fbbf24; color:#020617; font-weight:600; }
+    .muted { color:#94a3b8; font-size:0.8rem; }
+    .log { font-family: "JetBrains Mono", "Fira Code", monospace; font-size:0.75rem; }
+    button { cursor:pointer; }
+    .mint-chip {
+      background: transparent;
+      border: 1px solid #1e293b;
+      color: #60a5fa;
+      font-family: "JetBrains Mono", "Fira Code", monospace;
+      font-size: 0.8rem;
+      padding: 4px 10px;
+      border-radius: 4px;
+    }
+    .mint-chip.copied {
+      border-color: #0f766e;
+      color: #0f766e;
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 style="margin:0; font-size:1.2rem">PumpPortal Signal Dashboard</h1>
+    <small>Data auto-refresh every 3 seconds</small>
+  </div>
+  <div>
+    <button onclick="fetchState()" style="padding:8px 16px; border-radius:6px; background:#2563eb; color:white; border:none;">Refresh</button>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>Wallet holdings</h2>
+    <div id="wallet-holdings-status" class="muted">Loading...</div>
+    <ul id="wallet-holdings-list" style="list-style:none; padding:0; margin:8px 0 0 0;"></ul>
+  </section>
+  <section>
+    <h2>Active tokens</h2>
+    <div id="no-data">Loading...</div>
+    <table id="state-table" style="display:none">
+      <thead>
+        <tr>
+          <th>Mint</th>
+          <th>Name</th>
+          <th>State</th>
+          <th>Decision</th>
+          <th>Metrics (8s)</th>
+          <th>Metrics (25s)</th>
+          <th>Holders</th>
+          <th>Dev sell</th>
+          <th>Position</th>
+        </tr>
+      </thead>
+      <tbody id="state-body"></tbody>
+    </table>
+  </section>
+  <section>
+    <h2>Open positions</h2>
+    <div id="positions-empty" class="muted">Loading...</div>
+    <div id="positions-list"></div>
+  </section>
+</main>
+<script>
+  const formatNumber = (value, precision = 2) => {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return "0.00";
+    return num.toFixed(precision);
+  };
+
+  const formatLevels = (levels) => {
+    if (!levels) return "-";
+    const tp = Number.isFinite(levels.tp) ? levels.tp.toFixed(4) : "-";
+    const sl = Number.isFinite(levels.sl) ? levels.sl.toFixed(4) : "-";
+    const trailing =
+      levels.trailing?.activation && Number.isFinite(levels.trailing.activation)
+        ? `${levels.trailing.activation.toFixed(4)} / stop ${levels.trailing.stop ?? "-"}`
+        : null;
+    return `tp ${tp}, sl ${sl}${trailing ? `, trailing ${trailing}` : ""}`;
+  };
+
+  const renderOpenPositions = (positions) => {
+    const list = document.getElementById("positions-list");
+    const empty = document.getElementById("positions-empty");
+    list.innerHTML = "";
+    if (!positions.length) {
+      empty.textContent = "No open positions";
+      return;
+    }
+    empty.textContent = `${positions.length} open ${
+      positions.length === 1 ? "position" : "positions"
+    }`;
+    positions.forEach((position) => {
+      const card = document.createElement("div");
+      card.style.padding = "8px 12px";
+      card.style.border = "1px solid #1e293b";
+      card.style.borderRadius = "6px";
+      card.style.marginBottom = "8px";
+      card.style.background = "#0f172a";
+      const title = document.createElement("div");
+      const name = position.name ?? position.symbol ?? null;
+      title.textContent = `${position.mint} ${name ? `(${name})` : ""}`.trim();
+      title.style.fontWeight = "600";
+      const body = document.createElement("div");
+      const entry = Number.isFinite(position.entryPrice) ? position.entryPrice.toFixed(4) : "-";
+      const tokens = Number.isFinite(position.entryTokenQty) ? Math.round(position.entryTokenQty) : "-";
+      const pnl =
+        Number.isFinite(position.pnlPct) && position.pnlPct !== null
+          ? `${(position.pnlPct * 100).toFixed(2)}%`
+          : "-";
+      const levels = formatLevels(position.levels);
+      body.textContent = `entry ${entry}, tokens ${tokens}, PnL ${pnl}, ${levels}`;
+      card.appendChild(title);
+      card.appendChild(body);
+      list.appendChild(card);
+    });
+  };
+
+  const formatMetrics = (metrics) => {
+    const events = Math.round(Number(metrics?.events ?? 0));
+    const unique = Math.round(Number(metrics?.uniqueNonDev ?? metrics?.uniqueTraders ?? 0));
+    const deltaMcap = formatNumber(metrics?.deltaMcap ?? 0);
+    const deltaCurve = formatNumber(metrics?.deltaCurve ?? 0);
+    return `events ${events}, uniq ${unique}, Δmcap ${deltaMcap}, Δcurve ${deltaCurve}`;
+  };
+
+  const formatHolders = (holdersProxy) => {
+    const proxy = Number.isFinite(Number(holdersProxy)) ? Math.round(Number(holdersProxy)) : null;
+    return proxy !== null ? `proxy ${proxy}` : "-";
+  };
+
+  const renderDevSell = (devSell) => {
+    if (!devSell) return '-';
+    if (devSell.absorbed) return 'absorbed';
+    if (devSell.lastSellTok) {
+      const amount = Math.round(Number(devSell.lastSellTok));
+      if (Number.isFinite(amount)) return `pending (${amount} tok)`;
+    }
+    return 'pending';
+  };
+
+  const formatPosition = (position) => {
+    if (!position) return '-';
+    const entry = Number(position.entryPriceProxy ?? position.entryPrice ?? 0);
+    const peak = Number(position.peakPriceProxy ?? entry);
+    const entryStr = Number.isFinite(entry) ? entry.toFixed(6) : '-';
+    const peakStr = Number.isFinite(peak) ? peak.toFixed(6) : '-';
+    const tokens = Number.isFinite(position.entryTokenQty)
+      ? `${Math.round(position.entryTokenQty)} tok`
+      : null;
+    return tokens
+      ? `entry ${entryStr}, peak ${peakStr}, ${tokens}`
+      : `entry ${entryStr}, peak ${peakStr}`;
+  };
+
+  const formatBalance = (value, precision = 2) => {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return "0.00";
+    return num.toFixed(precision);
+  };
+
+  const renderWalletHoldings = (holdings) => {
+    const status = document.getElementById("wallet-holdings-status");
+    const list = document.getElementById("wallet-holdings-list");
+    list.innerHTML = "";
+    if (!Array.isArray(holdings) || holdings.length === 0) {
+      status.textContent = "No holdings yet";
+      return;
+    }
+    status.textContent = `${holdings.length} tracked ${holdings.length === 1 ? "token" : "tokens"}`;
+    const sorted = holdings
+      .slice()
+      .sort((a, b) => Number(b.balance ?? 0) - Number(a.balance ?? 0));
+    sorted.forEach((entry) => {
+      const item = document.createElement("li");
+      item.style.display = "flex";
+      item.style.justifyContent = "space-between";
+      item.style.padding = "4px 0";
+      item.style.borderBottom = "1px solid #1e293b";
+      const mint = document.createElement("span");
+      mint.textContent = entry.mint;
+      mint.style.fontFamily = "JetBrains Mono, Fira Code, monospace";
+      mint.style.fontSize = "0.85rem";
+      mint.style.color = "#60a5fa";
+      const balance = document.createElement("span");
+      balance.textContent = `${formatBalance(entry.balance)} tok`;
+      balance.style.fontWeight = "600";
+      item.appendChild(mint);
+      item.appendChild(balance);
+      list.appendChild(item);
+    });
+  };
+
+  const deriveState = (token) => {
+    if (token?.state) return token.state;
+    if (token?.position) {
+      return token.position.exiting ? "EXITING" : "POSITION";
+    }
+    return "UNKNOWN";
+  };
+
+  const createMintButton = (mint) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mint-chip";
+    button.textContent = mint;
+    button.addEventListener("click", async () => {
+      const original = button.textContent;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(mint);
+          button.textContent = "Copied!";
+          button.classList.add("copied");
+          setTimeout(() => {
+            button.textContent = original;
+            button.classList.remove("copied");
+          }, 1200);
+        }
+      } catch (error) {
+        console.warn("clipboard copy failed", error);
+      }
+    });
+    return button;
+  };
+
+  const fetchState = async () => {
+    try {
+    const res = await fetch("/state");
+    if (!res.ok) throw new Error("non-ok response");
+    const data = await res.json();
+    const ownership = Array.isArray(data?.payload)
+      ? data.payload
+      : data?.payload
+        ? [data.payload]
+        : [];
+    const openPositions = Array.isArray(data?.openPositions) ? data.openPositions : [];
+    renderWalletHoldings(Array.isArray(data?.walletHoldings) ? data.walletHoldings : []);
+    renderOpenPositions(openPositions);
+      const table = document.getElementById("state-table");
+      const body = document.getElementById("state-body");
+      body.innerHTML = "";
+      if (!ownership.length) {
+        document.getElementById("no-data").innerText = "No tokens yet";
+        table.style.display = "none";
+        return;
+      }
+      document.getElementById("no-data").innerText = "";
+      table.style.display = "table";
+      const sortedTokens = ownership.slice().sort((a, b) => {
+        const aHasPosition = Boolean(a.position && a.position.entryConfirmed && !a.position.exiting);
+        const bHasPosition = Boolean(b.position && b.position.entryConfirmed && !b.position.exiting);
+        if (aHasPosition !== bHasPosition) return bHasPosition - aHasPosition;
+        const aState = a.state ?? "";
+        const bState = b.state ?? "";
+        if (aState !== bState) return aState.localeCompare(bState);
+        return (b.holdersProxy ?? 0) - (a.holdersProxy ?? 0);
+      });
+      sortedTokens.forEach((token) => {
+        const metrics8 = token.metrics8 ?? token.metrics?.metrics8 ?? {};
+        const metrics25 = token.metrics25 ?? token.metrics?.metrics25 ?? {};
+        const decision = token.decision?.decision ?? "-";
+        const reason = token.decision?.reason ?? "";
+        const state = deriveState(token);
+        const name = token.name ?? token.metadata?.name ?? token.metadata?.symbol ?? "unnamed";
+
+        const row = document.createElement("tr");
+
+        const mintCell = document.createElement("td");
+        mintCell.appendChild(createMintButton(token.mint));
+        row.appendChild(mintCell);
+
+        const nameCell = document.createElement("td");
+        nameCell.textContent = name;
+        row.appendChild(nameCell);
+
+        const stateCell = document.createElement("td");
+        const stateChip = document.createElement("span");
+        stateChip.className = "chip state-chip";
+        stateChip.textContent = state;
+        stateCell.appendChild(stateChip);
+        row.appendChild(stateCell);
+
+        const decisionCell = document.createElement("td");
+        const decisionChip = document.createElement("span");
+        decisionChip.className = "chip decision-chip";
+        decisionChip.textContent = decision;
+        decisionCell.appendChild(decisionChip);
+        if (reason) {
+          const reasonNode = document.createElement("div");
+          reasonNode.className = "muted";
+          reasonNode.textContent = reason;
+          decisionCell.appendChild(reasonNode);
+        }
+        row.appendChild(decisionCell);
+
+        const metrics8Cell = document.createElement("td");
+        metrics8Cell.className = "log";
+        metrics8Cell.textContent = formatMetrics(metrics8);
+        row.appendChild(metrics8Cell);
+
+        const metrics25Cell = document.createElement("td");
+        metrics25Cell.className = "log";
+        metrics25Cell.textContent = formatMetrics(metrics25);
+        row.appendChild(metrics25Cell);
+
+        const holdersCell = document.createElement("td");
+        holdersCell.textContent = formatHolders(token.holdersProxy);
+        row.appendChild(holdersCell);
+
+        const devSellCell = document.createElement("td");
+        devSellCell.textContent = renderDevSell(token.devSell);
+        row.appendChild(devSellCell);
+
+        const positionCell = document.createElement("td");
+        positionCell.textContent = formatPosition(token.position);
+        row.appendChild(positionCell);
+
+        body.appendChild(row);
+      });
+    } catch (err) {
+      console.error(err);
+      document.getElementById("no-data").innerText = "Error fetching state";
+      document.getElementById("state-table").style.display = "none";
+    }
+  };
+
+  setInterval(fetchState, 3000);
+  fetchState();
+</script>
+</body>
+</html>
