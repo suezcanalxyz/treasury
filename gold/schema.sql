@@ -243,3 +243,17 @@ REVOKE ALL ON treasury.treasury_feed_health,treasury.treasury_feed_backfill_audi
 GRANT SELECT,INSERT,UPDATE ON treasury.treasury_feed_health TO treasury_app;
 GRANT SELECT,INSERT ON treasury.treasury_feed_backfill_audit TO treasury_app;
 GRANT SELECT,INSERT,UPDATE ON treasury.treasury_gold_candle_1m TO treasury_app;
+
+
+-- Indicative public Gold API historical samples. They are not broker bid/ask
+-- and must never be referenced by the paper engine or MT5 executor.
+CREATE TABLE IF NOT EXISTS treasury.treasury_gold_reference_history (
+ source text NOT NULL CHECK(source IN('gold-api.com')),
+ observed_at timestamptz NOT NULL,
+ price_usd numeric NOT NULL CHECK(price_usd>0),
+ ingested_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(source,observed_at)
+);
+CREATE INDEX IF NOT EXISTS treasury_gold_reference_recent ON treasury.treasury_gold_reference_history(observed_at DESC);
+REVOKE ALL ON treasury.treasury_gold_reference_history FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT ON treasury.treasury_gold_reference_history TO treasury_app;
