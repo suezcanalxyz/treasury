@@ -117,8 +117,8 @@
       const status=document.getElementById('evidence-status'),button=evidenceForm.querySelector('button[type="submit"]');
       const file=evidenceForm.elements.image.files?.[0],prompt=evidenceForm.elements.prompt.value.trim();
       if(!file||!prompt){status.textContent='Select an image and enter a prompt.';return;}
-      if(file.size>1048576||file.size<32||!['image/png','image/jpeg'].includes(file.type)){
-        status.textContent='Use a PNG or JPEG smaller than 1 MiB.';return;
+      if(file.size>2097152||file.size<32||!['image/png','image/jpeg'].includes(file.type)){
+        status.textContent='Use a PNG or JPEG smaller than 2 MiB.';return;
       }
       button.disabled=true;status.textContent='Uploading securely…';
       try{
