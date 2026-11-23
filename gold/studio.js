@@ -66,24 +66,24 @@ ${active ? `<p><strong>${escape(active.title)}</strong> · revisione ${active.re
 ${state.halted ? ' · Limite drawdown raggiunto' : ''}</p>
 ${state.position ? `<p>${state.position.side === 'long' ? 'Long' : 'Short'} · ${state.position.ounces} oz · Entrata ${dollars(state.position.entry)}</p>` : ''}
 <ul>${state.trades.slice(0, 12).map(trade => `<li>${new Date(trade.closedAt).toISOString()} · ${escape(trade.reason)} · ${dollars(trade.pnl)}</li>`).join('')}</ul>` : ''}</section>
-<section><h2>Strategie e fine-tuning</h2><nav aria-label="Strategie"><a href="/?strategy=new">Nuova strategia</a>
+<section><h2 data-i18n="strategies">Strategies & tuning</h2><nav aria-label="Strategie"><a href="/?strategy=new" data-i18n="newStrategyLabel">Create new strategy</a>
 ${list.map(row => `<a href="/?strategy=${row.strategy_id}">${escape(row.title)}</a>`).join('')}</nav>
 <form method="post" action="/api/gold/actions">
 <input type="hidden" name="action" value="save"><input type="hidden" name="id" value="${selected?.strategy_id ?? ''}">
 <input type="hidden" name="revision" value="${selected?.revision ?? 0}">
-<label>Nome<input name="title" dir="auto" maxlength="120" required value="${escape(selected?.title??'MA Crossover · Starter')}"></label>
-${textarea('thesis', 'Ipotesi e osservazioni', selected?.thesis??'Preset sperimentale su incrocio di medie mobili; performance non validate.')}
-<div class="grid">${textarea('entry', 'Ingresso e invalidazione', selected?.entry_rules??'Ingresso solo dopo incrocio MA confermato alla chiusura candela.')}${textarea('exit', 'Uscita e gestione della posizione', selected?.exit_rules??'Uscita per target, stop loss, inversione o drawdown massimo.')}</div>
-${textarea('notes', 'Note di fine-tuning e risultati', selected?.tuning_notes)}
-<details open><summary>Parametri avanzati</summary><div class="grid">${Object.entries(parameters).map(([key,[label,min,max,seed,step]]) =>
+<label><span data-i18n="title">Strategy name</span><input name="title" dir="auto" maxlength="120" required value="${escape(selected?.title??'MA Crossover · Starter')}"></label>
+${textarea('thesis', '<span data-i18n="thesis">Hypothesis & observations</span>', selected?.thesis??'Preset sperimentale su incrocio di medie mobili; performance non validate.')}
+<div class="grid">${textarea('entry', '<span data-i18n="entry">Entry & invalidation</span>', selected?.entry_rules??'Ingresso solo dopo incrocio MA confermato alla chiusura candela.')}${textarea('exit', '<span data-i18n="exit">Exit & position management</span>', selected?.exit_rules??'Uscita per target, stop loss, inversione o drawdown massimo.')}</div>
+${textarea('notes', '<span data-i18n="tuning">Tuning notes & results</span>', selected?.tuning_notes)}
+<details open><summary data-i18n="advanced">Advanced parameters</summary><div class="grid">${Object.entries(parameters).map(([key,[label,min,max,seed,step]]) =>
   `<label>${label}<input required name="${key}" type="number" min="${min}" max="${max}" step="${step}" value="${selected?.settings?.[key] ?? seed}"></label>`).join('')}</div></details>
-<details><summary>Configurazione JSON e sorgente</summary>
+<details><summary data-i18n="configuration">Configuration and source</summary>
 <label>Carica configurazione <input type="file" accept=".json" data-import-target="textarea[name=config]" data-max-bytes="8000"><span role="status"></span></label>
 <label>Carica sorgente <input type="file" accept=".py,.mq5,.txt" data-import-target="textarea[name=script]" data-max-bytes="50000"><span role="status"></span></label>
 ${textarea('config', 'JSON da importare (sostituisce i parametri sopra se compilato)', '')}
 ${textarea('script', 'Sorgente .py o .mq5 da revisionare', selected?.source_script, 50_000)}</details>
-<button>Salva revisione</button></form>
-${history.length ? `<h3>Storico revisioni</h3>${history.map(row => `<details><summary>Revisione ${row.revision} · ${escape(row.created_at.toISOString())}</summary>
+<button data-i18n="saveRevision">Save strategy revision</button></form>
+${history.length ? `<h3 data-i18n="history">Revision history</h3>${history.map(row => `<details><summary>Revisione ${row.revision} · ${escape(row.created_at.toISOString())}</summary>
 <p dir="auto">${escape(row.thesis)}</p><p dir="auto">${escape(row.entry_rules)}</p><p dir="auto">${escape(row.exit_rules)}</p>
 <p dir="auto">${escape(row.tuning_notes)}</p><pre>${escape(JSON.stringify(row.settings, null, 2))}</pre>
 ${row.source_script ? `<pre dir="auto">${escape(row.source_script)}</pre>` : ''}</details>`).join('')}` : ''}</section><script src="/treasury-upload.js" defer></script>`;
