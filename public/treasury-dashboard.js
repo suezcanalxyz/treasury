@@ -12,9 +12,12 @@
   const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
   function aggregate(){
     const buckets=new Map();
-    for(const p of data.points||[]){
+    const referenceMode=data.displaySource==='reference';
+    const observations=referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(data.points||[]).map(p=>({t:p.t,mid:(p.bid+p.ask)/2}));
+    for(const p of observations){
+      if(!Number.isFinite(p.t)||!Number.isFinite(p.mid))continue;
       const ts=Math.floor(p.t/(timeframe*60000))*timeframe*60000;
-      buckets.set(ts,{t:ts,observedAt:p.t,mid:(p.bid+p.ask)/2,low:p.bid,high:p.ask});
+      buckets.set(ts,{t:ts,observedAt:p.t,mid:p.mid,low:p.mid,high:p.mid});
     }
     return [...buckets.values()].sort((a,b)=>a.t-b.t).slice(-280);
   }
@@ -22,11 +25,19 @@
     const box=canvas.getBoundingClientRect(), w=Math.max(320,box.width),h=Math.max(280,box.height);
     const ratio=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
     ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
-    const bars=aggregate();empty.hidden=bars.length>=2;
+    const bars=aggregate();empty.hidden=bars.length>=1;
     const pad={l:18,r:75,t:25,b:40},pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='11px ui-monospace,monospace';
-    if(bars.length<2){for(let i=0;i<5;i++){const y=pad.t+i*ph/4;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();}return;}
+    if(bars.length<2){
+      for(let i=0;i<5;i++){const y=pad.t+i*ph/4;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();}
+      if(bars.length===1){
+        const y=pad.t+ph/2;ctx.strokeStyle='#d3ac60';ctx.lineWidth=2;
+        ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(pad.l+pw,y);ctx.stroke();
+        ctx.fillStyle='#d3ac60';ctx.fillText(bars[0].mid.toFixed(2),w-pad.r+7,y+4);
+      }
+      return;
+    }
     const fast=ma(bars,Math.max(2,Math.round(Number(data.fast)||10))),slow=ma(bars,Math.max(3,Math.round(Number(data.slow)||30)));
     const vals=[...bars.map(b=>b.mid),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
     let min=Math.min(...vals),max=Math.max(...vals),margin=Math.max(.2,(max-min)*.15);min-=margin;max+=margin;
@@ -67,7 +78,7 @@
   canvas.addEventListener('mousemove',e=>{const bars=aggregate();if(!bars.length)return;const rect=canvas.getBoundingClientRect();hover=Math.max(0,Math.min(bars.length-1,Math.round((e.clientX-rect.left-18)/(rect.width-93)*(bars.length-1))));draw();});
   canvas.addEventListener('mouseleave',()=>{hover=-1;draw();});
   canvas.addEventListener('click',event=>{
-    if(typeof window.TreasuryOpenChartNote!=='function')return;
+    if(data.displaySource!=='broker'||typeof window.TreasuryOpenChartNote!=='function')return;
     const bars=aggregate();
     if(bars.length<2)return;
     const rect=canvas.getBoundingClientRect();
@@ -103,6 +114,17 @@
       if(!payload?.ok||!Array.isArray(payload.points))throw new Error('Invalid market snapshot');
       data.points=payload.points.filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.bid)
         &&Number.isFinite(p.ask)&&p.bid>0&&p.ask>=p.bid).sort((a,b)=>a.t-b.t);
+      const ref=payload.reference;
+      data.referencePoints=(payload.referencePoints||[]).filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.price)&&p.price>0)
+        .sort((a,b)=>a.t-b.t);
+      if(ref?.fresh && Number.isFinite(ref.price)){
+        const t=Date.parse(ref.updatedAt);
+        if(Number.isFinite(t)&&!data.referencePoints.some(p=>p.t===t))
+          data.referencePoints.push({t,price:ref.price});
+      }
+      const brokerFresh=Boolean(payload.quote?.fresh&&payload.feed?.heartbeatFresh&&payload.feed?.state==='connected');
+      const refFresh=Boolean(ref?.fresh&&!brokerFresh);
+      data.displaySource=brokerFresh?'broker':refFresh?'reference':'none';
       const quote=payload.quote;
       const headerPrice=document.getElementById('gold-current-price');
       const chartPrice=document.getElementById('gold-chart-price');
@@ -110,15 +132,17 @@
       const status=document.getElementById('gold-feed-status');
       const tick=document.getElementById('gold-last-tick');
       const detail=document.getElementById('gold-status-text');
-      const mid=quote?(Number(quote.bid)+Number(quote.ask))/2:NaN;
+      const mid=brokerFresh?(Number(quote.bid)+Number(quote.ask))/2:refFresh?Number(ref.price):NaN;
       const text=usd(mid);
       if(headerPrice)headerPrice.textContent=text;
       if(chartPrice)chartPrice.textContent=text;
-      if(bidAsk)bidAsk.textContent=quote?`Bid ${usd(quote.bid)} · Ask ${usd(quote.ask)}`:'Broker quote unavailable';
-      if(tick)tick.textContent=quote?.tickAt?quote.tickAt.slice(0,19).replace('T',' ')+' UTC':'—';
-      const fresh=Boolean(quote?.fresh&&payload.feed?.heartbeatFresh);
-      if(status){status.textContent=fresh?'MT5 LIVE':'MT5 OFFLINE';status.className='status '+(fresh?'positive':'neutral');}
-      if(detail)detail.textContent=fresh?'BROKER FEED LIVE':'OFFLINE / STALE';
+      if(bidAsk)bidAsk.textContent=brokerFresh?`Broker bid ${usd(quote.bid)} · ask ${usd(quote.ask)}`:refFresh?'Indicative USD / troy oz · no broker bid/ask':'Price unavailable';
+      const stamp=brokerFresh?quote.tickAt:refFresh?ref.updatedAt:null;
+      if(tick)tick.textContent=stamp?stamp.slice(0,19).replace('T',' ')+' UTC':'—';
+      if(status){status.textContent=brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';status.className='status '+(brokerFresh?'positive':refFresh?'neutral':'negative');}
+      const source=document.getElementById('gold-source-label');
+      if(source)source.textContent=brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';
+      if(detail)detail.textContent=brokerFresh?'BROKER FEED LIVE':refFresh?'REFERENCE ONLY · NOT EXECUTABLE':'OFFLINE / STALE';
       if(canvas.offsetParent)draw();
     }catch(error){
       const status=document.getElementById('gold-feed-status');
