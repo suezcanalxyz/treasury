@@ -3,11 +3,30 @@ import pg from 'pg';
 let pool;
 
 export function database() {
-  if (!process.env.TREASURY_DATABASE_URL) throw new Error('Storage unavailable');
+  const connectionString = process.env.TREASURY_DATABASE_URL;
+  if (!connectionString) throw new Error('Storage unavailable');
+
+  // Do not let URL sslmode parameters override node-postgres TLS verification.
+  const url = new URL(connectionString);
+  if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
+    throw new Error('Invalid PostgreSQL URL');
+  }
+  if (['disable', 'allow', 'prefer'].includes(url.searchParams.get('sslmode'))) {
+    throw new Error('PostgreSQL TLS verification must not be disabled');
+  }
+  for (const key of ['sslmode', 'sslrootcert', 'sslcert', 'sslkey']) {
+    url.searchParams.delete(key);
+  }
+  const ca = process.env.TREASURY_DB_CA_PEM?.replace(/\\n/g, '\n').trim();
   pool ??= new pg.Pool({
-    connectionString: process.env.TREASURY_DATABASE_URL,
-    max: 2,
-    connectionTimeoutMillis: 3000,
+    connectionString: url.toString(),
+    ssl: {
+      rejectUnauthorized: true,
+      servername: url.hostname,
+      ...(ca ? { ca } : {}),
+    },
+    max: 1,
+    connectionTimeoutMillis: 5000,
     statement_timeout: 5000,
   });
   return pool;
