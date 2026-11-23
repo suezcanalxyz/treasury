@@ -17,7 +17,7 @@ async function jsonBody(req) {
 }
 function proposeFromPrompt(prompt) {
   // Text-only parser: never claim that pixels have been analyzed.
-  const find = (regex) => {const m=prompt.match(regex);return m?Number(m[1]):null;};
+  const find = (regex) => {const m=prompt.match(regex);return m?Number(m[1].replace(',','.')):null;};
   const stop = find(/(?:stop\s*loss|\bsl\b)\s*[:=]?\s*(\d+(?:\.\d+)?)/i);
   const target = find(/(?:take\s*profit|\btp\b)\s*[:=]?\s*(\d+(?:\.\d+)?)/i);
   const time = prompt.match(/(?:entry\s*(?:time|at)|enter\s*at)\s*[:=]?\s*([01]\d|2[0-3]):([0-5]\d)/i);
@@ -63,11 +63,11 @@ export default async function research(req,res) {
       res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true,id:saved.id}));
     }
     if(body.action==='upload'){
-      const filename=String(body.filename||'').slice(0,120),prompt=String(body.prompt||'').trim();
+      const filename=String(body.filename||'').replace(/[\\/\\\\\\x00-\\x1f]/g,'_').slice(0,120),prompt=String(body.prompt||'').trim();
       const type=String(body.mime_type||'');
       const encoded=String(body.image||'');
       if(!['image/png','image/jpeg'].includes(type)||prompt.length<1||prompt.length>5000||
-        !/^[a-z0-9 _().-]{1,120}$/i.test(filename) || !/^[a-zA-Z0-9+/]*={0,2}$/.test(encoded))throw new RangeError('Invalid upload');
+        !/^[\\p{L}\\p{N} _().-]{1,120}$/u.test(filename) || !/^[a-zA-Z0-9+/]*={0,2}$/.test(encoded))throw new RangeError('Invalid upload');
       const bytes=Buffer.from(encoded,'base64');
       if(bytes.length<32||bytes.length>1048576)throw new RangeError('Max image size 1 MiB');
       const png=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
