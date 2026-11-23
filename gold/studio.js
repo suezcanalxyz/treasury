@@ -34,8 +34,10 @@ export async function studio(query, req) {
       db.query('SELECT l.*,s.title FROM treasury.treasury_demo_leg l JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) WHERE l.demo_id=$1 ORDER BY l.slot_number',[viewingSession.id]),
       db.query('SELECT slot_number,previous_strategy_id,strategy_id,revision,reason,created_at FROM treasury.treasury_demo_rotation WHERE demo_id=$1 ORDER BY created_at DESC LIMIT 20',[viewingSession.id])
     ]):[{rows:[]},{rows:[]}];
+    const {rows:performanceLegs}=await db.query(
+      'SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,d.stopped_at FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE d.author_subject=$1 AND d.stopped_at IS NOT NULL ORDER BY d.started_at DESC LIMIT 200',[subject]);
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'));
-    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,notice:notices.get(query.get('result'))||''});
+    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');
