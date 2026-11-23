@@ -55,11 +55,11 @@ export default async function actions(req, res) {
       const config = form.get('config')?.trim();
       const settings = validateSettings(config ? JSON.parse(config) : Object.fromEntries(form));
       const inserted = await database().query(
-        `INSERT INTO treasury_strategy_revision
+        `INSERT INTO treasury.treasury_strategy_revision
          (strategy_id, revision, title, thesis, entry_rules, exit_rules, tuning_notes, source_script, settings, author_subject)
          SELECT $1::uuid,$2::int+1,$3,$4,$5,$6,$7,$8,$9,$10
          WHERE $2::int=0 OR EXISTS (
-           SELECT 1 FROM treasury_strategy_revision WHERE strategy_id=$1::uuid AND revision=$2::int
+           SELECT 1 FROM treasury.treasury_strategy_revision WHERE strategy_id=$1::uuid AND revision=$2::int
          ) ON CONFLICT DO NOTHING RETURNING revision`,
         [id, revision, title, ...fields, JSON.stringify(settings), subject],
       );
@@ -69,8 +69,8 @@ export default async function actions(req, res) {
       const capital = form.get('capital') || '';
       if (!existing || !revision || !/^\d{1,10}(\.\d{1,2})?$/.test(capital) || Number(capital) <= 0) throw new RangeError();
       const started = await database().query(
-        `INSERT INTO treasury_demo (id,strategy_id,revision,capital_usd,author_subject)
-         SELECT $1,strategy_id,revision,$4,$5 FROM treasury_strategy_revision
+        `INSERT INTO treasury.treasury_demo (id,strategy_id,revision,capital_usd,author_subject)
+         SELECT $1,strategy_id,revision,$4,$5 FROM treasury.treasury_strategy_revision
          WHERE strategy_id=$2 AND revision=$3 ON CONFLICT DO NOTHING`,
         [randomUUID(), existing, revision, capital, subject],
       );
@@ -79,7 +79,7 @@ export default async function actions(req, res) {
     if (action === 'stop') {
       const id = form.get('demo');
       if (!uuid.test(id || '')) throw new RangeError();
-      await database().query('UPDATE treasury_demo SET stopped_at=now() WHERE id=$1 AND stopped_at IS NULL', [id]);
+      await database().query('UPDATE treasury.treasury_demo SET stopped_at=now() WHERE id=$1 AND stopped_at IS NULL', [id]);
       return go(res, '/?result=stopped');
     }
     throw new RangeError();
