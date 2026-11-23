@@ -1,4 +1,5 @@
 import { authorizedFeed,validateTick,readJsonBody } from '../../gold/feed-policy.js';
+import {persistMinuteCandles} from '../../gold/minute-candles.js';
 import { securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
 import { advancePaper } from '../../gold/paper.js';
@@ -29,6 +30,7 @@ export default async function ingestQuote(req, res) {
         await db.query('COMMIT');
         res.statusCode=204;return res.end();
       }
+      await persistMinuteCandles(db,[{symbol,bid,ask,tickAt:tick}]);
       const current=await db.query(`INSERT INTO treasury.treasury_gold_quote AS quote_target
         (singleton,symbol,bid,ask,tick_at) VALUES(true,$1,$2,$3,$4)
         ON CONFLICT(singleton) DO UPDATE SET symbol=excluded.symbol,bid=excluded.bid,
