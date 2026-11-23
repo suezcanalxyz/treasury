@@ -67,6 +67,8 @@
   }
   document.querySelectorAll('[data-panel]').forEach(b=>b.addEventListener('click',()=>openPanel(b.dataset.panel)));
   document.querySelectorAll('[data-open-editor]').forEach(b=>b.addEventListener('click',()=>openPanel('editor')));
+  document.querySelectorAll('[data-show-editor]').forEach(link=>link.addEventListener('click',()=>openPanel('editor')));
+  if(new URLSearchParams(location.search).get('strategy')==='new' || (location.hash==='#strategy-lab' && !new URLSearchParams(location.search).get('strategy'))) openPanel('editor');
   window.addEventListener('resize',draw);
   draw();
 })();

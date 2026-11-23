@@ -46,6 +46,18 @@ export default async function actions(req, res) {
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');
     const revision = Number(form.get('revision') || 0);
     if (!Number.isSafeInteger(revision) || revision < 0 || revision >= 2147483647) throw new RangeError();
+    if (action === 'save-note') {
+      const title = form.get('note_title')?.trim() || '';
+      const category = form.get('note_category') || '';
+      const content = form.get('note_content')?.trim() || '';
+      if (!title || title.length > 120 || !['observation','dataset','signal','research'].includes(category)
+        || !content || content.length > 12000) throw new RangeError('Invalid research record');
+      await database().query(
+        'INSERT INTO treasury.treasury_research_note (id,author_subject,title,category,content) VALUES ($1,$2,$3,$4,$5)',
+        [randomUUID(), subject, title, category, content],
+      );
+      return go(res, '/?result=note-saved#research-journal');
+    }
     if (action === 'save') {
       const id = existing || randomUUID();
       const title = form.get('title')?.trim();

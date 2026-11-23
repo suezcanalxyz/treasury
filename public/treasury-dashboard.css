@@ -19,3 +19,21 @@
 footer{padding:16px 30px;border-top:1px solid #273139;color:#66717a;font-size:10px;letter-spacing:.12em;display:flex;justify-content:space-between}
 @media(max-width:1200px){.dashboard{grid-template-columns:220px minmax(0,1fr)}.sidebar.right{grid-column:1/-1;border-left:0;border-top:1px solid #293139;display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.right .section-header{grid-column:1/-1;margin:0}.right-section{padding:12px 0}.topbar{padding:0 20px}}
 @media(max-width:760px){.topbar{height:auto;padding:18px;flex-wrap:wrap}.brand{min-width:0}.top-market{order:3;width:100%;justify-content:space-between}.top-actions{margin-left:auto}.wallet-button{display:none}.dashboard{display:flex;flex-direction:column}.center{order:1;padding:13px}.sidebar.left{order:2;border-right:0;border-top:1px solid #293139}.sidebar.right{order:3;display:block;padding:20px}.chart-head{padding:18px}.chart-head h1{font-size:25px}.quote-top strong{font-size:24px}.chart-toolbar{padding:0 18px 12px}.legend{display:none}.chart-wrap{height:360px}.chart-meta{padding:12px 16px;flex-wrap:wrap}.metrics{grid-template-columns:1fr 1fr}.metrics strong{font-size:18px}.lab{padding:18px}.overview-grid{grid-template-columns:1fr}footer{flex-direction:column;gap:8px}}
+
+
+/* Icon navigation, bilingual controls, and persistent data entry */
+.topbar{gap:14px}.tool-nav{display:flex;gap:5px;align-items:center}.tool-nav a{display:flex;align-items:center;gap:7px;font-size:11px;color:#bcc5c9;border:1px solid #303a40;border-radius:6px;padding:8px 10px;white-space:nowrap}.tool-nav a:hover,.tool-nav a:focus-visible{background:#2e332e;border-color:#b49b60;color:#fff}.nav-symbol{color:#e7c67d;font-size:17px;line-height:1}
+.language-picker{display:inline-flex;gap:3px;padding:3px;border:1px solid #3a4348;background:#192127;border-radius:7px}
+.language-picker button{background:transparent;border:0;color:#aeb9c2;border-radius:5px;padding:7px 10px;font-size:12px}.language-picker button.active{background:#ad8b4f;color:#101517;font-weight:700}
+.global-notice{background:#234239;color:#b8f0d4;padding:14px 26px;font-size:13px}
+.journal-card{margin-top:0}.journal-description{font-size:13px;color:#aeb8bc;line-height:1.65;max-width:690px}
+.journal-form{margin:20px 0;padding:20px;border:1px solid #333e47;border-radius:8px;background:#171f24}.journal-form label{display:block;font-size:12px;color:#c4cbd0;margin-bottom:14px}.journal-form label span{display:block;margin-bottom:7px}
+.journal-fields{display:grid;grid-template-columns:2fr 1fr;gap:16px}.journal-form input,.journal-form select,.journal-form textarea{width:100%;border:1px solid #48545b;border-radius:5px;background:#10181c;color:#f5f5ee;padding:11px;box-sizing:border-box}
+.journal-form textarea{resize:vertical;min-height:110px}.save-record{display:inline-flex;align-items:center;gap:8px;background:#c2a16a;color:#15191a;border:0;border-radius:5px;padding:12px 18px;font-weight:650}
+.journal-list-title{font-size:10px;letter-spacing:.12em;color:#b7a071;border-bottom:1px solid #303940;padding-bottom:12px;margin-bottom:12px}.journal-record{border-bottom:1px solid #283138;padding:14px 2px}.record-meta{display:flex;gap:15px;color:#8998a0;font-size:10px;text-transform:uppercase;letter-spacing:.1em}.journal-record h3{font-size:15px;margin:10px 0 7px}.journal-record p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#c0c8cc;line-height:1.65}
+#strategy-lab [data-panel-content="editor"] button[type="submit"]{font-weight:700;padding:14px 18px;background:#d0ad69}
+body.tunisian-arabic [data-i18n],body.tunisian-arabic .journal-record h3,body.tunisian-arabic .journal-record p{font-family:Tahoma,Arial,system-ui,sans-serif}
+body.tunisian-arabic .journal-form label,body.tunisian-arabic .journal-description,body.tunisian-arabic .journal-list-title{direction:rtl;text-align:right}
+@media(max-width:1450px){.tool-nav a span[data-i18n]{display:none}.tool-nav a{padding:8px 12px}.topbar{gap:9px}}
+@media(max-width:850px){.tool-nav{order:3;flex:1;justify-content:space-between}.tool-nav a span[data-i18n]{display:inline}.top-market{order:4}.journal-fields{grid-template-columns:1fr}}
+@media(max-width:560px){.tool-nav a{font-size:10px;padding:7px}.tool-nav a span[data-i18n]{display:none}.language-picker{margin-left:0}.top-actions{flex-wrap:wrap}}
