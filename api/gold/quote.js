@@ -30,9 +30,9 @@ export default async function ingestQuote(req, res) {
     try {
       await db.query('BEGIN');
       await db.query(
-      `INSERT INTO treasury.treasury_gold_quote (singleton,symbol,bid,ask,tick_at) VALUES (true,$1,$2,$3,$4)
+      `INSERT INTO treasury.treasury_gold_quote AS quote_target (singleton,symbol,bid,ask,tick_at) VALUES (true,$1,$2,$3,$4)
        ON CONFLICT (singleton) DO UPDATE SET symbol=excluded.symbol,bid=excluded.bid,ask=excluded.ask,
-       tick_at=excluded.tick_at,received_at=now() WHERE excluded.tick_at>=treasury.treasury_gold_quote.tick_at`,
+       tick_at=excluded.tick_at,received_at=now() WHERE excluded.tick_at>=quote_target.tick_at`,
       [symbol, bid, ask, tick],
     );
       const { rows: [demo] } = await db.query(
