@@ -14,7 +14,7 @@
     const buckets=new Map();
     for(const p of data.points||[]){
       const ts=Math.floor(p.t/(timeframe*60000))*timeframe*60000;
-      buckets.set(ts,{t:ts,mid:(p.bid+p.ask)/2,low:p.bid,high:p.ask});
+      buckets.set(ts,{t:ts,observedAt:p.t,mid:(p.bid+p.ask)/2,low:p.bid,high:p.ask});
     }
     return [...buckets.values()].sort((a,b)=>a.t-b.t).slice(-280);
   }
@@ -51,6 +51,14 @@
       let ix=bars.findIndex(b=>b.t>=mark.t);if(ix<0||mark.t<bars[0].t)continue;
       ctx.beginPath();ctx.fillStyle=mark.type==='entry'?'#86c7a5':'#ec9c8a';ctx.arc(x(ix),y(mark.price),4,0,Math.PI*2);ctx.fill();
     }
+    for(const annotation of data.annotations||[]){
+      const aligned=Math.floor(annotation.t/(timeframe*60000))*timeframe*60000;
+      const ix=bars.findIndex(b=>b.t===aligned);
+      if(ix<0||!Number.isFinite(annotation.price))continue;
+      ctx.beginPath();ctx.fillStyle=annotation.kind==='risk'?'#e48c8e':'#69c8b0';
+      ctx.strokeStyle='#182126';ctx.lineWidth=2;
+      ctx.arc(x(ix),y(annotation.price),6,0,Math.PI*2);ctx.fill();ctx.stroke();
+    }
     if(hover>=0&&hover<bars.length){
       const b=bars[hover];ctx.strokeStyle='#83929e';ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(x(hover),pad.t);ctx.lineTo(x(hover),pad.t+ph);ctx.stroke();ctx.setLineDash([]);
       ctx.fillStyle='#d4b675';ctx.fillText(b.mid.toFixed(2),Math.max(20,Math.min(w-110,x(hover)-30)),pad.t+16);
@@ -58,6 +66,15 @@
   }
   canvas.addEventListener('mousemove',e=>{const bars=aggregate();if(!bars.length)return;const rect=canvas.getBoundingClientRect();hover=Math.max(0,Math.min(bars.length-1,Math.round((e.clientX-rect.left-18)/(rect.width-93)*(bars.length-1))));draw();});
   canvas.addEventListener('mouseleave',()=>{hover=-1;draw();});
+  canvas.addEventListener('click',event=>{
+    if(typeof window.TreasuryOpenChartNote!=='function')return;
+    const bars=aggregate();
+    if(bars.length<2)return;
+    const rect=canvas.getBoundingClientRect();
+    const index=Math.max(0,Math.min(bars.length-1,Math.round((event.clientX-rect.left-18)/(rect.width-93)*(bars.length-1))));
+    const bar=bars[index];
+    window.TreasuryOpenChartNote({t:bar.observedAt||bar.t,price:bar.mid});
+  });
   document.querySelectorAll('[data-timeframe]').forEach(button=>button.addEventListener('click',()=>{
     timeframe=Number(button.dataset.timeframe);document.querySelectorAll('[data-timeframe]').forEach(el=>el.classList.toggle('active',el===button));hover=-1;draw();
   }));
