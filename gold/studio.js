@@ -11,17 +11,18 @@ function textarea(name, label, value, max = 8000) {
 }
 
 export async function studio(query, req) {
-  const notices=new Map([['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated']]);
+  const notices=new Map([['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
   try {
     const db=database();
     const subject=adminSubjectForRequest(req);
-    const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes},{rows:profiles}]=await Promise.all([
+    const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes},{rows:profiles},{rows:mt5Connections}]=await Promise.all([
       db.query('SELECT DISTINCT ON (strategy_id) * FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC LIMIT 100',[subject]),
       db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
       db.query('SELECT * FROM treasury.treasury_gold_quote WHERE singleton'),
       db.query('SELECT symbol,bid,ask,tick_at FROM (SELECT symbol,bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at > now() - interval \'7 days\' ORDER BY tick_at DESC LIMIT 1500) x ORDER BY tick_at ASC'),
       db.query('SELECT id,title,category,content,created_at FROM treasury.treasury_research_note WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 50',[subject]),
       db.query('SELECT nickname FROM treasury.treasury_user_profile WHERE author_subject=$1',[subject]),
+      db.query('SELECT id,broker_server,account_login,environment,status,challenge_nonce,challenge_expires_at,verified_at FROM treasury.treasury_mt5_connection WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 4',[subject]),
     ]);
     const requested=query.get('strategy');
     const selected=requested==='new'?null:(list.find(s=>s.strategy_id===requested)??list[0]??null);
@@ -39,7 +40,7 @@ export async function studio(query, req) {
       'SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,d.stopped_at FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE d.author_subject=$1 AND d.stopped_at IS NOT NULL ORDER BY d.started_at DESC LIMIT 200',[subject]);
     const profile=profiles[0]??{nickname:'republic'};
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile);
-    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,notice:notices.get(query.get('result'))||''});
+    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');
