@@ -75,12 +75,12 @@ export function renderEvidence({selected=null,evidence=[]}={}) {
  <button type="submit">Save screenshot & review suggestions</button><span id="evidence-status" role="status"></span>
  </form>`:'<p class="muted">Create and save a strategy before attaching screenshots.</p>'}
  <div class="evidence-grid">${evidence.map(e=>{
- let suggestion={};try{suggestion=JSON.parse(e.analysis_prompt||'{}').suggestion||{}}catch{}
+ let suggestion={},provenance='Prompt text only',explanation='';try{const info=JSON.parse(e.analysis_prompt||'{}');suggestion=info.suggestion||{};provenance=info.source==='vision_assisted'?'Vision-assisted (review needed)':'Prompt text only';explanation=String(info.explanation||'').slice(0,1200)}catch{}
  const safe=Object.fromEntries(Object.entries(suggestion).filter(([key,val])=>
  ['stopValue','targetValue','tradeWindowStart'].includes(key) && (typeof val==='string'||typeof val==='number')));
  return `<article class="evidence-card"><img loading="lazy" src="/api/gold/research?image=${encodeURIComponent(e.id)}" alt="Private archived strategy screenshot">
  <div><small>${escape(e.filename)} · Rev ${escape(e.revision)}</small><p dir="auto">${escape(e.prompt)}</p>
- <div class="muted">Prompt-text extraction only · ${escape(new Date(e.created_at).toISOString().slice(0,16))} UTC</div>
+ <div class="muted">${escape(provenance)} · ${escape(new Date(e.created_at).toISOString().slice(0,16))} UTC</div>${explanation?`<p class="muted">${escape(explanation)}</p>`:''}
  ${Object.keys(safe).length?`<div class="proposal"><small>Proposal — not applied</small><p>${Object.entries(safe).map(([key,v])=>escape(key+': '+v)).join(' · ')}</p>
  <button type="button" class="apply-proposal" data-proposal="${escape(JSON.stringify(safe))}">Copy to editor for review</button></div>`:''}</div></article>`}).join('')}</div></section>`;
 }
