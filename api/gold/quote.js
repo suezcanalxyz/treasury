@@ -35,6 +35,7 @@ export default async function ingestQuote(req, res) {
        tick_at=excluded.tick_at,received_at=now() WHERE excluded.tick_at>=quote_target.tick_at`,
       [symbol, bid, ask, tick],
     );
+      await db.query(`INSERT INTO treasury.treasury_gold_quote_history (symbol,bid,ask,tick_at) VALUES ($1,$2,$3,$4) ON CONFLICT (symbol,tick_at) DO NOTHING`,[symbol,bid,ask,tick]);
       const { rows: [demo] } = await db.query(
         `SELECT d.id,d.capital_usd,d.paper_state,s.settings FROM treasury.treasury_demo d
          JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision)
