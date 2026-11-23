@@ -5,9 +5,9 @@ import { renderDashboard } from '../dashboard.js';
 test('renders demo control room without inventing quotes or strategy performance', () => {
  const page=renderDashboard({});
  assert.match(page,/gold-chart/);
- assert.match(page,/Storico quotazioni non ancora disponibile/);
- assert.match(page,/Live · Bloccato/);
- assert.match(page,/Nessuna ancora validata/);
+ assert.match(page,/No quote history available/);
+ assert.match(page,/Live · Disabled/);
+ assert.match(page,/Not validated yet/);
  assert.doesNotMatch(page,/\$0\.00/);
 });
 
@@ -23,7 +23,7 @@ test('ranks only strategies with at least 10 closed trades', () => {
  const session={strategy_id:strategy.strategy_id,revision:1,stopped_at:'2026-11-22T00:00:00Z',capital_usd:10000,paper_state:{realized:200,peak:10300,equity:10200,trades:Array.from({length:10},(_,i)=>({pnl:i<6?50:-25}))}};
  const page=renderDashboard({strategies:[strategy],sessions:[session]});
  assert.match(page,/Test Strategy/);
- assert.match(page,/10 trade chiusi/);
+ assert.match(page,/10 closed trades/);
  assert.match(page,/100/);
 });
 
