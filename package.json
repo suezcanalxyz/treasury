@@ -9,7 +9,7 @@
     "replay": "node scripts/replay.js",
     "lint": "node --check src/index.js",
     "test": "node --test gold/test/*.test.js",
-    "check": "node --check gold/dashboard.js && node --check gold/workspace.js && node --check gold/studio.js && node --check gold/auto.js && node --check gold/paper.js && node --check gold/vision.js && node --check api/gold/actions.js && node --check api/gold/quote.js && node --check api/gold/research.js && node --check public/treasury-workspace.js && node --check public/treasury-dashboard.js && node --check gold/prompt.js && node --check gold/market-analysis.js && node --check api/gold/compile.js && node --check api/gold/mt5-bridge.js"
+    "check": "node --check gold/dashboard.js && node --check gold/workspace.js && node --check gold/studio.js && node --check gold/auto.js && node --check gold/paper.js && node --check gold/vision.js && node --check api/gold/actions.js && node --check api/gold/quote.js && node --check api/gold/research.js && node --check public/treasury-workspace.js && node --check public/treasury-dashboard.js && node --check gold/prompt.js && node --check gold/market-analysis.js && node --check api/gold/compile.js && node --check api/gold/mt5-bridge.js && node --check gold/feed-policy.js && node --check gold/minute-candles.js && node --check api/gold/feed-health.js && node --check api/gold/backfill.js && node --check api/gold/market.js"
   },
   "dependencies": {
     "@solana/web3.js": "^1.70.0",
