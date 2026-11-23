@@ -141,3 +141,55 @@ CREATE TABLE IF NOT EXISTS treasury.treasury_demo_rotation (
 CREATE INDEX IF NOT EXISTS treasury_demo_rotation_recent ON treasury.treasury_demo_rotation(demo_id,created_at DESC);
 REVOKE ALL ON treasury.treasury_demo_rotation FROM PUBLIC,anon,authenticated;
 GRANT SELECT,INSERT ON treasury.treasury_demo_rotation TO treasury_app;
+
+
+-- Persistent strategy attribution, unified analysis records and MT5 verification boundary.
+CREATE TABLE IF NOT EXISTS treasury.treasury_user_profile (
+  author_subject text PRIMARY KEY,
+  nickname text NOT NULL CHECK(nickname ~ '^[a-zA-Z0-9_][a-zA-Z0-9_-]{2,31}$'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS treasury_user_profile_nickname_ci ON treasury.treasury_user_profile(lower(nickname));
+ALTER TABLE treasury.treasury_strategy_revision ADD COLUMN IF NOT EXISTS author_nickname text;
+CREATE TABLE IF NOT EXISTS treasury.treasury_analysis_record (
+  id uuid PRIMARY KEY,
+  author_subject text NOT NULL,
+  strategy_id uuid NOT NULL,
+  revision integer NOT NULL,
+  source_kind text NOT NULL CHECK(source_kind IN('market_quote','chart_annotation','screenshot','prompt','simulation')),
+  source_id text NOT NULL,
+  source_at timestamptz NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  analysis jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL CHECK(status IN('observed','awaiting_review','validated_fixture')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY(strategy_id,revision) REFERENCES treasury.treasury_strategy_revision(strategy_id,revision),
+  UNIQUE(strategy_id,revision,source_kind,source_id)
+);
+CREATE INDEX IF NOT EXISTS treasury_analysis_record_recent ON treasury.treasury_analysis_record(strategy_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS treasury_analysis_record_kind ON treasury.treasury_analysis_record(source_kind,source_at DESC);
+CREATE TABLE IF NOT EXISTS treasury.treasury_mt5_connection (
+  id uuid PRIMARY KEY,
+  author_subject text NOT NULL,
+  broker_server text NOT NULL CHECK(char_length(broker_server) BETWEEN 3 AND 128),
+  account_login text NOT NULL CHECK(account_login ~ '^[0-9]{4,20}$'),
+  environment text NOT NULL CHECK(environment IN('demo','live')),
+  status text NOT NULL DEFAULT 'awaiting_bridge' CHECK(status IN('awaiting_bridge','verified_readonly','revoked')),
+  challenge_nonce uuid NOT NULL,
+  challenge_expires_at timestamptz NOT NULL,
+  verified_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(author_subject,broker_server,account_login)
+);
+CREATE INDEX IF NOT EXISTS treasury_mt5_connection_owner ON treasury.treasury_mt5_connection(author_subject,status);
+ALTER TABLE treasury.treasury_demo ADD COLUMN IF NOT EXISTS market_source text NOT NULL DEFAULT 'live_quote';
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='treasury_demo_market_source_ck' AND conrelid='treasury.treasury_demo'::regclass)
+  THEN ALTER TABLE treasury.treasury_demo ADD CONSTRAINT treasury_demo_market_source_ck CHECK(market_source IN('live_quote','synthetic_fixture'));
+  END IF;
+END $$;
+REVOKE ALL ON treasury.treasury_user_profile,treasury.treasury_analysis_record,treasury.treasury_mt5_connection FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT,UPDATE ON treasury.treasury_user_profile TO treasury_app;
+GRANT SELECT,INSERT ON treasury.treasury_analysis_record TO treasury_app;
+GRANT SELECT,INSERT,UPDATE ON treasury.treasury_mt5_connection TO treasury_app;
