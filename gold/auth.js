@@ -18,7 +18,12 @@ function settings() {
 }
 
 function provider({ clientId, clientSecret }) {
-  discovery ??= oidc.discovery(new URL(issuer), clientId, undefined, oidc.ClientSecretBasic(clientSecret), {
+  // Supabase reads the decoded Basic username as a UUID without form decoding.
+  const authenticate = (_server, _client, _body, headers) => {
+    const credentials = Buffer.from(clientId + ':' + clientSecret).toString('base64');
+    headers.set('Authorization', 'Basic ' + credentials);
+  };
+  discovery ??= oidc.discovery(new URL(issuer), clientId, undefined, authenticate, {
     execute: [oidc.enableNonRepudiationChecks],
   }).catch(error => {
     discovery = undefined;
@@ -107,7 +112,7 @@ export function callback(req, res) {
     try {
       const tokens = await oidc.authorizationCodeGrant(await provider(config), current, {
         pkceCodeVerifier: pending.verifier, expectedState: pending.state, expectedNonce: pending.nonce,
-      }, { client_id: config.clientId });
+      });
       claims = tokens.claims();
     } catch {
       return redirect(res, '/?auth=retry');
