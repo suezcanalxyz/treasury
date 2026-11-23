@@ -8,9 +8,10 @@ export default async function market(req,res){
  res.setHeader('Content-Type','application/json');
  if(req.method!=='GET'){res.statusCode=405;return res.end(JSON.stringify({ok:false}));}
  if(!adminSubjectForRequest(req)){res.statusCode=401;return res.end(JSON.stringify({ok:false}));}
+ let reference=null;
  try{
   // Public reference is display-only. It never supplies a synthetic bid/ask or feeds the paper engine.
-  const reference=await getGoldReference();
+  reference=await getGoldReference();
   const db=database();
   if(reference?.fresh)await persistGoldReference(db,reference).catch(error=>
     console.warn('Reference history write unavailable',error?.code||error?.name));
@@ -27,7 +28,9 @@ export default async function market(req,res){
   const points=history.map(x=>({t:new Date(x.tick_at).getTime(),bid:Number(x.bid),ask:Number(x.ask)}))
     .filter(x=>Number.isFinite(x.t)&&Number.isFinite(x.bid)&&Number.isFinite(x.ask)&&x.bid>0&&x.ask>=x.bid);
   const executable=Boolean(quote&&freshness&&heartbeatFresh&&feed?.state==='connected');
-  const shownSource=executable?'broker':reference?'reference':'none';
+  const shownSource=executable?'broker':reference?.fresh?'reference':'none';
+  if(reference?.fresh&&Number.isFinite(Date.parse(reference.updatedAt))&&!referenceHistory.some(p=>p.t===Date.parse(reference.updatedAt)))
+    referenceHistory.push({t:Date.parse(reference.updatedAt),price:reference.price});
   return res.end(JSON.stringify({ok:true,displaySource:shownSource,reference,
     referencePoints:referenceHistory,executionEnabled:false,quote:quote?{
    symbol:quote.symbol,bid:Number(quote.bid),ask:Number(quote.ask),tickAt:new Date(quote.tick_at).toISOString(),
@@ -36,6 +39,13 @@ export default async function market(req,res){
    environment:feed.environment,heartbeatFresh,quoteFresh:Boolean(freshness)}:null}));
  }catch(error){
   console.warn('Treasury market snapshot unavailable',error?.code||error?.name);
+  if(reference){
+    const t=Date.parse(reference.updatedAt);
+    return res.end(JSON.stringify({ok:true,displaySource:reference.fresh?'reference':'none',
+      reference,referencePoints:Number.isFinite(t)?[{t,price:reference.price}]:[],
+      executionEnabled:false,quote:null,points:[],feed:null,
+      warning:'broker_storage_unavailable'}));
+  }
   res.statusCode=503;return res.end(JSON.stringify({ok:false,error:'market_snapshot_unavailable'}));
  }
 }
