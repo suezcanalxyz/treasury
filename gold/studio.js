@@ -25,8 +25,12 @@ export async function studio(query, req) {
     const requested=query.get('strategy');
     const selected=requested==='new'?null:(list.find(s=>s.strategy_id===requested)??list[0]??null);
     const {rows:history}=selected?await db.query('SELECT * FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 ORDER BY revision DESC LIMIT 100',[selected.strategy_id]):{rows:[]};
+    const [{rows:annotations},{rows:evidence}]=selected ? await Promise.all([
+      db.query('SELECT id,strategy_id,revision,tick_at,price,kind,note,created_at FROM treasury.treasury_chart_annotation WHERE strategy_id=$1 AND author_subject=$2 ORDER BY created_at DESC LIMIT 200',[selected.strategy_id,subject]),
+      db.query('SELECT id,strategy_id,revision,filename,mime_type,prompt,analysis_prompt,created_at FROM treasury.treasury_strategy_evidence WHERE strategy_id=$1 AND author_subject=$2 ORDER BY created_at DESC LIMIT 30',[selected.strategy_id,subject])
+    ]) : [{rows:[]},{rows:[]}];
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'));
-    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,notice:notices.get(query.get('result'))||''});
+    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');
@@ -64,6 +68,19 @@ ${list.map(row => `<a href="/?strategy=${row.strategy_id}">${escape(row.title)}<
 ${textarea('thesis', '<span data-i18n="thesis">Hypothesis & observations</span>', selected?.thesis??'Experimental moving-average crossover; no performance has been validated.')}
 <div class="grid">${textarea('entry', '<span data-i18n="entry">Entry & invalidation</span>', selected?.entry_rules??'Entry after a moving-average crossover confirmed at candle close.')}${textarea('exit', '<span data-i18n="exit">Exit & position management</span>', selected?.exit_rules??'Exit on target, stop loss, reversal or maximum drawdown.')}</div>
 ${textarea('notes', '<span data-i18n="tuning">Tuning notes & results</span>', selected?.tuning_notes)}
+<section class="rule-builder">
+<h3>◫ Rule Builder · Demo execution</h3><p class="muted">These parameters are executed in paper mode. Extra variables below are stored for research, not executed.</p>
+<div class="grid">
+<label>Entry condition<select name="entryCondition"><option value="ma_crossover" ${selected?.settings?.rules?.entryCondition!=='observe_only'?'selected':''}>MA crossover</option><option value="observe_only" ${selected?.settings?.rules?.entryCondition==='observe_only'?'selected':''}>Observe only · no auto-entry</option></select></label>
+<label>Entry from (UTC)<input name="tradeWindowStart" type="time" value="${escape(selected?.settings?.rules?.tradeWindowStart??'00:00')}" required></label>
+<label>Entry until (UTC)<input name="tradeWindowEnd" type="time" value="${escape(selected?.settings?.rules?.tradeWindowEnd??'23:59')}" required></label>
+<label>Stop-loss unit<select name="stopMode"><option value="usd" ${selected?.settings?.rules?.stopMode!=='percent'?'selected':''}>USD per oz</option><option value="percent" ${selected?.settings?.rules?.stopMode==='percent'?'selected':''}>% of entry price</option></select></label>
+<label>Stop-loss distance<input name="stopValue" type="number" min="0.01" max="1000" step="0.01" value="${escape(selected?.settings?.rules?.stopValue??selected?.settings?.stopUsd??5)}" required></label>
+<label>Take-profit unit<select name="targetMode"><option value="usd" ${selected?.settings?.rules?.targetMode!=='percent'?'selected':''}>USD per oz</option><option value="percent" ${selected?.settings?.rules?.targetMode==='percent'?'selected':''}>% of entry price</option></select></label>
+<label>Take-profit distance<input name="targetValue" type="number" min="0.01" max="10000" step="0.01" value="${escape(selected?.settings?.rules?.targetValue??selected?.settings?.targetUsd??10)}" required></label>
+</div>
+<label>Custom variables (JSON array, e.g. [{"name":"volatility","value":1.5}])<textarea name="customVariables" rows="3" dir="ltr">${escape(JSON.stringify(selected?.settings?.rules?.customVariables??[],null,2))}</textarea></label>
+</section>
 <details open><summary data-i18n="advanced">Advanced parameters</summary><div class="grid">${Object.entries(parameters).map(([key,[label,min,max,seed,step]]) =>
   `<label><span data-i18n="param_${key}">${escape(englishParameters[key]||label)}</span><input required name="${key}" type="number" min="${min}" max="${max}" step="${step}" value="${selected?.settings?.[key] ?? seed}"></label>`).join('')}</div></details>
 <details><summary data-i18n="configuration">Configuration and source</summary>
