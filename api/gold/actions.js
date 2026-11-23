@@ -112,8 +112,8 @@ export default async function actions(req, res) {
         }
         const primary=allowed[0],demoId=randomUUID(),capital=Number(capitalRaw);
         const {rowCount}=await client.query(
-          'INSERT INTO treasury.treasury_demo (id,strategy_id,revision,capital_usd,author_subject,mode,selection_reason) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
-          [demoId,primary.strategy_id,primary.revision,capital,subject,mode,selectionReason]);
+          'INSERT INTO treasury.treasury_demo (id,strategy_id,revision,capital_usd,author_subject,mode,selection_reason,pool_ids,max_legs) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING',
+          [demoId,primary.strategy_id,primary.revision,capital,subject,mode,selectionReason,JSON.stringify(desired),count]);
         if(!rowCount)throw new RangeError('Another demo is active');
         const allocation=Math.floor(capital*100/Math.max(1,count))/100;
         for(const selected of chosen){
