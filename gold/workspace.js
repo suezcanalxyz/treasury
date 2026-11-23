@@ -66,12 +66,13 @@ export function renderStrategyAnnotations({annotations=[]}={}) {
 export function renderEvidence({selected=null,evidence=[]}={}) {
  return `<section class="evidence-workspace" id="strategy-evidence">
  <div class="evidence-top"><div><small class="eyebrow">SCREENSHOT ARCHIVE / PROMPT REVIEW</small><h2>Strategy evidence</h2></div><span class="muted">PNG / JPEG · 1 MiB maximum</span></div>
- <p class="muted">Images are stored privately with the selected revision. Typed prompts can suggest numeric parameters, but the screenshot pixels are not automatically interpreted. Suggestions are never saved as trading rules until reviewed and confirmed.</p>
+ <p class="muted">Images are stored privately with the selected revision. Typed prompts can suggest numeric parameters. Optional, consent-based visual analysis is available only if configured; review every proposed rule. Suggestions are never saved as trading rules until reviewed and confirmed.</p>
  ${selected?`<form id="evidence-form" class="evidence-form">
  <input type="hidden" name="strategy_id" value="${escape(selected.strategy_id)}"><input type="hidden" name="revision" value="${escape(selected.revision)}">
  <label>Screenshot<input name="image" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" required></label>
  <label>Interpretation prompt<textarea name="prompt" rows="3" maxlength="5000" placeholder="What should be checked? Example: stop loss 8; take profit 16; entry at 14:30 UTC" required></textarea></label>
- <button type="submit">Upload & process written prompt</button><span id="evidence-status" role="status"></span>
+ <label class="vision-consent"><input type="checkbox" name="allow_vision"> Analyze screenshot pixels with AI (external OpenAI API; only if configured). This sends this screenshot and prompt to the provider. Otherwise only your written prompt is parsed locally.</label>
+ <button type="submit">Save screenshot & review suggestions</button><span id="evidence-status" role="status"></span>
  </form>`:'<p class="muted">Create and save a strategy before attaching screenshots.</p>'}
  <div class="evidence-grid">${evidence.map(e=>{
  let suggestion={};try{suggestion=JSON.parse(e.analysis_prompt||'{}').suggestion||{}}catch{}
