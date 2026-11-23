@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
 import { advancePaper } from '../../gold/paper.js';
+import { selectAutoStrategy, resetForSwitch } from '../../gold/auto.js';
+import { randomUUID } from 'node:crypto';
 
 export default async function ingestQuote(req, res) {
   securityHeaders(res);
@@ -37,15 +39,104 @@ export default async function ingestQuote(req, res) {
     );
       await db.query(`INSERT INTO treasury.treasury_gold_quote_history (symbol,bid,ask,tick_at) VALUES ($1,$2,$3,$4) ON CONFLICT (symbol,tick_at) DO NOTHING`,[symbol,bid,ask,tick]);
       const { rows: [demo] } = await db.query(
-        `SELECT d.id,d.capital_usd,d.paper_state,s.settings FROM treasury.treasury_demo d
-         JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision)
-         WHERE d.stopped_at IS NULL AND d.started_at <= $1 FOR UPDATE OF d`, [tick],
+        'SELECT id,capital_usd,paper_state,mode,pool_ids,max_legs,author_subject,started_at FROM treasury.treasury_demo WHERE stopped_at IS NULL AND started_at <= $1 FOR UPDATE', [tick],
       );
-      if (demo) {
-        const state = advancePaper(demo.paper_state, demo.settings, Number(demo.capital_usd),
-          { at: tick.getTime(), bid, ask, symbol });
-        if (state.lastTick && state.lastTick !== demo.paper_state?.lastTick) {
-          await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1', [demo.id, JSON.stringify(state)]);
+      if(demo){
+        const {rows:legs}=await db.query(
+          'SELECT l.*,s.title,s.settings FROM treasury.treasury_demo_leg l JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) WHERE l.demo_id=$1 ORDER BY l.slot_number FOR UPDATE OF l',[demo.id]);
+        if(demo.mode==='auto'){
+          const {rows:raw}=await db.query(
+            'SELECT bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at <= $1 ORDER BY tick_at DESC LIMIT 60',[tick]);
+          const observations=raw.reverse().map(r=>({at:new Date(r.tick_at).getTime(),mid:(Number(r.bid)+Number(r.ask))/2}));
+          const pool=Array.isArray(demo.pool_ids)?demo.pool_ids:[];
+          const {rows:strategies}=await db.query(
+            `SELECT strategy_id,revision,title,settings FROM treasury.treasury_strategy_revision WHERE strategy_id::text || ':' || revision::text = ANY($1::text[]) AND author_subject=$2`,
+            [pool,demo.author_subject]);
+          const choice=selectAutoStrategy(strategies,{
+            bid,ask,tickAt:tick.getTime(),ticks:observations,
+          },tick.getTime());
+          const desired=choice.candidates.slice(0,Math.min(5,Number(demo.max_legs)||3));
+          const desiredKeys=new Set(desired.map(c=>c.strategy.strategy_id+':'+c.strategy.revision));
+          const fixedOccupants=new Set(legs.filter(l=>l.paper_state?.position).map(l=>l.strategy_id+':'+l.revision));
+          const allocation=Math.floor(Number(demo.capital_usd)*100/Math.max(1,Number(demo.max_legs)||3))/100;
+          for(const leg of legs){
+            const key=leg.strategy_id+':'+leg.revision;
+            if(leg.paper_state?.position)continue; // Never rotate with open exposure.
+            const valid=desiredKeys.has(key);
+            const eligible=valid&&desired.some(c=>c.strategy.strategy_id+':'+c.strategy.revision===key);
+            if(!eligible && leg.active){
+              await db.query('UPDATE treasury.treasury_demo_leg SET active=false,selected_reason=$2 WHERE id=$1',[leg.id,choice.reason||'Not currently eligible']);
+              leg.active=false;
+            }else if(eligible && !leg.active){
+              await db.query('UPDATE treasury.treasury_demo_leg SET active=true,selected_reason=$2 WHERE id=$1',[leg.id,'Auto criteria satisfied']);
+              leg.active=true;
+            }
+          }
+          const activeKeys=new Set(legs.filter(l=>l.active||l.paper_state?.position).map(l=>l.strategy_id+':'+l.revision));
+          for(const candidate of desired){
+            const chosen=candidate.strategy,key=chosen.strategy_id+':'+chosen.revision;
+            if(activeKeys.has(key)||fixedOccupants.has(key))continue;
+            const slot=Array.from({length:Math.min(5,Number(demo.max_legs)||3)},(_,i)=>i+1)
+              .find(i=>!legs.some(l=>l.slot_number===i));
+            if(slot){
+              const record={id:randomUUID(),demo_id:demo.id,strategy_id:chosen.strategy_id,revision:chosen.revision,
+                allocated_usd:allocation,selected_reason:candidate.reason,slot_number:slot,active:true,settings:chosen.settings,paper_state:null,title:chosen.title};
+              await db.query(`INSERT INTO treasury.treasury_demo_leg
+                (id,demo_id,strategy_id,revision,allocated_usd,slot_number,selected_reason)
+                VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+                [record.id,demo.id,record.strategy_id,record.revision,record.allocated_usd,slot,record.selected_reason]);
+              await db.query(`INSERT INTO treasury.treasury_demo_rotation
+                 (id,demo_id,slot_number,strategy_id,revision,reason) VALUES ($1,$2,$3,$4,$5,$6)`,
+                [randomUUID(),demo.id,slot,record.strategy_id,record.revision,record.selected_reason]);
+              legs.push(record);activeKeys.add(key);
+            }else{
+              const replace=legs.find(l=>!l.active&&!l.paper_state?.position &&
+                tick.getTime()-new Date(l.selected_at||demo.started_at).getTime()>=15*60_000);
+              if(!replace)continue;
+              const originalId=replace.strategy_id,originalRevision=replace.revision;
+              const nextState=resetForSwitch(replace.paper_state,Number(replace.allocated_usd),replace.strategy_id);
+              await db.query(
+                'UPDATE treasury.treasury_demo_leg SET strategy_id=$2,revision=$3,paper_state=$4,active=true,selected_reason=$5,selected_at=now() WHERE id=$1',
+                [replace.id,chosen.strategy_id,chosen.revision,JSON.stringify(nextState),candidate.reason],
+              );
+              await db.query('INSERT INTO treasury.treasury_demo_rotation (id,demo_id,slot_number,previous_strategy_id,previous_revision,strategy_id,revision,reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+                [randomUUID(),demo.id,replace.slot_number,originalId,originalRevision,chosen.strategy_id,chosen.revision,candidate.reason]);
+              replace.strategy_id=chosen.strategy_id;replace.revision=chosen.revision;replace.settings=chosen.settings;
+              replace.paper_state=nextState;replace.active=true;replace.selected_reason=candidate.reason;replace.selected_at=tick;
+              activeKeys.add(key);
+            }
+          }
+        }
+        const results=[];
+        for(const leg of legs){
+          if(!leg.active && !leg.paper_state?.position) {results.push(leg);continue;}
+          const state=advancePaper(leg.paper_state,leg.settings,Number(leg.allocated_usd),
+            {at:tick.getTime(),bid,ask,symbol});
+          if(state.lastTick && state.lastTick!==leg.paper_state?.lastTick){
+            await db.query('UPDATE treasury.treasury_demo_leg SET paper_state=$2 WHERE id=$1',[leg.id,JSON.stringify(state)]);
+          }
+          leg.paper_state=state;results.push(leg);
+        }
+        // Legacy demo sessions without portfolio legs still use their original strategy.
+        if(!results.length && demo.mode==='single'){
+          const {rows:[original]}=await db.query('SELECT settings FROM treasury.treasury_strategy_revision WHERE strategy_id=(SELECT strategy_id FROM treasury.treasury_demo WHERE id=$1) AND revision=(SELECT revision FROM treasury.treasury_demo WHERE id=$1)',[demo.id]);
+          if(original){
+            const state=advancePaper(demo.paper_state,original.settings,Number(demo.capital_usd),{at:tick.getTime(),bid,ask,symbol});
+            await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1',[demo.id,JSON.stringify(state)]);
+          }
+        }else{
+          const portfolio={equity:Number(demo.capital_usd)-results.reduce((sum,l)=>sum+Number(l.allocated_usd),0),realized:0,tradeCount:0,trades:[],positions:[],mode:demo.mode};
+          for(const leg of results){
+            const st=leg.paper_state||{};
+            portfolio.equity+=Number(st.equity ?? leg.allocated_usd);
+            portfolio.realized+=Number(st.realized||0);
+            portfolio.tradeCount+=Number(st.tradeCount||0);
+            if(st.position)portfolio.positions.push({strategy_id:leg.strategy_id,revision:leg.revision,...st.position});
+            portfolio.trades.push(...(Array.isArray(st.trades)?st.trades.map(t=>({...t,strategy_id:t.strategy_id||leg.strategy_id})):[]));
+          }
+          portfolio.trades.sort((a,b)=>Number(b.closedAt)-Number(a.closedAt));
+          portfolio.trades=portfolio.trades.slice(0,100);
+          await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1',[demo.id,JSON.stringify(portfolio)]);
         }
       }
       await db.query('COMMIT');

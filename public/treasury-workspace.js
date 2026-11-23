@@ -1,0 +1,155 @@
+(() => {
+  function selectWorkspace(view) {
+    const root=document.querySelector('.center[data-workspace-view]');
+    if(!root)return;
+    const mode=view==='strategy'?'strategy':'chart';
+    root.dataset.workspaceView=mode;
+    document.querySelectorAll('[data-workspace]').forEach(b=>{
+      const active=b.dataset.workspace===mode;
+      b.classList.toggle('active',active);
+      b.setAttribute('aria-pressed',String(active));
+    });
+  }
+  document.querySelectorAll('[data-workspace]').forEach(b=>b.addEventListener('click',()=>selectWorkspace(b.dataset.workspace)));
+  const strategyHashes=['#strategy-lab','#strategy-evidence','#research-journal'];
+  document.querySelectorAll('a[href^="#"],a[href*="#strategy-lab"]').forEach(a=>a.addEventListener('click',()=>{
+    const target=new URL(a.href,location.href);
+    if(strategyHashes.includes(target.hash))selectWorkspace('strategy');
+    if(target.hash==='#gold-chart')selectWorkspace('chart');
+  }));
+  if(strategyHashes.includes(location.hash)||new URLSearchParams(location.search).get('strategy')==='new')selectWorkspace('strategy');
+  window.addEventListener('hashchange',()=>selectWorkspace(strategyHashes.includes(location.hash)?'strategy':'chart'));
+
+  const portfolio=document.getElementById('portfolio-start-form');
+  if(portfolio){
+    const modes=[...portfolio.querySelectorAll('[name="demo_mode"]')];
+    const checks=[...portfolio.querySelectorAll('[name="selected_strategies"]')];
+    const count=portfolio.querySelector('.portfolio-selection');
+    const desc=document.getElementById('portfolio-mode-description');
+    const max=portfolio.querySelector('.portfolio-max');
+    function update(e){
+      const mode=modes.find(x=>x.checked)?.value||'manual';
+      const selected=checks.filter(x=>x.checked);
+      if(mode==='manual'&&selected.length>5 && e?.target?.name==='selected_strategies'){
+        e.target.checked=false;
+      }
+      const n=checks.filter(x=>x.checked).length;
+      modes.forEach(m=>m.closest('label').classList.toggle('chosen',m.checked));
+      if(max)max.hidden=mode!=='auto';
+      if(desc)desc.textContent=mode==='auto'
+        ?'Auto evaluates the selected pool at each valid quote. It may run several strategies together, up to your maximum. Open positions are never switched.'
+        :'Run one or several strategies together. Their virtual allocations are independent and split evenly.';
+      if(count)count.textContent=mode==='auto'
+        ?n+' in selection pool · up to '+(portfolio.querySelector('[name="max_legs"]')?.value||3)+' active at once'
+        :n+' selected · '+(n?('each receives 1/'+n+' of demo capital'):'select at least one');
+    }
+    portfolio.addEventListener('change',update);
+    portfolio.addEventListener('submit',e=>{
+      const n=checks.filter(x=>x.checked).length;
+      const isAuto=modes.some(x=>x.checked&&x.value==='auto');
+      if(!n||(!isAuto&&n>5)){e.preventDefault();count.textContent='Select 1–5 strategies in Manual, or at least one in Auto.';}
+    });
+    update();
+  }
+  const variableJSON=document.querySelector('textarea[name="customVariables"]');
+  if(variableJSON){
+    let initial=[];try{initial=JSON.parse(variableJSON.value||'[]')}catch{}
+    if(!Array.isArray(initial))initial=[];
+    const container=document.createElement('div');container.className='variable-builder';
+    const title=document.createElement('div');title.className='eyebrow';title.textContent='CUSTOM RESEARCH VARIABLES';
+    const rows=document.createElement('div');rows.className='variable-rows';
+    const add=document.createElement('button');add.type='button';add.textContent='+ Add variable';add.className='add-variable';
+    function addRow(name='',value=''){
+      const row=document.createElement('div');row.className='variable-row';
+      const key=document.createElement('input');key.placeholder='variable_name';key.value=String(name||'');key.maxLength=32;key.pattern='[a-z][a-z0-9_]*';key.setAttribute('aria-label','Variable name');
+      const val=document.createElement('input');val.type='number';val.step='any';val.value=String(value);val.placeholder='Value';val.setAttribute('aria-label','Variable value');
+      const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remove variable');remove.addEventListener('click',()=>row.remove());
+      row.append(key,val,remove);rows.append(row);
+    }
+    initial.forEach(v=>addRow(v.name,v.value));
+    add.addEventListener('click',()=>{if(rows.children.length<20)addRow();});
+    container.append(title,rows,add);
+    variableJSON.closest('label')?.insertAdjacentElement('beforebegin',container);
+    variableJSON.closest('label')?.classList.add('raw-json-fallback');
+    const form=variableJSON.closest('form');
+    form?.addEventListener('submit',()=>{
+      const entries=[...rows.children].map(row=>({name:row.children[0].value.trim(),value:Number(row.children[1].value)}));
+      variableJSON.value=JSON.stringify(entries);
+    });
+  }
+
+  async function postResearch(payload){
+    const res=await fetch('/api/gold/research',{method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(payload)});
+    const data=await res.json();
+    if(!res.ok||!data.ok)throw new Error(data.error||'Save failed');
+    return data;
+  }
+  const noteForm=document.getElementById('chart-annotation-form');
+  if(noteForm){
+    noteForm.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const status=document.getElementById('annotation-status');
+      const button=noteForm.querySelector('button[type="submit"]');
+      const fd=new FormData(noteForm);
+      const payload=Object.fromEntries(fd.entries());payload.action='annotate';
+      button.disabled=true;status.textContent='Saving…';
+      try{await postResearch(payload);status.textContent='Saved. Updating chart…';location.reload();}
+      catch(error){status.textContent=error.message;button.disabled=false;}
+    });
+  }
+  function openChartNote(point){
+    if(!noteForm)return;
+    noteForm.hidden=false;
+    noteForm.elements.tick_at.value=new Date(point.t).toISOString();
+    noteForm.elements.price.value=String(point.price);
+    const label=document.getElementById('annotation-anchor');
+    label.textContent=new Date(point.t).toLocaleString('en-GB',{timeZone:'UTC'})+' UTC · $'+point.price.toFixed(2);
+    noteForm.elements.note.focus();
+    noteForm.scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+  window.TreasuryOpenChartNote=openChartNote;
+
+  const evidenceForm=document.getElementById('evidence-form');
+  if(evidenceForm){
+    evidenceForm.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const status=document.getElementById('evidence-status'),button=evidenceForm.querySelector('button[type="submit"]');
+      const file=evidenceForm.elements.image.files?.[0],prompt=evidenceForm.elements.prompt.value.trim();
+      if(!file||!prompt){status.textContent='Select an image and enter a prompt.';return;}
+      if(file.size>2097152||file.size<32||!['image/png','image/jpeg'].includes(file.type)){
+        status.textContent='Use a PNG or JPEG smaller than 2 MiB.';return;
+      }
+      button.disabled=true;status.textContent='Uploading securely…';
+      try{
+        const base64=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onerror=()=>reject(new Error('Could not read screenshot'));
+          reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+          reader.readAsDataURL(file);
+        });
+        const fd=new FormData(evidenceForm);
+        const result=await postResearch({action:'upload',strategy_id:fd.get('strategy_id'),revision:fd.get('revision'),
+          filename:file.name,mime_type:file.type,image:base64,prompt,allow_vision:fd.get('allow_vision')==='on'});
+        status.textContent=Object.keys(result.suggestion||{}).length
+          ?'Saved. Proposed settings are awaiting review (source: '+result.source+').'
+          :'Screenshot saved. '+(result.explanation||'No unambiguous numeric suggestions were found.');
+        setTimeout(()=>location.reload(),900);
+      }catch(error){status.textContent=error.message;button.disabled=false;}
+    });
+  }
+  document.querySelectorAll('[data-proposal]').forEach(b=>b.addEventListener('click',()=>{
+    let vals;try{vals=JSON.parse(b.dataset.proposal)}catch{return;}
+    selectWorkspace('strategy');
+    const editor=document.querySelector('[data-panel="editor"]');editor?.click();
+    const form=document.querySelector('#strategy-lab [data-panel-content="editor"] form[action="/api/gold/actions"]');
+    if(!form)return;
+    for(const [key,value] of Object.entries(vals)){
+      if(!['stopValue','targetValue','tradeWindowStart'].includes(key))continue;
+      const input=form.elements.namedItem(key);
+      if(input){input.value=String(value);input.classList.add('suggested-value');}
+    }
+    b.textContent='Copied — review and save a new revision';
+    document.getElementById('strategy-lab')?.scrollIntoView({behavior:'smooth'});
+  }));
+})();

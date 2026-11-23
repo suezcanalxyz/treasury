@@ -20,3 +20,16 @@ The demo records the selected revision and virtual capital and persists after th
 On a dedicated Windows machine with MetaTrader 5 and Python, install the broker terminal and the `MetaTrader5` Python package. Set `TREASURY_GOLD_SYMBOL` if the broker uses a suffix and run `python gold/watch_mt5.py` under the Windows user that owns the terminal session. Set the same random `TREASURY_QUOTE_KEY` on the worker and deployment. The machine must stay awake and connected. Add automatic startup under the correct Windows identity and verify terminal access after a reboot. Treasury reports the latest tick and marks the worker offline when no updates are received.
 
 The macro panel reads the Federal Reserve monetary-policy RSS feed. X/Twikit, FUTURES integration and broker execution are separate integration steps.
+
+
+## Strategy Workspace · manual and auto paper portfolios
+
+The Dashboard has two workspaces: Chart (real XAU/USD quotes with revision-linked, persisted chart annotations) and Strategy (a rule builder, revisions, research notes, screenshots and prompt proposals).
+
+Manual demo permits **1–5 concurrent saved strategies**; each gets a separate virtual allocation and state. Auto demo permits selecting a strategy pool and a maximum of **1–5 concurrent** strategies. At each valid market tick a deterministic, transparent selector considers UTC entry window, observed spread, recent volatility and configured risk. It pauses ineligible flat legs and may rotate an inactive slot only after a 15-minute dwell; **open positions are never rotated**. Results are paper-only and a selection audit is saved. The heuristic does not claim predictive accuracy. Auto never invents market quotes or results, and will wait when the input feed is stale or has insufficient observations. A single portfolio session can be active at once.
+
+The Rule Builder supports USD/oz or percentage stop loss and take profit, UTC entry windows, observe-only mode, and up to 20 named numeric research variables. The variables are preserved with immutable strategy revisions but do **not** change the execution engine until a matching executable rule is implemented.
+
+Authenticated PNG/JPEG screenshots (up to 2 MiB each) are stored as private PostgreSQL bytea evidence linked to the exact strategy revision. The user may add a prompt and optionally consent to external image analysis. Without opt-in, only the written prompt is parsed for explicit numeric parameter proposals. With opt-in and a configured server-side `TREASURY_VISION_API_KEY`, the screenshot and prompt are sent to the OpenAI Responses API; `TREASURY_VISION_MODEL` optionally selects a supported vision model (default: `gpt-4.1-mini`). If the provider is unavailable, the evidence is still stored and marked as unprocessed. All visual findings are unverified research proposals; they are **never applied automatically**. Use “Copy to editor for review,” check values, then explicitly save a new strategy revision.
+
+Keep image API keys server-side in Vercel Production environment variables; never place them in public assets. Do not enable production trading merely by connecting a wallet. Private images are served only to the authenticated Treasury admin from `/api/gold/research?image=<id>`.
