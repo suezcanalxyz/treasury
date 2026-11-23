@@ -47,6 +47,23 @@ export default async function actions(req, res) {
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');
     const revision = Number(form.get('revision') || 0);
     if (!Number.isSafeInteger(revision) || revision < 0 || revision >= 2147483647) throw new RangeError();
+    if(action==='register-mt5'){
+      const broker=String(form.get('broker_server')||'').trim();
+      const login=String(form.get('account_login')||'').trim();
+      const environment=String(form.get('account_environment')||'demo');
+      if(!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{2,127}$/.test(broker)
+        || !/^[0-9]{4,20}$/.test(login) || !['demo','live'].includes(environment))throw new RangeError('Invalid MetaTrader connection details');
+      const nonce=randomUUID();
+      await database().query(`
+        INSERT INTO treasury.treasury_mt5_connection
+        (id,author_subject,broker_server,account_login,environment,status,challenge_nonce,challenge_expires_at)
+        VALUES($1,$2,$3,$4,$5,'awaiting_bridge',$6,now()+interval '10 minutes')
+        ON CONFLICT(author_subject,broker_server,account_login) DO UPDATE SET
+          challenge_nonce=excluded.challenge_nonce,challenge_expires_at=excluded.challenge_expires_at,
+          environment=excluded.environment,status='awaiting_bridge',verified_at=NULL
+      `,[randomUUID(),subject,broker,login,environment,nonce]);
+      return go(res,'/?result=mt5-pending#mt5-connect');
+    }
     if (action === 'save-nickname') {
       const nickname=String(form.get('nickname')||'').trim();
       if(!/^[a-zA-Z0-9_][a-zA-Z0-9_-]{2,31}$/.test(nickname)) throw new RangeError('Invalid nickname');
