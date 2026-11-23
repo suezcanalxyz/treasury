@@ -1,34 +1,12 @@
 import pg from 'pg';
+import { connectionOptions } from './db-connection.js';
 
 let pool;
 
 export function database() {
-  const connectionString = process.env.TREASURY_DATABASE_URL;
-  if (!connectionString) throw new Error('Storage unavailable');
-
-  // Do not let URL sslmode parameters override node-postgres TLS verification.
-  const url = new URL(connectionString);
-  if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
-    throw new Error('Invalid PostgreSQL URL');
-  }
-  if (['disable', 'allow', 'prefer'].includes(url.searchParams.get('sslmode'))) {
-    throw new Error('PostgreSQL TLS verification must not be disabled');
-  }
-  for (const key of ['sslmode', 'sslrootcert', 'sslcert', 'sslkey']) {
-    url.searchParams.delete(key);
-  }
-  const ca = process.env.TREASURY_DB_CA_PEM?.replace(/\\n/g, '\n').trim();
-  pool ??= new pg.Pool({
-    connectionString: url.toString(),
-    ssl: {
-      rejectUnauthorized: true,
-      servername: url.hostname,
-      ...(ca ? { ca } : {}),
-    },
-    max: 1,
-    connectionTimeoutMillis: 5000,
-    statement_timeout: 5000,
-  });
+  pool ??= new pg.Pool(connectionOptions(
+    process.env.TREASURY_DATABASE_URL, process.env.TREASURY_DB_CA_PEM,
+  ));
   return pool;
 }
 
