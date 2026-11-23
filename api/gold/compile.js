@@ -1,0 +1,20 @@
+import { adminSubjectForRequest,securityHeaders } from '../../gold/auth.js';
+import { parseBotPrompt } from '../../gold/prompt.js';
+export default async function compile(req,res) {
+ securityHeaders(res);
+ res.setHeader('Content-Type','application/json');
+ if(req.method!=='POST'){res.statusCode=405;return res.end(JSON.stringify({ok:false}));}
+ if(!adminSubjectForRequest(req)||req.headers.origin!=='https://treasury.suezcanal.xyz'){
+  res.statusCode=403;return res.end(JSON.stringify({ok:false}));
+ }
+ try{
+  const chunks=[];let count=0;
+  for await(const chunk of req){count+=chunk.length;if(count>6000)throw new RangeError('Prompt too large');chunks.push(chunk);}
+  const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const result=parseBotPrompt(body.prompt);
+  res.end(JSON.stringify({ok:true,...result,source:'deterministic_supported_rules_only'}));
+ }catch(error){
+  res.statusCode=error instanceof RangeError||error instanceof SyntaxError?400:503;
+  res.end(JSON.stringify({ok:false,error:res.statusCode===400?'Please check the prompt length and format.':'Prompt compiler unavailable.'}));
+ }
+}
