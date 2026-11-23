@@ -32,7 +32,10 @@ export function validateFeedMetadata(input){
    !['demo','live'].includes(environment)||
    (server&&!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{2,127}$/.test(server))||
    (account&&!/^[0-9]{4,20}$/.test(account)))throw new RangeError('invalid_feed_metadata');
- return {sourceId,brokerServer:server||null,accountLogin:account||null,environment,symbol,state,
+ const lastTickAt=input?.lastTickAt ? new Date(input.lastTickAt) : null;
+ if(lastTickAt && (!Number.isFinite(lastTickAt.getTime())||lastTickAt.getTime()>Date.now()+MAX_FUTURE_SKEW_MS))
+   throw new RangeError('invalid_last_tick');
+ return {sourceId,brokerServer:server||null,accountLogin:account||null,environment,symbol,state,lastTickAt,
    workerVersion:String(input?.workerVersion||'').slice(0,40),
    error:String(input?.error||'').slice(0,300),
  };
