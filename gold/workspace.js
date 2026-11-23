@@ -65,7 +65,7 @@ export function renderStrategyAnnotations({annotations=[]}={}) {
 }
 export function renderEvidence({selected=null,evidence=[]}={}) {
  return `<section class="evidence-workspace" id="strategy-evidence">
- <div class="evidence-top"><div><small class="eyebrow">SCREENSHOT ARCHIVE / PROMPT REVIEW</small><h2 data-i18n="strategyEvidence">Strategy evidence</h2></div><span class="muted">PNG / JPEG · 1 MiB maximum</span></div>
+ <div class="evidence-top"><div><small class="eyebrow">SCREENSHOT ARCHIVE / PROMPT REVIEW</small><h2 data-i18n="strategyEvidence">Strategy evidence</h2></div><span class="muted">PNG / JPEG · 2 MiB maximum</span></div>
  <p class="muted">Images are stored privately with the selected revision. Typed prompts can suggest numeric parameters. Optional, consent-based visual analysis is available only if configured; review every proposed rule. Suggestions are never saved as trading rules until reviewed and confirmed.</p>
  ${selected?`<form id="evidence-form" class="evidence-form">
  <input type="hidden" name="strategy_id" value="${escape(selected.strategy_id)}"><input type="hidden" name="revision" value="${escape(selected.revision)}">
