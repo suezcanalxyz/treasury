@@ -61,10 +61,10 @@ export function isTreasuryAdmin(claims, adminSubject) {
     && claims.email_verified === true && claims.email?.toLowerCase() === 'republic@suezcanal.xyz');
 }
 
-export function currentAdmin(req) {
+export function adminSubjectForRequest(req) {
   try {
     const { key, adminSubject } = settings();
-    return unseal(req, session, key)?.subject === adminSubject;
+    return unseal(req, session, key)?.subject === adminSubject ? adminSubject : null;
   } catch {
     return false;
   }
@@ -74,7 +74,7 @@ export function securityHeaders(res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 }
 
 export function begin(req, res) {
@@ -151,4 +151,8 @@ async function handle(req, res, method, action) {
     res.statusCode = 503;
     res.end('Accesso Treasury temporaneamente indisponibile.');
   }
+}
+
+export function currentAdmin(req) {
+  return Boolean(adminSubjectForRequest(req));
 }
