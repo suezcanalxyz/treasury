@@ -60,3 +60,34 @@ Native MetaTrader5 Python requires a local terminal and broker login/server auth
 `Strategia 1` is saved under Suez Identity account `debc9514-b60e-4677-b3e9-0bf7e6793df8` (nickname `republic`) as a functional smoke-test fixture. The stored run used **six SYNTHETIC** XAUUSD price observations, portfolio USD 25,000, one long position of 10 oz, with gross realized paper P&L +USD 57. The fixture has `market_source='synthetic_fixture'` and a `simulation` analysis event with `status='validated_fixture'`; synthetic observations were never inserted into real quote history. These results do not validate profitability on real market data. The external quote worker is still needed to test real replay and live feed ingestion.
 
 The optional screenshot vision API requires explicit per-upload consent and `TREASURY_VISION_API_KEY`, separate from the broker bridge. It may propose research parameters, not submit real trading orders.
+
+
+## Reliable MT5 feed v2 — broker prices, recovery and execution boundary
+
+**Production topology:** an always-on dedicated Windows VPS running the *broker's actual MetaTrader 5 desktop terminal*, with a locally configured account and the official `MetaTrader5` Python module. The terminal is the source of broker bid/ask/contract data. Treasury on Vercel receives authenticated HTTPS observations and stores them in Suez Identity PostgreSQL. Browser refreshes come from `GET /api/gold/market` (every 5s while foregrounded), not by directly accessing the broker account.
+
+**Vercel Production secrets:** `TREASURY_QUOTE_KEY` (random >=32 chars), `TREASURY_DATABASE_URL` (shared Suez Identity), `TREASURY_DB_CA_PEM` (verified Supabase CA). All must be **server-only**. Never put them in Vercel public environment variables.
+
+**On the MT5 Windows host:**
+1. Install MetaTrader 5, log into the broker **Demo** account manually, select the exact broker Gold symbol in Market Watch and verify bid and ask change. Install a compatible Python and `pip install MetaTrader5`.
+2. In user-scoped secret environment configuration, set:
+   - `TREASURY_QUOTE_KEY` to the **same** random key used server-side;
+   - `TREASURY_GOLD_SYMBOL` to the broker's exact symbol (e.g. `XAUUSD` or `XAUUSDm`);
+   - `TREASURY_MT5_ACCOUNT_LOGIN` and `TREASURY_MT5_BROKER_SERVER` to reject accidental account switching;
+   - `TREASURY_MT5_ENVIRONMENT=demo` initially;
+   - `TREASURY_SPOOL_PATH` to a persistent, access-restricted local SQLite path.
+3. Run `python gold/mt5_feed_worker.py`. The bridge initializes MT5 once per connection, sends a recent tick about every 2 seconds when the broker updates, heartbeats every 15 seconds and retries with bounded backoff after loss of connectivity. It spools unsent ticks locally and backfills historical data via `/api/gold/backfill` after reconnect. Historical requests **cannot** run paper or broker trades. On reconnection it also asks MT5 for broker ticks covering up to the last 30 minutes, capped at 5000 per recovery. Gaps beyond available broker history must be labeled missing, not inferred.
+4. Run under a dedicated non-admin Windows user with persistent interactive terminal session and Task Scheduler at login, with restart-on-failure; do not run as a Session 0 Windows service if MT5 GUI cannot be accessed. Prefer a Windows VPS physically near the broker and an independent machine/terminal monitoring alert.
+
+**Read-only broker verification:** Register the account in the Treasury MT5 panel. If a bridge proof is required, configure `TREASURY_MT5_CONNECTION_ID`, `TREASURY_MT5_CHALLENGE_NONCE`, `TREASURY_MT5_BRIDGE_SECRET` on the Windows host and the same bridge secret on Vercel. The bridge can attest the account only after checking the actual terminal account number and broker server. No MT5 password is sent to Treasury. Verification does not grant order execution.
+
+**Endpoints:**
+- `POST /api/gold/quote`: authenticated fresh broker tick, rejects ticks >60s old or >5s in future, stores each timestamp only once and advances paper strategies *after* committing genuine market data.
+- `POST /api/gold/backfill`: authenticated batches of up to 200 older tick observations, only stores history and candle aggregates. It never calls execution logic.
+- `POST /api/gold/feed-health`: authenticated worker heartbeat, market and terminal status; `GET` requires Treasury Suez Identity.
+- `GET /api/gold/market`: authenticated chart snapshot from last broker quote and indexed 1m OHLC candles, with quote and heartbeat freshness.
+- `treasury.treasury_feed_backfill_audit`: broker history recovery audit. `treasury.treasury_gold_quote_history`: raw accepted quotes. `treasury.treasury_gold_candle_1m`: minute OHLC from accepted observations. These tables never contain generated sample prices.
+
+**Order execution is NOT enabled.** A reliable live MT5 order route must be a distinct *broker-hosted* executor, not a Vercel HTTP request treated as an order. The next gated stage needs: explicit account and strategy authorization, broker-reported `symbol_info` contract size/tick size/volume min-step/max, live broker `account_info` margin/equity, `order_check` preflight, duplicate-proof order-intent ID, serialized dispatch per account, `order_send` only after passing all gates, broker retcode confirmation and positions/deals reconciliation, a kill switch and daily risk limits. Never retry a timed-out `order_send` without querying the broker for execution status first. A Solana/crypto wallet signature does not authorize an MT5 broker account.
+
+**Limits:** the Python polling bridge is near-real-time, not exchange-grade tick-by-tick/HFT; it samples the latest tick roughly every 2s. For latency-critical execution, replace polling with a broker-terminal MQL5 Expert Advisor using `OnTick`, with the executor collocated on that same terminal. MT5 CFDs for XAUUSD are broker-specific, not a universal exchange feed. Broker Demo account first; live trading remains disabled pending a separate security review and explicit authorization.
