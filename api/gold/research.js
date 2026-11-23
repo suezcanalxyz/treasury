@@ -15,7 +15,7 @@ async function jsonBody(req) {
   for await(const chunk of req){size+=chunk.length;if(size>MAX_BODY)throw new RangeError('Too large');chunks.push(Buffer.from(chunk));}
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-function proposeFromPrompt(prompt) {
+export function proposeFromPrompt(prompt) {
   // Text-only parser: never claim that pixels have been analyzed.
   const find = (regex) => {const m=prompt.match(regex);return m?Number(m[1].replace(',','.')):null;};
   const stop = find(/(?:stop\s*loss|\bsl\b|وقف\s*الخسارة|ستوب\s*لوس)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i);
