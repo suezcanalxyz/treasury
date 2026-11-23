@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { authorizedFeed,validateTick,readJsonBody } from '../../gold/feed-policy.js';
 import { securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
 import { advancePaper } from '../../gold/paper.js';
@@ -13,32 +13,34 @@ export default async function ingestQuote(req, res) {
     res.setHeader('Allow', 'POST');
     return res.end();
   }
-  const key = process.env.TREASURY_QUOTE_KEY;
-  const expected = Buffer.from('Bearer ' + (key || ''));
-  const actual = Buffer.from(req.headers.authorization || '');
-  if (!key || key.length < 32 || expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    res.statusCode = 403;
-    return res.end();
-  }
+  if(!authorizedFeed(req)){res.statusCode=403;return res.end();}
   try {
-    const { symbol, bid, ask, tickAt } = typeof req.body === 'string' ? JSON.parse(req.body) : req.body ?? {};
-    const tick = new Date(tickAt);
-    if (typeof symbol !== 'string' || !/^[a-z0-9._-]{1,32}$/i.test(symbol)
-      || !Number.isFinite(bid) || !Number.isFinite(ask) || bid <= 0 || ask < bid
-      || !Number.isFinite(tick.getTime()) || tick.getTime() > Date.now() + 5000) {
-      res.statusCode = 400;
-      return res.end();
-    }
+    const validated=validateTick(await readJsonBody(req,4096));
+    const {symbol,bid,ask,tickAt:tick}=validated;
     const db = await database().connect();
+    let marketCommitted=false;
     try {
+      // Preserve an authentic observation before invoking strategies. Never replay duplicates.
       await db.query('BEGIN');
-      await db.query(
-      `INSERT INTO treasury.treasury_gold_quote AS quote_target (singleton,symbol,bid,ask,tick_at) VALUES (true,$1,$2,$3,$4)
-       ON CONFLICT (singleton) DO UPDATE SET symbol=excluded.symbol,bid=excluded.bid,ask=excluded.ask,
-       tick_at=excluded.tick_at,received_at=now() WHERE excluded.tick_at>=quote_target.tick_at`,
-      [symbol, bid, ask, tick],
-    );
-      await db.query(`INSERT INTO treasury.treasury_gold_quote_history (symbol,bid,ask,tick_at) VALUES ($1,$2,$3,$4) ON CONFLICT (symbol,tick_at) DO NOTHING`,[symbol,bid,ask,tick]);
+      const saved=await db.query(`INSERT INTO treasury.treasury_gold_quote_history
+        (symbol,bid,ask,tick_at) VALUES($1,$2,$3,$4)
+        ON CONFLICT(symbol,tick_at) DO NOTHING RETURNING id`,[symbol,bid,ask,tick]);
+      if(!saved.rowCount){
+        await db.query('COMMIT');
+        res.statusCode=204;return res.end();
+      }
+      const current=await db.query(`INSERT INTO treasury.treasury_gold_quote AS quote_target
+        (singleton,symbol,bid,ask,tick_at) VALUES(true,$1,$2,$3,$4)
+        ON CONFLICT(singleton) DO UPDATE SET symbol=excluded.symbol,bid=excluded.bid,
+          ask=excluded.ask,tick_at=excluded.tick_at,received_at=now()
+        WHERE excluded.tick_at>quote_target.tick_at RETURNING tick_at`,[symbol,bid,ask,tick]);
+      await db.query('COMMIT');
+      marketCommitted=true;
+      if(!current.rowCount){
+        res.statusCode=204;return res.end(); // Out-of-order valid historical tick: record, do not trade.
+      }
+      // The simulation is a separate transaction: a strategy failure cannot erase an authentic quote.
+      await db.query('BEGIN');
       const { rows: [demo] } = await db.query(
         'SELECT id,capital_usd,paper_state,mode,pool_ids,max_legs,author_subject,started_at FROM treasury.treasury_demo WHERE stopped_at IS NULL AND started_at <= $1 FOR UPDATE', [tick],
       );
@@ -155,14 +157,18 @@ export default async function ingestQuote(req, res) {
       }
       await db.query('COMMIT');
     } catch (error) {
-      await db.query('ROLLBACK');
+      await db.query('ROLLBACK').catch(()=>{});
+      if(marketCommitted){
+        console.error('Treasury paper engine failed after verified quote commit',error?.code||error?.name||'unknown');
+        res.statusCode=204;return res.end();
+      }
       throw error;
     } finally {
       db.release();
     }
     res.statusCode = 204;
-  } catch {
-    res.statusCode = 503;
+  } catch(error) {
+    res.statusCode=error instanceof RangeError||error instanceof SyntaxError?422:503;
   }
   res.end();
 }
