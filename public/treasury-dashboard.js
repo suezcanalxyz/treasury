@@ -87,5 +87,47 @@
   document.querySelectorAll('[data-show-editor]').forEach(link=>link.addEventListener('click',()=>openPanel('editor')));
   if(new URLSearchParams(location.search).get('strategy')==='new' || (location.hash==='#strategy-lab' && !new URLSearchParams(location.search).get('strategy'))) openPanel('editor');
   window.addEventListener('resize',draw);
+  let snapshotRequest=false;
+  let authExpired=false;
+  const usd=v=>Number.isFinite(v)?new Intl.NumberFormat('en-US',
+    {style:'currency',currency:'USD',maximumFractionDigits:2}).format(v):'—';
+  async function refreshMarket(){
+    if(document.hidden||snapshotRequest||authExpired)return;
+    snapshotRequest=true;
+    try{
+      const response=await fetch('/api/gold/market',{credentials:'same-origin',cache:'no-store',
+        headers:{Accept:'application/json'}});
+      if(response.status===401){authExpired=true;throw new Error('Session expired');}
+      if(!response.ok)throw new Error('Market snapshot unavailable');
+      const payload=await response.json();
+      if(!payload?.ok||!Array.isArray(payload.points))throw new Error('Invalid market snapshot');
+      data.points=payload.points.filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.bid)
+        &&Number.isFinite(p.ask)&&p.bid>0&&p.ask>=p.bid).sort((a,b)=>a.t-b.t);
+      const quote=payload.quote;
+      const headerPrice=document.getElementById('gold-current-price');
+      const chartPrice=document.getElementById('gold-chart-price');
+      const bidAsk=document.getElementById('gold-bid-ask');
+      const status=document.getElementById('gold-feed-status');
+      const tick=document.getElementById('gold-last-tick');
+      const detail=document.getElementById('gold-status-text');
+      const mid=quote?(Number(quote.bid)+Number(quote.ask))/2:NaN;
+      const text=usd(mid);
+      if(headerPrice)headerPrice.textContent=text;
+      if(chartPrice)chartPrice.textContent=text;
+      if(bidAsk)bidAsk.textContent=quote?`Bid ${usd(quote.bid)} · Ask ${usd(quote.ask)}`:'Broker quote unavailable';
+      if(tick)tick.textContent=quote?.tickAt?quote.tickAt.slice(0,19).replace('T',' ')+' UTC':'—';
+      const fresh=Boolean(quote?.fresh&&payload.feed?.heartbeatFresh);
+      if(status){status.textContent=fresh?'MT5 LIVE':'MT5 OFFLINE';status.className='status '+(fresh?'positive':'neutral');}
+      if(detail)detail.textContent=fresh?'BROKER FEED LIVE':'OFFLINE / STALE';
+      if(canvas.offsetParent)draw();
+    }catch(error){
+      const status=document.getElementById('gold-feed-status');
+      if(status){status.textContent=authExpired?'SIGN IN AGAIN':'FEED UNAVAILABLE';status.className='status neutral';}
+    }finally{snapshotRequest=false;}
+  }
+  window.addEventListener('treasury:workspace-view',()=>{if(canvas.offsetParent)draw();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMarket();});
+  setInterval(refreshMarket,5000);
+  refreshMarket();
   draw();
 })();

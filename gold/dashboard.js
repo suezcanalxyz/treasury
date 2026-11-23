@@ -1,5 +1,5 @@
 import { renderPortfolio, renderChartAnnotations, renderStrategyAnnotations, renderEvidence } from './workspace.js';
-export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],error='',notice=''}={}) {
+export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],feedSources=[],error='',notice=''}={}) {
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const cash = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)) : '—';
   const pct = v => Number.isFinite(v) ? `${v.toFixed(2)}%` : '—';
@@ -24,6 +24,11 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   const mid=quote ? (Number(quote.bid)+Number(quote.ask))/2 : null;
   const date=quote?.tick_at ? new Date(quote.tick_at).getTime() : NaN;
   const stale=!Number.isFinite(date)||Date.now()-date>60000;
+  const feed=feedSources[0]||null;
+  const heartbeatAge=feed?.last_heartbeat_at?Date.now()-new Date(feed.last_heartbeat_at).getTime():Infinity;
+  const feedConnected=feed?.state==='connected'&&heartbeatAge<45000;
+  const feedState=!feed?'NOT CONNECTED':heartbeatAge>=45000?'OFFLINE':feed?.state==='connected'?'CONNECTED':String(feed.state||'ERROR').toUpperCase();
+
   const modeLabel=stale?'Feed offline':'Feed current';
   const points=ticks.map(t=>({t:new Date(t.tick_at).getTime(),bid:Number(t.bid),ask:Number(t.ask)})).filter(t=>Number.isFinite(t.t)&&Number.isFinite(t.bid)&&Number.isFinite(t.ask)).sort((a,b)=>a.t-b.t);
   const trades=(current?.trades||[]).map(t=>({t:Number(t.closedAt),type:'exit',price:Number(t.exit)}));
@@ -36,7 +41,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   <div class="app">
   <header class="topbar"><div class="brand"><span class="monogram">S/C</span><span><strong>TREASURY</strong><small>BOT BUILDER · XAU/USD</small></span></div>
 
-  <div class="top-market"><span class="kicker">XAU / USD</span><strong>${quote?cash(mid):'—'}</strong>${statusLine}</div>
+  <div class="top-market"><span class="kicker">XAU / USD</span><strong id="gold-current-price">${quote?cash(mid):'—'}</strong>${statusLine.replace('class="status','id="gold-feed-status" class="status')}</div>
   <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">● PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
   ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
    <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">MY BOTS</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New</a></div>
@@ -49,10 +54,10 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
    <button type="button" class="active" data-workspace="chart" data-i18n="chart">◈ Chart</button>
    <button type="button" data-workspace="strategy" data-i18n="strategyView">▤ Strategy</button>
    </nav>
-   <div class="chart-pane"><div class="chart-card"><div class="chart-head"><div><small class="eyebrow">PRECIOUS METALS / MARKET MONITOR</small><h1>Gold <span>XAU/USD</span></h1></div><div class="quote-top"><strong>${quote?cash(mid):'—'}</strong><small>${quote?`Bid ${cash(quote.bid)} · Ask ${cash(quote.ask)}`:'No quote available'}</small></div></div>
+   <div class="chart-pane"><div class="chart-card"><div class="chart-head"><div><small class="eyebrow">PRECIOUS METALS / MARKET MONITOR</small><h1>Gold <span>XAU/USD</span></h1></div><div class="quote-top"><strong id="gold-chart-price">${quote?cash(mid):'—'}</strong><small id="gold-bid-ask">${quote?`Bid ${cash(quote.bid)} · Ask ${cash(quote.ask)}`:'No quote available'}</small></div></div>
     <div class="chart-toolbar"><div class="timeframes" role="group" aria-label="Timeframe"><button data-timeframe="1" class="active" type="button">1m</button><button data-timeframe="5" type="button">5m</button><button data-timeframe="15" type="button">15m</button><button data-timeframe="60" type="button">1h</button></div><span class="legend"><i class="line-gold"></i> Mid <i class="line-blue"></i> MA fast <i class="line-violet"></i> MA slow</span></div>
     <div class="chart-wrap"><canvas id="gold-chart" role="img" aria-label="Grafico storico XAU USD basato sulle quotazioni realmente acquisite"></canvas><div id="chart-empty" class="chart-empty" hidden><strong data-i18n="noQuoteHistory">No quote history available</strong><p data-i18n="chartSoon">The chart will populate when MT5 sends real ticks to the Treasury database.</p></div></div>
-    <div class="chart-meta"><span>QUOTE SOURCE <b>MT5 WORKER</b></span><span>LAST TICK <b>${quote?.tick_at?esc(new Date(quote.tick_at).toISOString().replace('T',' ').slice(0,19))+' UTC':'—'}</b></span><span>STATUS <b>${stale?'OFFLINE / STALE':'LIVE FEED'}</b></span></div>
+    <div class="chart-meta"><span>QUOTE SOURCE <b>MT5 WORKER</b></span><span>LAST TICK <b id="gold-last-tick">${quote?.tick_at?esc(new Date(quote.tick_at).toISOString().replace('T',' ').slice(0,19))+' UTC':'—'}</b></span><span>STATUS <b id="gold-status-text">${stale?'OFFLINE / STALE':'LIVE FEED'}</b></span></div>
    </div>
    <div class="metrics"><div><small>DEMO EQUITY</small><strong>${cash(current?.equity)}</strong></div><div><small>REALIZED P&L</small><strong>${cash(current?.realized)}</strong></div><div><small>CLOSED TRADES</small><strong>${Number(current?.tradeCount||0)}</strong></div><div><small>POSITION</small><strong>${esc(current?.positions?.length ? current.positions.length+' OPEN' : current?.position?.side?.toUpperCase()||'FLAT')}</strong></div></div>
    <div class="annotation-panel">${renderChartAnnotations({selected,annotations})}</div></div>
@@ -103,7 +108,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
        <p class="muted">A separate MT5 bridge service must prove control of the account. Never enter your MT5 password or private wallet keys into this page.</p>
      </details>
    </section>
-   <div class="right-section"><small class="eyebrow">SYSTEM HEALTH</small><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>Quote feed</span><b>${stale?'Offline / stale':'Fresh'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</div>
+   <div class="right-section"><small class="eyebrow">SYSTEM HEALTH</small><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>MT5 terminal</span><b>${esc(feedState)}</b></div><div class="health-row"><span>Broker quotes</span><b>${stale?'Stale / unavailable':'Fresh'}</b></div><div class="health-row"><span>Heartbeat</span><b>${feed?Math.max(0,Math.round(heartbeatAge/1000))+'s ago':'Never received'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</div>
    </aside>
   </main></div>
   <script type="application/json" id="chart-dataset">${chartJson}</script><script defer src="/treasury-dashboard.js"></script><script defer src="/treasury-workspace.js"></script><script defer src="/treasury-locale.js"></script><script defer src="/treasury-upload.js"></script></body></html>`;
