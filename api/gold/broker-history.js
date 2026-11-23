@@ -9,13 +9,15 @@ export function validateBrokerBars(bars,now=Date.now()){
  return bars.map(bar=>{
   const t=Date.parse(bar?.bucket||'');
   const o=Number(bar?.open),h=Number(bar?.high),l=Number(bar?.low),c=Number(bar?.close);
-  const lastBid=Number(bar?.lastBid??bar.close),lastAsk=Number(bar?.lastAsk??bar.close);
+  const tickVolume=bar?.tickVolume==null?null:Number(bar.tickVolume);
+  const spreadPoints=bar?.spreadPoints==null?null:Number(bar.spreadPoints);
   if(!Number.isFinite(t)||t%60000!==0||t>now+60000||t<now-30*86400000||
-   ![o,h,l,c,lastBid,lastAsk].every(v=>Number.isFinite(v)&&v>0)||
-   h<Math.max(o,l,c)||l>Math.min(o,h,c)||lastAsk<lastBid||seen.has(t))throw new RangeError('invalid_broker_candle');
+   ![o,h,l,c].every(v=>Number.isFinite(v)&&v>0)||
+   h<Math.max(o,l,c)||l>Math.min(o,h,c)||
+   (tickVolume!==null&&(!Number.isSafeInteger(tickVolume)||tickVolume<0))||
+   (spreadPoints!==null&&(!Number.isSafeInteger(spreadPoints)||spreadPoints<0))||seen.has(t))throw new RangeError('invalid_broker_candle');
   seen.add(t);
-  const first=new Date(t).toISOString(),last=new Date(t+59999).toISOString();
-  return {bucket:first,open:o,high:h,low:l,close:c,lastBid,lastAsk,first,last};
+  return {bucket:new Date(t).toISOString(),open:o,high:h,low:l,close:c,tickVolume,spreadPoints};
  });
 }
 export default async function brokerHistory(req,res){
@@ -27,17 +29,15 @@ export default async function brokerHistory(req,res){
   const feed=validateFeedMetadata({...body,state:'connected'});
   const bars=validateBrokerBars(body.bars);
   const db=database();
-  const {rowCount}=await db.query(`INSERT INTO treasury.treasury_gold_candle_1m AS target
-   (symbol,bucket,open_mid,high_mid,low_mid,close_mid,first_tick_at,last_tick_at,last_bid,last_ask)
-   SELECT $1,x.bucket,x.open,x.high,x.low,x.close,x.first,x.last,x."lastBid",x."lastAsk"
-   FROM jsonb_to_recordset($2::jsonb) AS x(bucket timestamptz,open numeric,high numeric,low numeric,close numeric,
-     first timestamptz,last timestamptz,"lastBid" numeric,"lastAsk" numeric)
-   ON CONFLICT(symbol,bucket) DO UPDATE SET
-   open_mid=excluded.open_mid,high_mid=GREATEST(target.high_mid,excluded.high_mid),
-   low_mid=LEAST(target.low_mid,excluded.low_mid),close_mid=excluded.close_mid,
-   first_tick_at=LEAST(target.first_tick_at,excluded.first_tick_at),
-   last_tick_at=GREATEST(target.last_tick_at,excluded.last_tick_at),
-   last_bid=excluded.last_bid,last_ask=excluded.last_ask`,[feed.symbol,JSON.stringify(bars)]);
+  const {rowCount}=await db.query(`INSERT INTO treasury.treasury_mt5_broker_bar_1m AS dest
+   (broker_server,account_login,symbol,bucket,open_value,high_value,low_value,close_value,tick_volume,spread_points)
+   SELECT $1,$2,$3,x.bucket,x.open,x.high,x.low,x.close,x."tickVolume",x."spreadPoints"
+   FROM jsonb_to_recordset($4::jsonb) AS x(bucket timestamptz,open numeric,high numeric,low numeric,close numeric,
+      "tickVolume" bigint,"spreadPoints" integer)
+   ON CONFLICT(broker_server,account_login,symbol,bucket) DO UPDATE SET
+   open_value=excluded.open_value,high_value=excluded.high_value,low_value=excluded.low_value,
+   close_value=excluded.close_value,tick_volume=excluded.tick_volume,spread_points=excluded.spread_points`,
+   [feed.brokerServer,feed.accountLogin,feed.symbol,JSON.stringify(bars)]);
   return res.end(JSON.stringify({ok:true,stored:rowCount,mode:'broker_history_only',symbol:feed.symbol}));
  }catch(error){
   res.statusCode=error instanceof RangeError||error instanceof SyntaxError?422:503;
