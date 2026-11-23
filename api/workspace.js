@@ -15,6 +15,7 @@ export default async function workspace(req, res) {
   const message = status === 'denied' ? 'Questo account non ha accesso a Treasury.'
     : status === 'retry' ? 'Accesso scaduto o non completato. Riprova.' : '';
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  if (admin) { res.end(await studio(query)); return; }
   res.end(`<!doctype html>
 <html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Treasury Gold · Suez Canal</title>
@@ -25,8 +26,6 @@ header{color:#d5b36e;letter-spacing:.12em}h1{font-size:clamp(2.5rem,8vw,5rem);ma
 p{line-height:1.6;color:#d0cdc3}a,button{display:inline-block;border:0;border-radius:.4rem;padding:.8rem 1.1rem;background:#d5b36e;color:#16140f;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
 </style>
 <main><header>SUEZ CANAL</header><h1>Treasury Gold</h1>
-${admin ? `<form method="post" action="/api/auth/logout"><button>Esci da Treasury</button></form>
-${await studio(query)}`
-: `<p>Workspace privato su invito.</p>${message ? `<p role="alert">${message}</p>` : ''}<a href="/api/auth/login">Accedi via Suez Canal</a>`}
+<p>Workspace privato su invito.</p>${message ? `<p role="alert">${message}</p>` : ''}<a href="/api/auth/login">Accedi via Suez Canal</a>
 </main></html>`);
 }
