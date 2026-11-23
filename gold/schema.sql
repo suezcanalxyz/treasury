@@ -34,3 +34,5 @@ CREATE TABLE IF NOT EXISTS treasury_gold_quote (
   tick_at timestamptz NOT NULL,
   received_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE treasury_demo ADD COLUMN IF NOT EXISTS paper_state jsonb;
