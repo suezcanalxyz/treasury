@@ -1,6 +1,6 @@
 export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',error='',notice=''}={}) {
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const cash = v => Number.isFinite(Number(v)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)) : '—';
+  const cash = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)) : '—';
   const pct = v => Number.isFinite(v) ? `${v.toFixed(2)}%` : '—';
   const ranked = strategies.map(s=>{
     const attempts=sessions.filter(x=>x.strategy_id===s.strategy_id && x.revision===s.revision && x.paper_state && x.stopped_at);
@@ -31,9 +31,9 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e1215"><title>Treasury / Gold Desk</title><link rel="stylesheet" href="/treasury-dashboard.css"></head><body>
   <div class="app">
   <header class="topbar"><div class="brand"><span class="monogram">S/C</span><span><strong>TREASURY</strong><small>GOLD INTELLIGENCE DESK</small></span></div>
-  <div class="top-market"><span class="kicker">XAU / USD</span><strong>${cash(mid)}</strong>${statusLine}</div>
+  <div class="top-market"><span class="kicker">XAU / USD</span><strong>${quote?cash(mid):'—'}</strong>${statusLine}</div>
   <div class="top-actions"><span class="mode-pill">● DEMO</span><button type="button" class="wallet-button" disabled title="Wallet connection is not implemented. No live trading is available.">Wallet · Non collegato</button><form method="post" action="/api/auth/logout"><button class="logout">Esci</button></form></div></header>
-  <main class="dashboard">
+  ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
    <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">STRATEGY INTELLIGENCE</small><h2>Strategie</h2></div><a class="small-action" href="/?strategy=new#strategy-lab">+ Nuova</a></div>
    <div class="sidebar-highlight"><small>BEST VALIDATED STRATEGY</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Nessuna ancora validata')}</strong><p>${ranked.some(r=>r.eligible)?'Score basato sulle sessioni demo concluse.':'Servono almeno 10 operazioni chiuse per ogni strategia e una sessione conclusa per calcolare uno score.'}</p></div>
    <div class="sidebar-list"><small class="eyebrow">RANKING / REVISIONI</small>${scoreList||'<p class="empty">Nessuna strategia salvata. Il preset demo è disponibile nello Strategy Lab.</p>'}</div>
