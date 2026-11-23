@@ -1,5 +1,5 @@
 import { database, parameters } from './store.js';
-import { monetaryNews } from './news.js';
+import { renderDashboard } from './dashboard.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -10,31 +10,25 @@ function textarea(name, label, value, max = 8000) {
 }
 
 export async function studio(query) {
-  let list, history, active, quote;
+  const notices=new Map([['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita']]);
   try {
-    const db = database();
-    ({ rows: list } = await db.query(
-      'SELECT DISTINCT ON (strategy_id) * FROM treasury.treasury_strategy_revision ORDER BY strategy_id,revision DESC LIMIT 100',
-    ));
-    const requested = query.get('strategy');
-    const selected = list.find(row => row.strategy_id === requested) ?? (requested === 'new' ? null : list[0]);
-    [history, active, quote] = await Promise.all([
-      selected ? db.query('SELECT * FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 ORDER BY revision DESC LIMIT 100', [selected.strategy_id]) : { rows: [] },
-      db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 1'),
+    const db=database();
+    const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks}]=await Promise.all([
+      db.query('SELECT DISTINCT ON (strategy_id) * FROM treasury.treasury_strategy_revision ORDER BY strategy_id,revision DESC LIMIT 100'),
+      db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100'),
       db.query('SELECT * FROM treasury.treasury_gold_quote WHERE singleton'),
+      db.query('SELECT symbol,bid,ask,tick_at FROM (SELECT symbol,bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at > now() - interval \'7 days\' ORDER BY tick_at DESC LIMIT 1500) x ORDER BY tick_at ASC'),
     ]);
-    return render(list, selected, history.rows, active.rows[0], quote.rows[0], query.get('result')) + await monetaryNews(escape);
+    const requested=query.get('strategy');
+    const selected=requested==='new'?null:(list.find(s=>s.strategy_id===requested)??list[0]??null);
+    const {rows:history}=selected?await db.query('SELECT * FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 ORDER BY revision DESC LIMIT 100',[selected.strategy_id]):{rows:[]};
+    const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'));
+    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notice:notices.get(query.get('result'))||''});
   } catch (error) {
-    const known = new Map([
-      ['28P01', 'DB-CREDENTIALS'], ['28000', 'DB-ROLE'], ['42P01', 'DB-SCHEMA'],
-      ['42501', 'DB-PERMISSIONS'], ['ENOTFOUND', 'DB-HOST'],
-      ['SELF_SIGNED_CERT_IN_CHAIN', 'DB-TLS'], ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'DB-TLS'],
-      ['DEPTH_ZERO_SELF_SIGNED_CERT', 'DB-TLS'], ['ECONNREFUSED', 'DB-NETWORK'],
-    ]);
-    const reason = !process.env.TREASURY_DATABASE_URL ? 'DB-CONFIG'
-      : known.get(error?.code) ?? (error?.message?.includes('timeout') ? 'DB-TIMEOUT' : 'DB-UNKNOWN');
-    console.warn('Treasury strategy archive unavailable', reason);
-    return `<p role="status">Archivio strategie non disponibile. Codice: ${reason}.</p>`;
+    const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
+    const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');
+    console.warn('Treasury dashboard unavailable',reason);
+    return renderDashboard({error:'Archivio non disponibile · '+reason});
   }
 }
 
@@ -74,9 +68,9 @@ ${list.map(row => `<a href="/?strategy=${row.strategy_id}">${escape(row.title)}<
 <form method="post" action="/api/gold/actions">
 <input type="hidden" name="action" value="save"><input type="hidden" name="id" value="${selected?.strategy_id ?? ''}">
 <input type="hidden" name="revision" value="${selected?.revision ?? 0}">
-<label>Nome<input name="title" dir="auto" maxlength="120" required value="${escape(selected?.title)}"></label>
-${textarea('thesis', 'Ipotesi e osservazioni', selected?.thesis)}
-<div class="grid">${textarea('entry', 'Ingresso e invalidazione', selected?.entry_rules)}${textarea('exit', 'Uscita e gestione della posizione', selected?.exit_rules)}</div>
+<label>Nome<input name="title" dir="auto" maxlength="120" required value="${escape(selected?.title??'MA Crossover · Starter')}"></label>
+${textarea('thesis', 'Ipotesi e osservazioni', selected?.thesis??'Preset sperimentale su incrocio di medie mobili; performance non validate.')}
+<div class="grid">${textarea('entry', 'Ingresso e invalidazione', selected?.entry_rules??'Ingresso solo dopo incrocio MA confermato alla chiusura candela.')}${textarea('exit', 'Uscita e gestione della posizione', selected?.exit_rules??'Uscita per target, stop loss, inversione o drawdown massimo.')}</div>
 ${textarea('notes', 'Note di fine-tuning e risultati', selected?.tuning_notes)}
 <details open><summary>Parametri avanzati</summary><div class="grid">${Object.entries(parameters).map(([key,[label,min,max,seed,step]]) =>
   `<label>${label}<input required name="${key}" type="number" min="${min}" max="${max}" step="${step}" value="${selected?.settings?.[key] ?? seed}"></label>`).join('')}</div></details>
