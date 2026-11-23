@@ -47,6 +47,13 @@ export default async function actions(req, res) {
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');
     const revision = Number(form.get('revision') || 0);
     if (!Number.isSafeInteger(revision) || revision < 0 || revision >= 2147483647) throw new RangeError();
+    if (action === 'save-nickname') {
+      const nickname=String(form.get('nickname')||'').trim();
+      if(!/^[a-zA-Z0-9_][a-zA-Z0-9_-]{2,31}$/.test(nickname)) throw new RangeError('Invalid nickname');
+      await database().query(`INSERT INTO treasury.treasury_user_profile (author_subject,nickname)
+        VALUES ($1,$2) ON CONFLICT (author_subject) DO UPDATE SET nickname=excluded.nickname,updated_at=now()`,[subject,nickname]);
+      return go(res,'/?result=nickname-saved#strategy-lab');
+    }
     if (action === 'save-note') {
       const title = form.get('note_title')?.trim() || '';
       const category = form.get('note_category') || '';
@@ -67,14 +74,16 @@ export default async function actions(req, res) {
       if (fields.some((value, i) => value.length > (i === 4 ? 50_000 : 8_000))) throw new RangeError();
       const config = form.get('config')?.trim();
       const settings = validateSettings(config ? JSON.parse(config) : Object.fromEntries(form));
+      const {rows:[owner]}=await database().query('SELECT nickname FROM treasury.treasury_user_profile WHERE author_subject=$1',[subject]);
+      if(!owner) throw new Error('Owner profile missing');
       const inserted = await database().query(
         `INSERT INTO treasury.treasury_strategy_revision
-         (strategy_id, revision, title, thesis, entry_rules, exit_rules, tuning_notes, source_script, settings, author_subject)
-         SELECT $1::uuid,$2::int+1,$3,$4,$5,$6,$7,$8,$9,$10
+         (strategy_id, revision, title, thesis, entry_rules, exit_rules, tuning_notes, source_script, settings, author_subject, author_nickname)
+         SELECT $1::uuid,$2::int+1,$3,$4,$5,$6,$7,$8,$9,$10,$11
          WHERE $2::int=0 OR EXISTS (
-           SELECT 1 FROM treasury.treasury_strategy_revision WHERE strategy_id=$1::uuid AND revision=$2::int
+           SELECT 1 FROM treasury.treasury_strategy_revision WHERE strategy_id=$1::uuid AND revision=$2::int AND author_subject=$10
          ) ON CONFLICT DO NOTHING RETURNING revision`,
-        [id, revision, title, ...fields, JSON.stringify(settings), subject],
+        [id, revision, title, ...fields, JSON.stringify(settings), subject,owner.nickname],
       );
       return go(res, `/?strategy=${id}&result=${inserted.rowCount ? 'saved' : 'conflict'}`);
     }
@@ -128,7 +137,7 @@ export default async function actions(req, res) {
     if (action === 'stop') {
       const id = form.get('demo');
       if (!uuid.test(id || '')) throw new RangeError();
-      await database().query('UPDATE treasury.treasury_demo SET stopped_at=now() WHERE id=$1 AND stopped_at IS NULL', [id]);
+      await database().query('UPDATE treasury.treasury_demo SET stopped_at=now() WHERE id=$1 AND author_subject=$2 AND stopped_at IS NULL', [id,subject]);
       return go(res, '/?result=stopped');
     }
     throw new RangeError();
