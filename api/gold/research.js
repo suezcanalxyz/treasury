@@ -4,7 +4,7 @@ import { database } from '../../gold/store.js';
 import { analyzeScreenshot } from '../../gold/vision.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_BODY = 1_600_000;
+const MAX_BODY = 3_000_000;
 
 async function jsonBody(req) {
   if (req.body && typeof req.body === 'object') {
@@ -69,7 +69,7 @@ export default async function research(req,res) {
       if(!['image/png','image/jpeg'].includes(type)||prompt.length<1||prompt.length>5000||
         !/^[\p{L}\p{N} _().-]{1,120}$/u.test(filename) || !/^[a-zA-Z0-9+/]*={0,2}$/.test(encoded))throw new RangeError('Invalid upload');
       const bytes=Buffer.from(encoded,'base64');
-      if(bytes.length<32||bytes.length>1048576)throw new RangeError('Max image size 1 MiB');
+      if(bytes.length<32||bytes.length>2097152)throw new RangeError('Max image size 2 MiB');
       const png=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
       const jpg=bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
       if((type==='image/png'&&!png)||(type==='image/jpeg'&&!jpg))throw new RangeError('Image signature mismatch');
