@@ -4,6 +4,7 @@ import { database } from '../../gold/store.js';
 import { advancePaper } from '../../gold/paper.js';
 import { selectAutoStrategy, resetForSwitch } from '../../gold/auto.js';
 import { randomUUID } from 'node:crypto';
+import { appendAnalysis,summarizeMarketQuote } from '../../gold/market-analysis.js';
 
 export default async function ingestQuote(req, res) {
   securityHeaders(res);
@@ -116,6 +117,19 @@ export default async function ingestQuote(req, res) {
             await db.query('UPDATE treasury.treasury_demo_leg SET paper_state=$2 WHERE id=$1',[leg.id,JSON.stringify(state)]);
           }
           leg.paper_state=state;results.push(leg);
+        }
+        // Capture at most one signed real quote per strategy and UTC minute.
+        // This event is observational and never changes the portfolio decision.
+        const observed=summarizeMarketQuote({symbol,bid,ask,tickAt:tick});
+        const minute=tick.toISOString().slice(0,16);
+        const unique=new Set();
+        for(const leg of legs){
+          const key=leg.strategy_id+':'+leg.revision;
+          if(unique.has(key))continue;
+          unique.add(key);
+          await appendAnalysis(db,{author:demo.author_subject,strategyId:leg.strategy_id,
+            revision:leg.revision,kind:'market_quote',sourceId:symbol+':'+minute,sourceAt:tick,
+            payload:observed,analysis:{status:'observed',purpose:'market_inputs_not_prediction'}});
         }
         // Legacy demo sessions without portfolio legs still use their original strategy.
         if(!results.length && demo.mode==='single'){
