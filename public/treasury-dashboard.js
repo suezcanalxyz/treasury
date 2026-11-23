@@ -1,0 +1,72 @@
+(function bootTreasuryDashboard(){
+  const dataset=document.getElementById('chart-dataset');
+  const canvas=document.getElementById('gold-chart');
+  if(!dataset||!canvas)return;
+  let data;
+  try{data=JSON.parse(dataset.textContent);}catch{return;}
+  const empty=document.getElementById('chart-empty');
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  let timeframe=1;
+  let hover=-1;
+  const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
+  function aggregate(){
+    const buckets=new Map();
+    for(const p of data.points||[]){
+      const ts=Math.floor(p.t/(timeframe*60000))*timeframe*60000;
+      buckets.set(ts,{t:ts,mid:(p.bid+p.ask)/2,low:p.bid,high:p.ask});
+    }
+    return [...buckets.values()].sort((a,b)=>a.t-b.t).slice(-280);
+  }
+  function draw(){
+    const box=canvas.getBoundingClientRect(), w=Math.max(320,box.width),h=Math.max(280,box.height);
+    const ratio=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+    ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
+    const bars=aggregate();empty.hidden=bars.length>=2;
+    const pad={l:18,r:75,t:25,b:40},pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
+    const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
+    ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='11px ui-monospace,monospace';
+    if(bars.length<2){for(let i=0;i<5;i++){const y=pad.t+i*ph/4;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();}return;}
+    const fast=ma(bars,Math.max(2,Math.round(Number(data.fast)||10))),slow=ma(bars,Math.max(3,Math.round(Number(data.slow)||30)));
+    const vals=[...bars.map(b=>b.mid),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
+    let min=Math.min(...vals),max=Math.max(...vals),margin=Math.max(.2,(max-min)*.15);min-=margin;max+=margin;
+    const x=i=>pad.l+pw*i/(bars.length-1),y=v=>pad.t+ph-(v-min)/(max-min)*ph;
+    for(let i=0;i<=5;i++){
+      const val=min+(max-min)*i/5,yp=y(val);ctx.strokeStyle='#283239';ctx.beginPath();ctx.moveTo(pad.l,yp);ctx.lineTo(pad.l+pw,yp);ctx.stroke();ctx.fillStyle='#85919b';ctx.fillText(val.toFixed(2),w-pad.r+9,yp+4);
+    }
+    ctx.fillStyle='#87929b';
+    for(let i=0;i<=4;i++){const ix=Math.round((bars.length-1)*i/4),dt=new Date(bars[ix].t);ctx.fillText(dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),Math.max(pad.l,x(ix)-16),h-13);}
+    const plot=(values,color,width)=>{
+      ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin='round';
+      let started=false;
+      values.forEach((v,i)=>{if(v==null)return;const xx=x(i),yy=y(v);if(!started){ctx.moveTo(xx,yy);started=true;}else ctx.lineTo(xx,yy);});if(started)ctx.stroke();
+    };
+    const prices=bars.map(b=>b.mid);
+    ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(bars.length-1),pad.t+ph);ctx.lineTo(x(0),pad.t+ph);ctx.closePath();
+    const fill=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);fill.addColorStop(0,'rgba(211,172,96,.14)');fill.addColorStop(1,'rgba(211,172,96,0)');ctx.fillStyle=fill;ctx.fill();
+    plot(prices,gold,2);plot(fast,blue,1.4);plot(slow,violet,1.4);
+    // Show only markers supported by the currently visible quote history.
+    for(const mark of data.trades||[]){
+      if(!Number.isFinite(mark.t)||!Number.isFinite(mark.price))continue;
+      let ix=bars.findIndex(b=>b.t>=mark.t);if(ix<0||mark.t<bars[0].t)continue;
+      ctx.beginPath();ctx.fillStyle=mark.type==='entry'?'#86c7a5':'#ec9c8a';ctx.arc(x(ix),y(mark.price),4,0,Math.PI*2);ctx.fill();
+    }
+    if(hover>=0&&hover<bars.length){
+      const b=bars[hover];ctx.strokeStyle='#83929e';ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(x(hover),pad.t);ctx.lineTo(x(hover),pad.t+ph);ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle='#d4b675';ctx.fillText(b.mid.toFixed(2),Math.max(20,Math.min(w-110,x(hover)-30)),pad.t+16);
+    }
+  }
+  canvas.addEventListener('mousemove',e=>{const bars=aggregate();if(!bars.length)return;const rect=canvas.getBoundingClientRect();hover=Math.max(0,Math.min(bars.length-1,Math.round((e.clientX-rect.left-18)/(rect.width-93)*(bars.length-1))));draw();});
+  canvas.addEventListener('mouseleave',()=>{hover=-1;draw();});
+  document.querySelectorAll('[data-timeframe]').forEach(button=>button.addEventListener('click',()=>{
+    timeframe=Number(button.dataset.timeframe);document.querySelectorAll('[data-timeframe]').forEach(el=>el.classList.toggle('active',el===button));hover=-1;draw();
+  }));
+  function openPanel(panel){
+    document.querySelectorAll('[data-panel]').forEach(el=>el.classList.toggle('active',el.dataset.panel===panel));
+    document.querySelectorAll('[data-panel-content]').forEach(el=>{el.hidden=el.dataset.panelContent!==panel;});
+  }
+  document.querySelectorAll('[data-panel]').forEach(b=>b.addEventListener('click',()=>openPanel(b.dataset.panel)));
+  document.querySelectorAll('[data-open-editor]').forEach(b=>b.addEventListener('click',()=>openPanel('editor')));
+  window.addEventListener('resize',draw);
+  draw();
+})();
