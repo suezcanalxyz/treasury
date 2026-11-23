@@ -62,12 +62,8 @@ function render(list, selected, history, latest, quote, result, profile) {
     ['unavailable', 'Could not save. Check the database.'],
   ]);
   return `
-<style>
-section{padding:1rem 0;border-top:1px solid #41443c} label{display:block;margin:.8rem 0}
-input,textarea,select{box-sizing:border-box;background:#1d211e;color:inherit;border:1px solid #6b6f63;border-radius:.35rem;padding:.55rem;width:100%;font:inherit}
-textarea{min-height:6rem} .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:0 1rem}
-summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere} nav a{margin:.25rem}
-</style>
+<div class="studio-editor">
+
 ${notices.has(result) ? `<p role="status">${notices.get(result)}</p>` : ''}
 <section class="author-profile"><div class="eyebrow">STRATEGY AUTHOR / PROFILE</div>
  <form method="post" action="/api/gold/actions" class="nickname-form">
@@ -108,5 +104,5 @@ ${textarea('script', '<span data-i18n="sourceScript">Source .py or .mq5 for revi
 ${history.length ? `<h3 data-i18n="history">Revision history</h3>${history.map(row => `<details><summary>Revision ${row.revision} · ${escape(row.created_at.toISOString())}</summary>
 <p dir="auto">${escape(row.thesis)}</p><p dir="auto">${escape(row.entry_rules)}</p><p dir="auto">${escape(row.exit_rules)}</p>
 <p dir="auto">${escape(row.tuning_notes)}</p><pre>${escape(JSON.stringify(row.settings, null, 2))}</pre>
-${row.source_script ? `<pre dir="auto">${escape(row.source_script)}</pre>` : ''}</details>`).join('')}` : ''}</section><script src="/treasury-upload.js" defer></script>`;
+${row.source_script ? `<pre dir="auto">${escape(row.source_script)}</pre>` : ''}</details>`).join('')}` : ''}</section></div>`;
 }
