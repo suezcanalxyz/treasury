@@ -94,7 +94,7 @@ export default async function ingestQuote(req, res) {
                 tick.getTime()-new Date(l.selected_at||demo.started_at).getTime()>=15*60_000);
               if(!replace)continue;
               const originalId=replace.strategy_id,originalRevision=replace.revision;
-              const nextState=resetForSwitch(replace.paper_state,Number(replace.allocated_usd));
+              const nextState=resetForSwitch(replace.paper_state,Number(replace.allocated_usd),replace.strategy_id);
               await db.query(
                 'UPDATE treasury.treasury_demo_leg SET strategy_id=$2,revision=$3,paper_state=$4,active=true,selected_reason=$5,selected_at=now() WHERE id=$1',
                 [replace.id,chosen.strategy_id,chosen.revision,JSON.stringify(nextState),candidate.reason],
@@ -132,7 +132,7 @@ export default async function ingestQuote(req, res) {
             portfolio.realized+=Number(st.realized||0);
             portfolio.tradeCount+=Number(st.tradeCount||0);
             if(st.position)portfolio.positions.push({strategy_id:leg.strategy_id,revision:leg.revision,...st.position});
-            portfolio.trades.push(...(Array.isArray(st.trades)?st.trades.map(t=>({...t,strategy_id:leg.strategy_id})):[]));
+            portfolio.trades.push(...(Array.isArray(st.trades)?st.trades.map(t=>({...t,strategy_id:t.strategy_id||leg.strategy_id})):[]));
           }
           portfolio.trades.sort((a,b)=>Number(b.closedAt)-Number(a.closedAt));
           portfolio.trades=portfolio.trades.slice(0,100);
