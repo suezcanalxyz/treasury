@@ -24,7 +24,7 @@ export default async function backfill(req,res){
   try{
    await client.query('BEGIN');
    const {rowCount}=await client.query(`INSERT INTO treasury.treasury_gold_quote_history (symbol,bid,ask,tick_at)
-    SELECT x.symbol,x.bid,x.ask,x.tickAt FROM jsonb_to_recordset($1::jsonb)
+    SELECT x.symbol,x.bid,x.ask,x."tickAt" FROM jsonb_to_recordset($1::jsonb)
       AS x(symbol text,bid numeric,ask numeric,"tickAt" timestamptz)
     ON CONFLICT(symbol,tick_at) DO NOTHING`,[JSON.stringify(entries)]);
    await client.query('INSERT INTO treasury.treasury_feed_backfill_audit(id,source_id,symbol,observations,oldest_at,newest_at) VALUES($1,$2,$3,$4,$5,$6)',
