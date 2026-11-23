@@ -39,7 +39,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   <div class="top-market"><span class="kicker">XAU / USD</span><strong>${quote?cash(mid):'—'}</strong>${statusLine}</div>
   <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">● PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
   ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
-   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">STRATEGY INTELLIGENCE</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-i18n="newStrategy">+ New strategy</a></div>
+   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">STRATEGY INTELLIGENCE</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-i18n="newStrategy">+ New</a></div>
    <div class="sidebar-highlight"><small data-i18n="bestStrategy">TOP VALIDATED STRATEGY</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
    <div class="sidebar-list"><small class="eyebrow">YOUR STRATEGIES</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
 
@@ -80,7 +80,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
     </div>
    </section>
 </div></section>
-   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">PAPER TRADING</small><h2 data-i18n="controlPanel">Simulation</h2></div><span class="status neutral">Demo only</span></div>
+   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">PAPER TRADING</small><h2 data-i18n="controlPanel">Simulation</h2></div></div>
 
    ${renderPortfolio({strategies,selected,active,legs,rotations})}
    <div class="right-section"><small class="eyebrow">SYSTEM HEALTH</small><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>Quote feed</span><b>${stale?'Offline / stale':'Fresh'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</div>
