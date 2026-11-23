@@ -1,0 +1,32 @@
+import {securityHeaders,adminSubjectForRequest} from '../../gold/auth.js';
+import {database} from '../../gold/store.js';
+
+// Authenticated near-real-time dashboard snapshot. No API key or broker credential in response.
+export default async function market(req,res){
+ securityHeaders(res);
+ res.setHeader('Content-Type','application/json');
+ if(req.method!=='GET'){res.statusCode=405;return res.end(JSON.stringify({ok:false}));}
+ if(!adminSubjectForRequest(req)){res.statusCode=401;return res.end(JSON.stringify({ok:false}));}
+ try{
+  const db=database();
+  const [{rows:quotes},{rows:history},{rows:feeds}]=await Promise.all([
+   db.query('SELECT symbol,bid,ask,tick_at,received_at FROM treasury.treasury_gold_quote WHERE singleton=true'),
+   db.query('SELECT symbol,bid,ask,tick_at FROM (SELECT symbol,bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at>now()-interval \'48 hours\' ORDER BY tick_at DESC LIMIT 500) AS recent ORDER BY tick_at ASC'),
+   db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,environment FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 1'),
+  ]);
+  const quote=quotes[0];
+  const freshness=quote && Date.now()-new Date(quote.tick_at).getTime()<60000;
+  const feed=feeds[0]||null;
+  const heartbeatFresh=Boolean(feed?.last_heartbeat_at&&Date.now()-new Date(feed.last_heartbeat_at).getTime()<45000);
+  const points=history.map(x=>({t:new Date(x.tick_at).getTime(),bid:Number(x.bid),ask:Number(x.ask)}))
+    .filter(x=>Number.isFinite(x.t)&&Number.isFinite(x.bid)&&Number.isFinite(x.ask)&&x.bid>0&&x.ask>=x.bid);
+  return res.end(JSON.stringify({ok:true,quote:quote?{
+   symbol:quote.symbol,bid:Number(quote.bid),ask:Number(quote.ask),tickAt:new Date(quote.tick_at).toISOString(),
+   fresh:Boolean(freshness),
+  }:null,points,feed:feed?{sourceId:feed.source_id,symbol:feed.symbol,state:feed.state,
+   environment:feed.environment,heartbeatFresh,quoteFresh:Boolean(freshness)}:null}));
+ }catch(error){
+  console.warn('Treasury market snapshot unavailable',error?.code||error?.name);
+  res.statusCode=503;return res.end(JSON.stringify({ok:false,error:'market_snapshot_unavailable'}));
+ }
+}
