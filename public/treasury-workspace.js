@@ -4,6 +4,7 @@
     if(!root)return;
     const mode=view==='strategy'?'strategy':'chart';
     root.dataset.workspaceView=mode;
+    window.dispatchEvent(new Event('treasury:workspace-view'));
     document.querySelectorAll('[data-workspace]').forEach(b=>{
       const active=b.dataset.workspace===mode;
       b.classList.toggle('active',active);
