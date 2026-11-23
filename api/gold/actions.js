@@ -80,7 +80,7 @@ export default async function actions(req, res) {
     }
     if (action === 'start') {
       const capitalRaw = form.get('capital') || '';
-      const mode=form.get('demo_mode')==='auto'?'auto':'single'; // single = manually selected portfolio, 1–5 concurrent strategies.
+      const mode=form.get('demo_mode')==='auto'?'auto':'manual'; // manual = one or more concurrent strategies.
       const requested=form.getAll('selected_strategies');
       const maxLegs=Math.min(5,Math.max(1,Number(form.get('max_legs')||3)));
       if(!/^\\d{1,10}(\\.\\d{1,2})?$/.test(capitalRaw)||Number(capitalRaw)<100||
@@ -116,9 +116,10 @@ export default async function actions(req, res) {
           [demoId,primary.strategy_id,primary.revision,capital,subject,mode,selectionReason,JSON.stringify(desired),count]);
         if(!rowCount)throw new RangeError('Another demo is active');
         const allocation=Math.floor(capital*100/Math.max(1,count))/100;
-        for(const selected of chosen){
-          await client.query('INSERT INTO treasury.treasury_demo_leg (id,demo_id,strategy_id,revision,allocated_usd,selected_reason) VALUES ($1,$2,$3,$4,$5,$6)',
-            [randomUUID(),demoId,selected.strategy_id,selected.revision,allocation,mode==='auto'?selectionReason:'Manually selected']);
+        for(let slot=0;slot<chosen.length;slot++){
+          const selected=chosen[slot];
+          await client.query('INSERT INTO treasury.treasury_demo_leg (id,demo_id,strategy_id,revision,allocated_usd,selected_reason,slot_number) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+            [randomUUID(),demoId,selected.strategy_id,selected.revision,allocation,mode==='auto'?selectionReason:'Manually selected',slot+1]);
         }
         await client.query('COMMIT');
         return go(res,'/?result=started#demo-control');
