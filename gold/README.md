@@ -33,3 +33,30 @@ The Rule Builder supports USD/oz or percentage stop loss and take profit, UTC en
 Authenticated PNG/JPEG screenshots (up to 2 MiB each) are stored as private PostgreSQL bytea evidence linked to the exact strategy revision. The user may add a prompt and optionally consent to external image analysis. Without opt-in, only the written prompt is parsed for explicit numeric parameter proposals. With opt-in and a configured server-side `TREASURY_VISION_API_KEY`, the screenshot and prompt are sent to the OpenAI Responses API; `TREASURY_VISION_MODEL` optionally selects a supported vision model (default: `gpt-4.1-mini`). If the provider is unavailable, the evidence is still stored and marked as unprocessed. All visual findings are unverified research proposals; they are **never applied automatically**. Use “Copy to editor for review,” check values, then explicitly save a new strategy revision.
 
 Keep image API keys server-side in Vercel Production environment variables; never place them in public assets. Do not enable production trading merely by connecting a wallet. Private images are served only to the authenticated Treasury admin from `/api/gold/research?image=<id>`.
+
+
+## Bot Builder · production-oriented interface
+
+The viewport is fixed on desktop and mobile. Navigation is one Chart/Strategy switch, with independently scrollable panels, one Demo control and no duplicate wallet/strategy menu. The Strategy workspace starts with a plain-language prompt. `POST /api/gold/compile` maps explicitly supported numeric instructions into the editable rule builder. Unrecognized indicators (e.g. RSI, MACD) are marked unsupported rather than silently executed. Drafts always require a deliberate Save revision action.
+
+Every strategy revision stores `author_subject` (immutable verified Suez Identity principal) and `author_nickname` (human-friendly snapshot). The user can change their nickname; prior revisions retain their original attribution. Strategies and demos are retrieved only for the authenticated principal.
+
+The **unified analysis record** distinguishes:
+- `market_quote`: authenticated signed quote worker observations, deduplicated to one per strategy per UTC minute, never screenshots;
+- `chart_annotation`: timestamped user observations against actual price data;
+- `screenshot`: private PNG/JPEG evidence with prompt and explicit source provenance;
+- `simulation`: synthetic or real replay outputs, with source clearly differentiated by `market_source`.
+
+### MetaTrader 5 account gateway
+
+MetaTrader does **not** use a crypto wallet signature for native account authentication. The first phase registers broker server, account number and account environment as a **read-only connection request**. No MT5 password, trading secret, wallet private key or broker token is collected by the browser. The user-visible status remains `awaiting_bridge` until a separately deployed and configured MT5 terminal/bridge, using `TREASURY_MT5_BRIDGE_SECRET` (at least 32 characters, server-side only), proves possession of a one-time challenge through a signed request to `/api/gold/mt5-bridge`.
+
+Bridge proof fields: `connection_id`, `nonce`, `login`, `server`, `timestamp` (Unix milliseconds), `access: "read_only"`. The signature header `x-treasury-bridge-signature` is lowercase SHA-256 HMAC of the canonical string `connection_id:nonce:login:server:timestamp:READONLY`. Requests must arrive within 60 seconds of their signed timestamp and within 10 minutes of challenge issuance. Verification updates only the connection status; no trading order route is installed or activated. Add an actual MT5 bridge worker on a supported computer before claiming a connected account.
+
+Native MetaTrader5 Python requires a local terminal and broker login/server authorization. Wallet authentication could be an additional identity factor, but does not replace broker credentials. Execution must eventually require separate user consent, risk checks, order limits, broker-reported positions, paper/live separation and a kill switch before enabling live trading.
+
+### Reproducible production database fixture
+
+`Strategia 1` is saved under Suez Identity account `debc9514-b60e-4677-b3e9-0bf7e6793df8` (nickname `republic`) as a functional smoke-test fixture. The stored run used **six SYNTHETIC** XAUUSD price observations, portfolio USD 25,000, one long position of 10 oz, with gross realized paper P&L +USD 57. The fixture has `market_source='synthetic_fixture'` and a `simulation` analysis event with `status='validated_fixture'`; synthetic observations were never inserted into real quote history. These results do not validate profitability on real market data. The external quote worker is still needed to test real replay and live feed ingestion.
+
+The optional screenshot vision API requires explicit per-upload consent and `TREASURY_VISION_API_KEY`, separate from the broker bridge. It may propose research parameters, not submit real trading orders.
