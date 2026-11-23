@@ -107,7 +107,7 @@ export function callback(req, res) {
     try {
       const tokens = await oidc.authorizationCodeGrant(await provider(config), current, {
         pkceCodeVerifier: pending.verifier, expectedState: pending.state, expectedNonce: pending.nonce,
-      });
+      }, { client_id: config.clientId });
       claims = tokens.claims();
     } catch {
       return redirect(res, '/?auth=retry');
