@@ -152,4 +152,39 @@
     b.textContent='Copied — review and save a new revision';
     document.getElementById('strategy-lab')?.scrollIntoView({behavior:'smooth'});
   }));
+
+  const promptForm=document.getElementById('prompt-form');
+  if(promptForm){
+    promptForm.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const status=document.getElementById('prompt-status');
+      const button=promptForm.querySelector('[type="submit"]');
+      const prompt=String(promptForm.querySelector('#bot-instructions')?.value||'').trim();
+      if(!prompt){status.textContent='Describe your bot first.';return;}
+      button.disabled=true;status.textContent='Compiling supported rules…';
+      try{
+        const response=await fetch('/api/gold/compile',{
+          method:'POST',credentials:'same-origin',
+          headers:{'Content-Type':'application/json','Accept':'application/json'},
+          body:JSON.stringify({prompt})
+        });
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw new Error(result.error||'Compiler unavailable');
+        selectWorkspace('strategy');
+        document.querySelector('[data-panel="editor"]')?.click();
+        const editor=document.querySelector('#strategy-lab .studio-editor form[action="/api/gold/actions"]');
+        if(!editor)throw new Error('Save form unavailable');
+        let count=0;
+        for(const [key,value] of Object.entries(result.proposed||{})){
+          const field=editor.elements.namedItem(key);
+          if(field){field.value=String(value);field.classList.add('suggested-value');count++;}
+        }
+        const thesis=editor.elements.namedItem('thesis');
+        if(thesis && (!thesis.value||!editor.elements.namedItem('id')?.value))thesis.value=prompt;
+        status.textContent=count+' parameter(s) mapped. '+(result.warning||'Review and save.');
+        document.getElementById('strategy-lab')?.scrollIntoView({block:'start',behavior:'smooth'});
+      }catch(error){status.textContent=error.message;}
+      finally{button.disabled=false;}
+    });
+  }
 })();
