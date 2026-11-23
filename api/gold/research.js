@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { adminSubjectForRequest, securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
 import { analyzeScreenshot } from '../../gold/vision.js';
+import { appendAnalysis } from '../../gold/market-analysis.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY = 3_000_000;
@@ -57,10 +58,17 @@ export default async function research(req,res) {
       const tick=new Date(body.tick_at),price=Number(body.price),kind=String(body.kind||'observation'),note=String(body.note||'').trim();
       if(!Number.isFinite(tick.getTime())||tick.getTime()>Date.now()+5000||!Number.isFinite(price)||price<=0||
         !['observation','entry','exit','risk'].includes(kind)||note.length<1||note.length>2000)throw new RangeError('Invalid annotation');
-      const {rows:[saved]}=await db.query(
-        'INSERT INTO treasury.treasury_chart_annotation (id,author_subject,strategy_id,revision,tick_at,price,kind,note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
-        [randomUUID(),subject,id,revision,tick,price,kind,note]);
-      res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true,id:saved.id}));
+      const annotationId=randomUUID(),client=await db.connect();
+      try{
+        await client.query('BEGIN');
+        await client.query('INSERT INTO treasury.treasury_chart_annotation (id,author_subject,strategy_id,revision,tick_at,price,kind,note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [annotationId,subject,id,revision,tick,price,kind,note]);
+        await appendAnalysis(client,{author:subject,strategyId:id,revision,kind:'chart_annotation',
+          sourceId:annotationId,sourceAt:tick,payload:{price,annotationKind:kind,note},
+          analysis:{provenance:'user_chart_annotation',status:'not_market_quote'}});
+        await client.query('COMMIT');
+      }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+      res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true,id:annotationId}));
     }
     if(body.action==='upload'){
       const filename=String(body.filename||'').replace(/[/\\\x00-\x1f]/g,'_').slice(0,120),prompt=String(body.prompt||'').trim();
@@ -82,9 +90,16 @@ export default async function research(req,res) {
         explanation:vision?.explanation||'Parameter suggestions are extracted from the written prompt only, without interpreting image pixels.',
         uncertainty:vision?.uncertainty||'',suggestion});
       const uploadId=randomUUID();
-      await db.query(
-        'INSERT INTO treasury.treasury_strategy_evidence (id,author_subject,strategy_id,revision,filename,mime_type,image_data,prompt,analysis_prompt,analysis_status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-        [uploadId,subject,id,revision,filename,type,bytes,prompt,analysis,vision?.status==='processed'?'processed':vision?.status==='unsupported'?'unsupported':'awaiting_review']);
+      const client=await db.connect();
+      try{
+        await client.query('BEGIN');
+        await client.query('INSERT INTO treasury.treasury_strategy_evidence (id,author_subject,strategy_id,revision,filename,mime_type,image_data,prompt,analysis_prompt,analysis_status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+          [uploadId,subject,id,revision,filename,type,bytes,prompt,analysis,vision?.status==='processed'?'processed':vision?.status==='unsupported'?'unsupported':'awaiting_review']);
+        await appendAnalysis(client,{author:subject,strategyId:id,revision,kind:'screenshot',
+          sourceId:uploadId,sourceAt:new Date(),payload:{filename,mime_type:type,bytes:bytes.length,prompt},
+          analysis:JSON.parse(analysis),status:'awaiting_review'});
+        await client.query('COMMIT');
+      }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
       res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true,id:uploadId,suggestion,source,visionStatus:vision?.status||'not_requested',explanation:vision?.explanation||''}));
     }
     throw new RangeError('Unknown action');
