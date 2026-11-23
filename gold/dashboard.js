@@ -1,5 +1,5 @@
 import { renderPortfolio, renderChartAnnotations, renderStrategyAnnotations, renderEvidence } from './workspace.js';
-export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],error='',notice=''}={}) {
+export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],error='',notice=''}={}) {
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const cash = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)) : '—';
   const pct = v => Number.isFinite(v) ? `${v.toFixed(2)}%` : '—';
@@ -30,24 +30,19 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   if(current?.position) trades.push({t:Number(current.position.openedAt),type:'entry',price:Number(current.position.entry)});
   for(const position of current?.positions||[])trades.push({t:Number(position.openedAt),type:'entry',price:Number(position.entry)});
   const chartJson=JSON.stringify({points,trades,annotations:annotations.map(a=>({t:new Date(a.tick_at).getTime(),price:Number(a.price),note:a.note,kind:a.kind})),strategyId:selected?.strategy_id||null,revision:selected?.revision||0,fast:selected?.settings?.fastPeriod??10,slow:selected?.settings?.slowPeriod??30}).replace(/</g,'\\u003c');
-  const scoreList=ranked.map((r,i)=>`<a class="strategy ${selected?.strategy_id===r.s.strategy_id?'selected':''}" href="/?strategy=${encodeURIComponent(r.s.strategy_id)}"><span class="strategy-index">${String(i+1).padStart(2,'0')}</span><span class="strategy-name"><strong>${esc(r.s.title)}</strong><small>Rev ${esc(r.s.revision)} · ${r.trades} closed trades</small></span><span class="strategy-score">${r.eligible?Math.round(r.score)+'/100':'N/A'}</span></a>`).join('');
+  const scoreList=ranked.map((r,i)=>`<a class="strategy ${selected?.strategy_id===r.s.strategy_id?'selected':''}" href="/?strategy=${encodeURIComponent(r.s.strategy_id)}"><span class="strategy-index">${String(i+1).padStart(2,'0')}</span><span class="strategy-name"><strong>${esc(r.s.title)}</strong><small>@${esc(r.s.author_nickname||profile.nickname)} · r${esc(r.s.revision)} · ${r.trades} trades</small></span><span class="strategy-score">${r.eligible?Math.round(r.score)+'/100':'N/A'}</span></a>`).join('');
   const statusLine=error?`<span class="status negative">${esc(error)}</span>`:`<span class="status ${stale?'neutral':'positive'}">${modeLabel}</span>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e1215"><title>Treasury / Gold Desk</title><link rel="stylesheet" href="/treasury-dashboard.css"></head><body>
   <div class="app">
-  <header class="topbar"><div class="brand"><span class="monogram">S/C</span><span><strong>TREASURY</strong><small>GOLD INTELLIGENCE DESK</small></span></div>
-<nav class="tool-nav" aria-label="Workspace tools">
- <a href="#gold-chart" title="Gold chart"><span class="nav-symbol">◈</span><span data-i18n="chart">Chart</span></a>
- <a href="/?strategy=new#strategy-lab" data-show-editor title="Create strategy"><span class="nav-symbol">＋</span><span data-i18n="newStrategy">New strategy</span></a>
- <a href="#strategy-lab" data-show-editor title="Strategy editor"><span class="nav-symbol">▤</span><span data-i18n="strategies">Strategies</span></a>
- <a href="#research-journal" title="Research journal"><span class="nav-symbol">▣</span><span data-i18n="journal">Data journal</span></a>
- </nav>
+  <header class="topbar"><div class="brand"><span class="monogram">S/C</span><span><strong>TREASURY</strong><small>BOT BUILDER · XAU/USD</small></span></div>
+
   <div class="top-market"><span class="kicker">XAU / USD</span><strong>${quote?cash(mid):'—'}</strong>${statusLine}</div>
-  <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill">● DEMO</span><button type="button" class="wallet-button" disabled title="Wallet connection is not implemented. No live trading is available.">Wallet · Disconnected</button><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
+  <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">● PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
   ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
-   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">STRATEGY INTELLIGENCE</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-i18n="newStrategy">+ New strategy</a></div>
-   <div class="sidebar-highlight"><small data-i18n="bestStrategy">BEST VALIDATED STRATEGY</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
-   <div class="sidebar-list"><small class="eyebrow">RANKING / REVISIONI</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
-   <div class="sidebar-foot"><small>METODO DI VALUTAZIONE</small><p>Score: rendimento, win rate e drawdown; disponibile solo con almeno 10 closed trades. Non è una raccomandazione d’investimento.</p></div>
+   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">MY BOTS</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New</a></div>
+   <div class="sidebar-highlight"><small data-i18n="bestStrategy">BEST VERIFIED RESULTS</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
+   <div class="sidebar-list"><small class="eyebrow">YOUR STRATEGIES</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
+
    </aside>
    <section class="center" data-workspace-view="chart">
    <nav class="workspace-switch" aria-label="Workspace views">
@@ -62,6 +57,13 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
    <div class="metrics"><div><small>DEMO EQUITY</small><strong>${cash(current?.equity)}</strong></div><div><small>REALIZED P&L</small><strong>${cash(current?.realized)}</strong></div><div><small>CLOSED TRADES</small><strong>${Number(current?.tradeCount||0)}</strong></div><div><small>POSITION</small><strong>${esc(current?.positions?.length ? current.positions.length+' OPEN' : current?.position?.side?.toUpperCase()||'FLAT')}</strong></div></div>
    <div class="annotation-panel">${renderChartAnnotations({selected,annotations})}</div></div>
    <div class="strategy-pane">
+   <div class="prompt-composer" id="bot-prompt">
+     <div class="prompt-title"><span class="eyebrow">◈ BOT BUILDER</span><span class="muted">Text → validated rules → save</span></div>
+     <form id="prompt-form"><label class="sr-only" for="bot-instructions">Bot instructions</label>
+     <textarea id="bot-instructions" maxlength="5000" rows="3" placeholder="Example: XAUUSD timeframe 5, fast MA 10, slow MA 30, risk 0.5, stop loss 5, take profit 10, entry at 09:00 UTC" dir="auto"></textarea>
+     <div class="prompt-actions"><span role="status" id="prompt-status">Describe the strategy. Supported parameters will populate the editor for review.</span>
+     <button type="submit" class="prompt-run">✦ Build rules</button></div></form>
+   </div>
       <div id="strategy-lab" class="lab"><div class="lab-head"><div><small class="eyebrow">RESEARCH / PARAMETERS / REVISION CONTROL</small><h2 data-i18n="strategyLab">Strategy Lab</h2></div><span class="muted">${selected?'Revision '+esc(selected.revision):'Starter preset: MA crossover'}</span></div>
    <div class="lab-tabs"><button type="button" data-panel="overview" class="active" data-i18n="overview">Overview</button><button type="button" data-panel="editor" data-i18n="edit">Edit & Save</button><button type="button" data-panel="history" data-i18n="revisions">Revisions</button></div>
    <div data-panel-content="overview"><h3>${esc(selected?.title||'MA Crossover · Preset demo')}</h3><p>${esc(selected?.thesis||'Experimental moving-average crossover for XAU/USD. This is not a validated strategy or a trading signal.')}</p><div class="overview-grid"><div><small>ENTRY</small><p>${esc(selected?.entry_rules||'Fast/slow MA crossover after a completed candle.')}</p></div><div><small>EXIT</small><p>${esc(selected?.exit_rules||'Stop, target, reversal or maximum drawdown.')}</p></div></div><button type="button" class="small-action" data-open-editor data-i18n="edit">Edit & Save</button></div>
@@ -85,13 +87,24 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
     </div>
    </section>
 </div></section>
-   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">EXECUTION ENVIRONMENT</small><h2 data-i18n="controlPanel">Control Panel</h2></div></div>
-   <div class="mode-box"><small>EXECUTION MODE</small><div class="mode-switch"><span class="active">Demo</span><span title="Live execution is not available" data-i18n="liveDisabled">Live · Disabled</span></div><p data-i18n="simulationOnly">Simulated trading only. No real orders are submitted.</p></div>
-   <div class="right-section"><small class="eyebrow">WALLET / BROKER</small><strong data-i18n="disconnected">Disconnected</strong><p data-i18n="walletSoon">Wallet connection and live execution are not implemented.</p><button type="button" disabled class="outline full">Connect wallet · Coming later</button></div>
+   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">PAPER TRADING</small><h2 data-i18n="controlPanel">Simulation</h2></div></div>
+
    ${renderPortfolio({strategies,selected,active,legs,rotations})}
+   <section class="mt5-gateway" id="mt5-connect">
+     <details><summary><span><span class="eyebrow">BROKER GATEWAY</span><strong>⌁ MetaTrader 5</strong></span><span class="muted">${mt5Connections.some(x=>x.status==='verified_readonly')?'Verified · Read-only':mt5Connections.length?'Pending bridge':'Not connected'}</span></summary>
+       <p>Connect an MT5 account through an authenticated bridge. Wallet signatures do not log in to MetaTrader. Live order routing is disabled until a separately verified execution adapter is enabled.</p>
+       <form method="post" action="/api/gold/actions" class="broker-form">
+       <input type="hidden" name="action" value="register-mt5">
+       <label>Broker server<input name="broker_server" placeholder="Broker-Server" maxlength="128" autocomplete="off" required></label>
+       <label>Account login<input name="account_login" inputmode="numeric" pattern="[0-9]{4,20}" maxlength="20" placeholder="MT5 account number" required></label>
+       <label>Account<select name="account_environment"><option value="demo">Demo</option><option value="live">Live · connection only</option></select></label>
+       <button type="submit" class="full">Request secure MT5 link</button></form>
+       ${mt5Connections.map(c=>`<div class="mt5-account"><strong>${esc(c.account_login)} · ${esc(c.broker_server)}</strong><small>${esc(c.status)} / ${esc(c.environment)}</small><div class="muted">Challenge: ${esc(c.challenge_nonce)}</div><div class="muted">Expires: ${esc(new Date(c.challenge_expires_at).toISOString().slice(0,16))} UTC</div></div>`).join('')}
+       <p class="muted">A separate MT5 bridge service must prove control of the account. Never enter your MT5 password or private wallet keys into this page.</p>
+     </details>
+   </section>
    <div class="right-section"><small class="eyebrow">SYSTEM HEALTH</small><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>Quote feed</span><b>${stale?'Offline / stale':'Fresh'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</div>
-   <div class="right-section"><small class="eyebrow">RISK LIMITS</small><div class="health-row"><span>Risk per trade</span><b>${esc(selected?.settings?.riskPct??0.5)}%</b></div><div class="health-row"><span>Max drawdown</span><b>${esc(selected?.settings?.maxDrawdownPct??3)}%</b></div><div class="health-row"><span>Max spread</span><b>${esc(selected?.settings?.maxSpreadUsd??0.5)} USD</b></div></div>
    </aside>
-  </main><footer>© SUEZ CANAL · TREASURY RESEARCH WORKSPACE <span data-i18n="demoOnly">Experimental software · demo mode only</span></footer></div>
+  </main></div>
   <script type="application/json" id="chart-dataset">${chartJson}</script><script defer src="/treasury-dashboard.js"></script><script defer src="/treasury-workspace.js"></script><script defer src="/treasury-locale.js"></script><script defer src="/treasury-upload.js"></script></body></html>`;
 }

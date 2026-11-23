@@ -29,7 +29,7 @@ test('data journal submits a persisted authenticated POST and escapes stored rec
 test('the empty state keeps Demo safe and never invents quotes',()=>{
  const html=renderDashboard({});
  assert.match(html,/No quote history available/);
- assert.match(html,/Live · Disabled/);
- assert.match(html,/Disconnected/);
+ assert.match(html,/PAPER MODE/);
+ assert.match(html,/MetaTrader 5/);
  assert.doesNotMatch(html,/\$0\.00/);
 });

@@ -6,7 +6,7 @@ test('renders demo control room without inventing quotes or strategy performance
  const page=renderDashboard({});
  assert.match(page,/gold-chart/);
  assert.match(page,/No quote history available/);
- assert.match(page,/Live · Disabled/);
+ assert.match(page,/PAPER MODE/);
  assert.match(page,/Not validated yet/);
  assert.doesNotMatch(page,/\$0\.00/);
 });
