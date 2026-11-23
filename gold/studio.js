@@ -19,7 +19,7 @@ export async function studio(query, req) {
       db.query('SELECT DISTINCT ON (strategy_id) * FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC LIMIT 100',[subject]),
       db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
       db.query('SELECT * FROM treasury.treasury_gold_quote WHERE singleton'),
-      db.query('SELECT symbol,bid,ask,tick_at FROM (SELECT symbol,bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at > now() - interval \'7 days\' ORDER BY tick_at DESC LIMIT 1500) x ORDER BY tick_at ASC'),
+      db.query('SELECT symbol,last_bid AS bid,last_ask AS ask,last_tick_at AS tick_at FROM (SELECT symbol,last_bid,last_ask,last_tick_at FROM treasury.treasury_gold_candle_1m WHERE bucket>now()-interval \'7 days\' ORDER BY bucket DESC LIMIT 500) x ORDER BY last_tick_at ASC'),
       db.query('SELECT id,title,category,content,created_at FROM treasury.treasury_research_note WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 50',[subject]),
       db.query('SELECT nickname FROM treasury.treasury_user_profile WHERE author_subject=$1',[subject]),
       db.query('SELECT id,broker_server,account_login,environment,status,challenge_nonce,challenge_expires_at,verified_at FROM treasury.treasury_mt5_connection WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 4',[subject]),
