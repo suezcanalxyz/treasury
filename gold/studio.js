@@ -68,9 +68,9 @@ ${list.map(row => `<a href="/?strategy=${row.strategy_id}">${escape(row.title)}<
 <form method="post" action="/api/gold/actions">
 <input type="hidden" name="action" value="save"><input type="hidden" name="id" value="${selected?.strategy_id ?? ''}">
 <input type="hidden" name="revision" value="${selected?.revision ?? 0}">
-<label>Nome<input name="title" dir="auto" maxlength="120" required value="${escape(selected?.title)}"></label>
-${textarea('thesis', 'Ipotesi e osservazioni', selected?.thesis)}
-<div class="grid">${textarea('entry', 'Ingresso e invalidazione', selected?.entry_rules)}${textarea('exit', 'Uscita e gestione della posizione', selected?.exit_rules)}</div>
+<label>Nome<input name="title" dir="auto" maxlength="120" required value="${escape(selected?.title??'MA Crossover · Starter')}"></label>
+${textarea('thesis', 'Ipotesi e osservazioni', selected?.thesis??'Preset sperimentale su incrocio di medie mobili; performance non validate.')}
+<div class="grid">${textarea('entry', 'Ingresso e invalidazione', selected?.entry_rules??'Ingresso solo dopo incrocio MA confermato alla chiusura candela.')}${textarea('exit', 'Uscita e gestione della posizione', selected?.exit_rules??'Uscita per target, stop loss, inversione o drawdown massimo.')}</div>
 ${textarea('notes', 'Note di fine-tuning e risultati', selected?.tuning_notes)}
 <details open><summary>Parametri avanzati</summary><div class="grid">${Object.entries(parameters).map(([key,[label,min,max,seed,step]]) =>
   `<label>${label}<input required name="${key}" type="number" min="${min}" max="${max}" step="${step}" value="${selected?.settings?.[key] ?? seed}"></label>`).join('')}</div></details>
