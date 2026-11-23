@@ -9,3 +9,14 @@ This Vercel application uses Suez Identity for private workspace access. The exi
 3. Assign `treasury.suezcanal.xyz` to that project. Verify sign-in with the authorized account, rejection of a different Suez account, expiry and logout. Logout ends the Treasury session. It preserves the central Suez session for the other workspaces.
 
 The initial permission check requires both the exact SSO subject and the verified admin email. Treasury keeps an encrypted host-only session and discards the provider tokens after callback validation. There is no MetaTrader credential entry or order execution in this increment.
+
+## Strategy studio and local quotes
+Run `node --test gold/test/paper.test.js` for a deterministic, credential-free demo of entry, exit, spread, slippage and drawdown. For a quick MT5-fed trial set a 1-minute timeframe and 2/3-period averages. The engine needs consecutive completed candles and a crossover before opening a simulated position.
+
+Apply `gold/schema.sql` to a dedicated PostgreSQL database and set `TREASURY_DATABASE_URL` server-side. The studio stores settings, multilingual notes and uploaded source text as immutable strategy revisions. Source files are saved for review. There is no automatic execution of uploaded scripts.
+
+The demo records the selected revision and virtual capital and persists after the browser closes. Incoming MT5 quotes drive a paper engine using candle-close moving-average crossovers, observed bid/ask, adverse configured slippage and a conservative unleveraged size cap, with one simulated position. Stop, target, drawdown and reversal use the next observed quote. Ending a session archives the last marked state, including any position still open. Written rules and uploaded scripts are research inputs. The macro pause parameter is stored for future calendar-based execution. The paper engine submits no MetaTrader orders.
+
+On a dedicated Windows machine with MetaTrader 5 and Python, install the broker terminal and the `MetaTrader5` Python package. Set `TREASURY_GOLD_SYMBOL` if the broker uses a suffix and run `python gold/watch_mt5.py` under the Windows user that owns the terminal session. Set the same random `TREASURY_QUOTE_KEY` on the worker and deployment. The machine must stay awake and connected. Add automatic startup under the correct Windows identity and verify terminal access after a reboot. Treasury reports the latest tick and marks the worker offline when no updates are received.
+
+The macro panel reads the Federal Reserve monetary-policy RSS feed. X/Twikit, FUTURES integration and broker execution are separate integration steps.

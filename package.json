@@ -14,6 +14,8 @@
     "dotenv": "^16.4.0",
     "node-fetch": "^3.3.2",
     "openid-client": "^6.9.1",
+    "pg": "^8.23.1",
+    "rss-parser": "^3.13.0",
     "ws": "^8.13.0"
   },
   "engines": {
