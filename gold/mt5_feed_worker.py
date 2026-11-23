@@ -199,7 +199,7 @@ def import_broker_candles():
                 "bucket": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
                 "open": float(b["open"]), "high": float(b["high"]),
                 "low": float(b["low"]), "close": float(b["close"]),
-                "lastBid": float(b["close"]), "lastAsk": float(b["close"]),
+                "tickVolume": int(b["tick_volume"]), "spreadPoints": int(b["spread"]),
             })
         if not batch:
             continue
