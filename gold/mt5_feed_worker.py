@@ -179,6 +179,40 @@ def recover_broker_history(conn):
     conn.commit()
     print(f"[recovery] broker observations queued: {len(observations)}", flush=True)
 
+def import_broker_candles():
+    """Bootstrap real broker M1 candles for the chart only. No trade callbacks."""
+    until = datetime.now(timezone.utc)
+    since = until - timedelta(days=max(1, min(int(os.environ.get(
+        "TREASURY_BROKER_HISTORY_DAYS", "7")), 28)))
+    bars = mt5.copy_rates_range(SYMBOL, mt5.TIMEFRAME_M1, since, until)
+    if bars is None or not len(bars):
+        print("[M1] broker has no history available; chart will use reference futures", flush=True)
+        return
+    count = 0
+    for offset in range(0, len(bars), 200):
+        batch = []
+        for b in bars[offset:offset + 200]:
+            stamp = int(b["time"])
+            if stamp <= 0:
+                continue
+            batch.append({
+                "bucket": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
+                "open": float(b["open"]), "high": float(b["high"]),
+                "low": float(b["low"]), "close": float(b["close"]),
+                "lastBid": float(b["close"]), "lastAsk": float(b["close"]),
+            })
+        if not batch:
+            continue
+        payload = dict(sourceId=SOURCE_ID, symbol=SYMBOL,
+                       brokerServer=re.sub(r"[^A-Za-z0-9._:-]", "_", BROKER_SERVER),
+                       accountLogin=CLIENT_LOGIN, environment=ENVIRONMENT,
+                       bars=batch)
+        result = json_post("/api/gold/broker-history", payload, timeout=20)
+        if not result.get("ok") or result.get("mode") != "broker_history_only":
+            raise RuntimeError("Broker M1 historical import was not acknowledged")
+        count += len(batch)
+    print(f"[M1] real broker historical bars imported: {count}", flush=True)
+
 def flush_history(conn):
     # Replay ONLY to historical endpoint: it never triggers paper or live execution.
     cutoff = int((time.time() - 60) * 1000)
@@ -236,6 +270,10 @@ def run():
             except (HTTPError, URLError, TimeoutError, RuntimeError) as error:
                 print(f"[MT5] account proof pending: {type(error).__name__}",flush=True)
             recover_broker_history(db)
+            try:
+                import_broker_candles()
+            except (HTTPError, URLError, TimeoutError, RuntimeError) as error:
+                print(f"[M1] import postponed: {type(error).__name__}", flush=True)
             print(f"[MT5] connected to {BROKER_SERVER}, gold {SYMBOL}, read-only", flush=True)
             backoff = 1.0
             while not STOP:
