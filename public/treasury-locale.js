@@ -1,7 +1,7 @@
 (() => {
  const dictionaries={
  en:{
-  chart:"Chart",newStrategy:"+ New strategy",strategies:"Strategies",journal:"Data journal",logout:"Log out",
+  overview:"Overview",liveDisabled:"Live · Disabled",noQuoteHistory:"No quote history available",chartSoon:"The chart will populate when MT5 sends real ticks to the Treasury database.",simulationOnly:"Simulated trading only. No real orders are submitted.",disconnected:"Disconnected",walletSoon:"Wallet connection and live execution are not implemented.",noActive:"No active session",selectStrategy:"Select a saved strategy to begin paper trading.",chart:"Chart",newStrategy:"+ New strategy",strategies:"Strategies",journal:"Data journal",logout:"Log out",
   controlPanel:"Control panel",edit:"Edit & save",revisions:"Revisions",bestStrategy:"BEST VALIDATED STRATEGY",
   strategyLab:"Strategy Lab",demoOnly:"Experimental software · demo only",startDemo:"Start demo",stopDemo:"Stop demo",
   recordArchive:"STRUCTURED DATA / RESEARCH",journalDesc:"Save observations, datasets, signals and research notes in your private Treasury workspace.",
@@ -13,7 +13,7 @@
   saveRevision:"Save strategy revision",newStrategyLabel:"Create new strategy",history:"Revision history"
  },
  aeb:{
-  chart:"الرسم البياني",newStrategy:"+ استراتيجية جديدة",strategies:"الاستراتيجيات",journal:"دفتر المعطيات",logout:"خروج",
+  overview:"نظرة عامة",liveDisabled:"تداول حقيقي · مسكّر",noQuoteHistory:"ما فماش أسعار مسجّلة توّة",chartSoon:"الرسم البياني يبان كي توصل الأسعار الحقيقية من MT5.",simulationOnly:"تداول تجريبي برك. ما يتبعث حتى أمر حقيقي.",disconnected:"موش مربوط",walletSoon:"ربط المحفظة والتداول الحقيقي مازال موش متوفّر.",noActive:"ما فماش تجربة محلولة",selectStrategy:"اختار استراتيجية مسجّلة باش تبدا التجربة.",chart:"الرسم البياني",newStrategy:"+ استراتيجية جديدة",strategies:"الاستراتيجيات",journal:"دفتر المعطيات",logout:"خروج",
   controlPanel:"لوحة التحكم",edit:"بدّل وسجّل",revisions:"النسخ",bestStrategy:"أحسن استراتيجية مجرّبة",
   strategyLab:"ورشة الاستراتيجيات",demoOnly:"برنامج تجريبي · من غير تداول حقيقي",startDemo:"ابدا التجربة",stopDemo:"وقّف التجربة",
   recordArchive:"معطيات / بحث",journalDesc:"سجّل ملاحظاتك، مصادر المعطيات، الإشارات وأفكار البحث في فضاء Treasury الخاصّ بيك.",
