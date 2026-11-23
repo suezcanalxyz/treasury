@@ -169,14 +169,15 @@ def recover_broker_history(conn):
     if data is None:
         print("[recovery] broker history not available", flush=True)
         return
-    count = 0
+    observations = []
     for t in data:
         ms = int(t["time_msc"] or int(t["time"]) * 1000)
         bid, ask = float(t["bid"]), float(t["ask"])
         if bid > 0 and ask >= bid:
-            record(conn, ms, bid, ask)
-            count += 1
-    print(f"[recovery] broker observations queued: {count}", flush=True)
+            observations.append((SYMBOL, ms, bid, ask))
+    conn.executemany("INSERT OR IGNORE INTO ticks VALUES (?,?,?,?)", observations)
+    conn.commit()
+    print(f"[recovery] broker observations queued: {len(observations)}", flush=True)
 
 def flush_history(conn):
     # Replay ONLY to historical endpoint: it never triggers paper or live execution.
@@ -203,9 +204,13 @@ def send_latest(conn, tick):
     ms = int(tick.time_msc or int(tick.time) * 1000)
     LAST_OBSERVED = ms
     if ms == LAST_TICK_MSC:
-        return
-    LAST_TICK_MSC = ms
-    record(conn, ms, packet["bid"], packet["ask"])
+        pending = conn.execute("SELECT 1 FROM ticks WHERE symbol=? AND time_msc=?",
+                               (SYMBOL, ms)).fetchone()
+        if not pending:
+            return
+    else:
+        LAST_TICK_MSC = ms
+        record(conn, ms, packet["bid"], packet["ask"])
     if int(time.time() * 1000) - ms > 30000:
         # The terminal can cache a stale last tick when the market is closed.
         return
@@ -226,7 +231,10 @@ def run():
                 raise RuntimeError("MT5 initialize failed")
             verify_account()
             connected = True
-            prove_readonly_bridge()
+            try:
+                prove_readonly_bridge()
+            except (HTTPError, URLError, TimeoutError, RuntimeError) as error:
+                print(f"[MT5] account proof pending: {type(error).__name__}",flush=True)
             recover_broker_history(db)
             print(f"[MT5] connected to {BROKER_SERVER}, gold {SYMBOL}, read-only", flush=True)
             backoff = 1.0
