@@ -15,9 +15,17 @@ export default async function bridge(req,res){
  const secret=process.env.TREASURY_MT5_BRIDGE_SECRET;
  if(!secret||secret.length<32){res.statusCode=503;return res.end(JSON.stringify({ok:false,reason:'bridge_not_configured'}));}
  try{
-  const chunks=[];let bytes=0;
-  for await(const chunk of req){bytes+=chunk.length;if(bytes>4096)throw new RangeError('Oversize');chunks.push(chunk);}
-  const payload=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  let payload=req.body;
+  if(payload===undefined){
+    const chunks=[];let bytes=0;
+    for await(const chunk of req){bytes+=chunk.length;if(bytes>4096)throw new RangeError('Oversize');chunks.push(chunk);}
+    payload=Buffer.concat(chunks).toString('utf8');
+  }
+  if(typeof payload==='string'){
+    if(Buffer.byteLength(payload)>4096)throw new RangeError('Oversize');
+    payload=JSON.parse(payload);
+  }
+  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new RangeError('Invalid proof');
   if(!/^[0-9a-f-]{36}$/i.test(payload.connection_id||'') ||
      !/^[0-9a-f-]{36}$/i.test(payload.nonce||'') ||
      !/^[0-9]{4,20}$/.test(payload.login||'') ||
