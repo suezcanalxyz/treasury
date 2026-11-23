@@ -11,20 +11,21 @@ function textarea(name, label, value, max = 8000) {
 }
 
 export async function studio(query, req) {
-  const notices=new Map([['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully']]);
+  const notices=new Map([['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated']]);
   try {
     const db=database();
     const subject=adminSubjectForRequest(req);
-    const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes}]=await Promise.all([
-      db.query('SELECT DISTINCT ON (strategy_id) * FROM treasury.treasury_strategy_revision ORDER BY strategy_id,revision DESC LIMIT 100'),
-      db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100'),
+    const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes},{rows:profiles}]=await Promise.all([
+      db.query('SELECT DISTINCT ON (strategy_id) * FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC LIMIT 100',[subject]),
+      db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
       db.query('SELECT * FROM treasury.treasury_gold_quote WHERE singleton'),
       db.query('SELECT symbol,bid,ask,tick_at FROM (SELECT symbol,bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at > now() - interval \'7 days\' ORDER BY tick_at DESC LIMIT 1500) x ORDER BY tick_at ASC'),
       db.query('SELECT id,title,category,content,created_at FROM treasury.treasury_research_note WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 50',[subject]),
+      db.query('SELECT nickname FROM treasury.treasury_user_profile WHERE author_subject=$1',[subject]),
     ]);
     const requested=query.get('strategy');
     const selected=requested==='new'?null:(list.find(s=>s.strategy_id===requested)??list[0]??null);
-    const {rows:history}=selected?await db.query('SELECT * FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 ORDER BY revision DESC LIMIT 100',[selected.strategy_id]):{rows:[]};
+    const {rows:history}=selected?await db.query('SELECT * FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 AND author_subject=$2 ORDER BY revision DESC LIMIT 100',[selected.strategy_id,subject]):{rows:[]};
     const [{rows:annotations},{rows:evidence}]=selected ? await Promise.all([
       db.query('SELECT id,strategy_id,revision,tick_at,price,kind,note,created_at FROM treasury.treasury_chart_annotation WHERE strategy_id=$1 AND author_subject=$2 ORDER BY created_at DESC LIMIT 200',[selected.strategy_id,subject]),
       db.query('SELECT id,strategy_id,revision,filename,mime_type,prompt,analysis_prompt,created_at FROM treasury.treasury_strategy_evidence WHERE strategy_id=$1 AND author_subject=$2 ORDER BY created_at DESC LIMIT 30',[selected.strategy_id,subject])
@@ -36,8 +37,9 @@ export async function studio(query, req) {
     ]):[{rows:[]},{rows:[]}];
     const {rows:performanceLegs}=await db.query(
       'SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,d.stopped_at FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE d.author_subject=$1 AND d.stopped_at IS NOT NULL ORDER BY d.started_at DESC LIMIT 200',[subject]);
-    const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'));
-    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,notice:notices.get(query.get('result'))||''});
+    const profile=profiles[0]??{nickname:'republic'};
+    const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile);
+    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');
@@ -48,7 +50,7 @@ export async function studio(query, req) {
 
 const englishParameters={"timeframe":"Candle timeframe (minutes)","fastPeriod":"Fast moving average (candles)","slowPeriod":"Slow moving average (candles)","riskPct":"Risk per trade (%)","maxDrawdownPct":"Maximum drawdown (%)","stopUsd":"Stop distance (USD/oz)","targetUsd":"Target distance (USD/oz)","maxSpreadUsd":"Maximum spread (USD)","maxSlippageUsd":"Maximum slippage (USD)","maxLots":"Maximum lots","cooldownMinutes":"Cooldown between signals (min)","macroPauseMinutes":"Macro event pause (min)"};
 
-function render(list, selected, history, latest, quote, result) {
+function render(list, selected, history, latest, quote, result, profile) {
   const active = latest && !latest.stopped_at ? latest : null;
   const state = latest?.paper_state;
   const dollars = value => new Intl.NumberFormat('it-IT', {style:'currency',currency:'USD'}).format(value);
@@ -66,6 +68,12 @@ textarea{min-height:6rem} .grid{display:grid;grid-template-columns:repeat(auto-f
 summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere} nav a{margin:.25rem}
 </style>
 ${notices.has(result) ? `<p role="status">${notices.get(result)}</p>` : ''}
+<section class="author-profile"><div class="eyebrow">STRATEGY AUTHOR / PROFILE</div>
+ <form method="post" action="/api/gold/actions" class="nickname-form">
+  <input type="hidden" name="action" value="save-nickname">
+  <label>Nickname (visible on new strategy revisions)<input name="nickname" required pattern="[a-zA-Z0-9_][a-zA-Z0-9_-]{2,31}" maxlength="32" value="${escape(profile.nickname)}"></label>
+  <button type="submit">Update nickname</button>
+ </form><p class="muted">Your verified Suez Identity subject is the ownership key. Changing the nickname never changes ownership or the attribution of earlier revisions.</p></section>
 <section><h2 data-i18n="strategies">Strategies & tuning</h2><nav aria-label="Strategie"><a href="/?strategy=new" data-i18n="newStrategyLabel">Create new strategy</a>
 ${list.map(row => `<a href="/?strategy=${row.strategy_id}">${escape(row.title)}</a>`).join('')}</nav>
 <form method="post" action="/api/gold/actions">
