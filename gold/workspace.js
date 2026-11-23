@@ -25,18 +25,18 @@ export function renderPortfolio({strategies=[],selected=null,active=null,legs=[]
  <p>Total demo capital ${currency(active.capital_usd)}. ${active.mode==='auto'?'Auto reviews eligible strategies on every market tick, but does not rotate open positions.':'Selected strategies run independently with dedicated virtual allocations.'}</p>
  ${cards||'<p>Waiting for eligible strategies and a current feed. No fictitious orders are generated.</p>'}
  ${log?`<details><summary>Auto selection audit</summary><ol>${log}</ol></details>`:''}
- <form action="/api/gold/actions" method="post"><input type="hidden" name="action" value="stop"><input type="hidden" name="demo" value="${escape(active.id)}"><button class="full" type="submit">Stop simulation</button></form>
+ <form action="/api/gold/actions" method="post"><input type="hidden" name="action" value="stop"><input type="hidden" name="demo" value="${escape(active.id)}"><button class="full" type="submit" data-i18n="stopPortfolio">Stop simulation</button></form>
  </div>`:`<form action="/api/gold/actions" method="post" id="portfolio-start-form">
  <input type="hidden" name="action" value="start">
  <div class="portfolio-modes" role="radiogroup" aria-label="Demo selection mode">
- <label class="chosen"><input type="radio" name="demo_mode" value="manual" checked><span>☷ Manual <small>1–5 simultaneous strategies</small></span></label>
- <label><input type="radio" name="demo_mode" value="auto"><span>✧ Auto <small>Market-aware selection</small></span></label></div>
+ <label class="chosen"><input type="radio" name="demo_mode" value="manual" checked><span><strong data-i18n="manualMode">☷ Manual</strong><small data-i18n="manualModeDesc">1–5 simultaneous strategies</small></span></label>
+ <label><input type="radio" name="demo_mode" value="auto"><span><strong data-i18n="autoMode">✧ Auto</strong><small data-i18n="autoModeDesc">Market-aware selection</small></span></label></div>
  <p id="portfolio-mode-description" class="muted">Choose one or several saved strategies. Each one has independent paper P&L and a share of the total budget.</p>
  <div class="portfolio-choice-list">${choices||'<p class="muted">Save a strategy first to create a portfolio.</p>'}</div>
  <label class="portfolio-capital">Total virtual capital (USD)<input type="number" name="capital" value="10000" min="100" max="9999999999" step="0.01" required></label>
  <label class="portfolio-max" hidden>Max simultaneous strategies<select name="max_legs"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
  <div class="portfolio-selection" role="status">1 selected · capital split equally</div>
- <button class="full" type="submit" ${!strategies.length?'disabled':''}>Start demo portfolio</button>
+ <button class="full" type="submit" ${!strategies.length?'disabled':''} data-i18n="startPortfolio">Start demo portfolio</button>
  <p class="muted">Auto is deterministic and explainable, not a predictive AI. It requires current real quotes and enough observations. No eligible strategy means no trade.</p>
  </form>`}
  </div>`;
@@ -49,14 +49,14 @@ export function renderChartAnnotations({selected=null,annotations=[]}={}) {
  <span id="annotation-anchor"></span>
  <label>Type<select name="kind"><option value="observation">Observation</option><option value="entry">Entry idea</option><option value="exit">Exit idea</option><option value="risk">Risk marker</option></select></label>
  <label>Annotation<input type="text" name="note" maxlength="2000" placeholder="Describe this observed price point" required></label>
- <button type="submit">Save note</button><span id="annotation-status" role="status"></span></form>`:
+ <button type="submit" data-i18n="saveChartNote">Save note</button><span id="annotation-status" role="status"></span></form>`:
  '<p class="muted">Save a strategy, then click a historical price point to annotate it.</p>';
  return `<div class="chart-annotation-actions"><span>✎ Chart notes</span><span class="muted">Select an observed point in the graph</span></div>${form}
  <div class="chart-annotation-count">${annotations.length} saved notes · also visible in Strategy</div>`;
 }
 export function renderStrategyAnnotations({annotations=[]}={}) {
  return `<section class="strategy-annotations">
- <div class="lab-head"><div><small class="eyebrow">ANNOTATIONS / DEMO EVIDENCE</small><h3>Chart notes</h3></div>
+ <div class="lab-head"><div><small class="eyebrow">ANNOTATIONS / DEMO EVIDENCE</small><h3 data-i18n="chartNotes">Chart notes</h3></div>
  <span class="muted">${annotations.length} saved</span></div>
  ${annotations.length?annotations.map(a=>`<article class="annotation-record">
  <div class="record-meta"><span>${escape(a.kind)}</span><time>${escape(new Date(a.tick_at).toISOString().slice(0,16).replace('T',' '))} UTC · USD ${escape(a.price)}</time></div>
@@ -65,14 +65,14 @@ export function renderStrategyAnnotations({annotations=[]}={}) {
 }
 export function renderEvidence({selected=null,evidence=[]}={}) {
  return `<section class="evidence-workspace" id="strategy-evidence">
- <div class="evidence-top"><div><small class="eyebrow">SCREENSHOT ARCHIVE / PROMPT REVIEW</small><h2>Strategy evidence</h2></div><span class="muted">PNG / JPEG · 1 MiB maximum</span></div>
+ <div class="evidence-top"><div><small class="eyebrow">SCREENSHOT ARCHIVE / PROMPT REVIEW</small><h2 data-i18n="strategyEvidence">Strategy evidence</h2></div><span class="muted">PNG / JPEG · 1 MiB maximum</span></div>
  <p class="muted">Images are stored privately with the selected revision. Typed prompts can suggest numeric parameters. Optional, consent-based visual analysis is available only if configured; review every proposed rule. Suggestions are never saved as trading rules until reviewed and confirmed.</p>
  ${selected?`<form id="evidence-form" class="evidence-form">
  <input type="hidden" name="strategy_id" value="${escape(selected.strategy_id)}"><input type="hidden" name="revision" value="${escape(selected.revision)}">
  <label>Screenshot<input name="image" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" required></label>
  <label>Interpretation prompt<textarea name="prompt" rows="3" maxlength="5000" placeholder="What should be checked? Example: stop loss 8; take profit 16; entry at 14:30 UTC" required></textarea></label>
  <label class="vision-consent"><input type="checkbox" name="allow_vision"> Analyze screenshot pixels with AI (external OpenAI API; only if configured). This sends this screenshot and prompt to the provider. Otherwise only your written prompt is parsed locally.</label>
- <button type="submit">Save screenshot & review suggestions</button><span id="evidence-status" role="status"></span>
+ <button type="submit" data-i18n="saveScreenshot">Save screenshot & review suggestions</button><span id="evidence-status" role="status"></span>
  </form>`:'<p class="muted">Create and save a strategy before attaching screenshots.</p>'}
  <div class="evidence-grid">${evidence.map(e=>{
  let suggestion={},provenance='Prompt text only',explanation='';try{const info=JSON.parse(e.analysis_prompt||'{}');suggestion=info.suggestion||{};provenance=info.source==='vision_assisted'?'Vision-assisted (review needed)':'Prompt text only';explanation=String(info.explanation||'').slice(0,1200)}catch{}
