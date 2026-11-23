@@ -193,3 +193,53 @@ REVOKE ALL ON treasury.treasury_user_profile,treasury.treasury_analysis_record,t
 GRANT SELECT,INSERT,UPDATE ON treasury.treasury_user_profile TO treasury_app;
 GRANT SELECT,INSERT ON treasury.treasury_analysis_record TO treasury_app;
 GRANT SELECT,INSERT,UPDATE ON treasury.treasury_mt5_connection TO treasury_app;
+
+
+-- Broker feed health, historical recovery and indexed one-minute OHLC observations.
+CREATE TABLE IF NOT EXISTS treasury.treasury_feed_health (
+ source_id text PRIMARY KEY CHECK(length(source_id) BETWEEN 3 AND 80),
+ source_kind text NOT NULL DEFAULT 'mt5' CHECK(source_kind IN ('mt5','other')),
+ symbol text NOT NULL,
+ broker_server text,
+ account_login text,
+ environment text CHECK(environment IN ('demo','live') OR environment IS NULL),
+ worker_version text,
+ state text NOT NULL CHECK(state IN ('connected','disconnected','stale','error')),
+ last_tick_at timestamptz,
+ last_heartbeat_at timestamptz NOT NULL DEFAULT now(),
+ last_error text,
+ last_error_at timestamptz,
+ accepted_ticks bigint NOT NULL DEFAULT 0,
+ rejected_ticks bigint NOT NULL DEFAULT 0,
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS treasury.treasury_feed_backfill_audit (
+ id uuid PRIMARY KEY,
+ source_id text NOT NULL,
+ symbol text NOT NULL,
+ observations integer NOT NULL CHECK(observations BETWEEN 1 AND 500),
+ oldest_at timestamptz NOT NULL,
+ newest_at timestamptz NOT NULL,
+ ingested_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS treasury.treasury_gold_candle_1m (
+ symbol text NOT NULL,
+ bucket timestamptz NOT NULL,
+ open_mid numeric NOT NULL,
+ high_mid numeric NOT NULL,
+ low_mid numeric NOT NULL,
+ close_mid numeric NOT NULL,
+ first_tick_at timestamptz NOT NULL,
+ last_tick_at timestamptz NOT NULL,
+ last_bid numeric NOT NULL,
+ last_ask numeric NOT NULL,
+ PRIMARY KEY(symbol,bucket),
+ CONSTRAINT treasury_gold_candle_mid_order CHECK(high_mid>=low_mid),
+ CONSTRAINT treasury_gold_candle_tick_order CHECK(last_tick_at>=first_tick_at)
+);
+CREATE INDEX IF NOT EXISTS treasury_gold_candle_recent_idx ON treasury.treasury_gold_candle_1m(bucket DESC);
+REVOKE ALL ON treasury.treasury_feed_health,treasury.treasury_feed_backfill_audit,
+ treasury.treasury_gold_candle_1m FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT,UPDATE ON treasury.treasury_feed_health TO treasury_app;
+GRANT SELECT,INSERT ON treasury.treasury_feed_backfill_audit TO treasury_app;
+GRANT SELECT,INSERT,UPDATE ON treasury.treasury_gold_candle_1m TO treasury_app;
