@@ -39,6 +39,19 @@
     document.querySelectorAll('[data-nav-target]').forEach(other=>{if(other!==b)other.classList.remove('active');});
   }));
 
+  const mt5TabButtons=[...document.querySelectorAll('[data-mt5-path]')];
+  function selectMT5Path(path){
+    for(const b of mt5TabButtons){
+      const active=b.dataset.mt5Path===path;
+      b.classList.toggle('active',active);
+      b.setAttribute('aria-pressed',String(active));
+    }
+    document.querySelectorAll('[data-mt5-content]').forEach(panel=>{
+      panel.hidden=panel.dataset.mt5Content!==path;
+    });
+  }
+  mt5TabButtons.forEach(b=>b.addEventListener('click',()=>selectMT5Path(b.dataset.mt5Path)));
+  selectMT5Path('existing');
   const strategyHashes=['#strategy-lab','#strategy-evidence','#research-journal'];
   document.querySelectorAll('a[href^="#"],a[href*="#strategy-lab"]').forEach(a=>a.addEventListener('click',()=>{
     const target=new URL(a.href,location.href);
