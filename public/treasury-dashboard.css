@@ -125,3 +125,8 @@ body.tunisian-arabic .journal-form label,body.tunisian-arabic .journal-descripti
  .evidence-grid{grid-template-columns:1fr}
  .variable-row{grid-template-columns:1fr 1fr 33px}
 }
+
+
+.evidence-form label.vision-consent{display:flex;flex-direction:row;align-items:flex-start;gap:10px;line-height:1.6;color:#c2cbd0;font-size:11px}
+.evidence-form label.vision-consent input{width:auto;min-width:15px;margin-top:3px;accent-color:#d1ab68}
+.portfolio-modes label strong{font-size:12px;font-weight:650}
