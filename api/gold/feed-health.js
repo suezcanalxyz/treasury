@@ -31,7 +31,7 @@ export default async function feedHealth(req,res){
     last_error=CASE WHEN excluded.state='error' THEN excluded.last_error ELSE NULL END,
     last_error_at=CASE WHEN excluded.state='error' THEN now() ELSE treasury.treasury_feed_health.last_error_at END`,
    [data.sourceId,data.symbol,data.brokerServer,data.accountLogin,data.environment,data.workerVersion,
-    data.state,null,data.error||null]);
+    data.state,data.lastTickAt,data.error||null]);
   return res.end(JSON.stringify({ok:true,status:'recorded'}));
  }catch(e){res.statusCode=e instanceof RangeError||e instanceof SyntaxError?400:503;return res.end(JSON.stringify({ok:false,reason:res.statusCode===400?'invalid_heartbeat':'storage_unavailable'}));}
 }
