@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node src/index.js",
     "replay": "node scripts/replay.js",
-    "lint": "node --check src/index.js"
+    "lint": "node --check src/index.js",
+    "test": "node --test gold/test/*.test.js",
+    "check": "node --check gold/dashboard.js && node --check gold/workspace.js && node --check gold/studio.js && node --check gold/auto.js && node --check gold/paper.js && node --check gold/vision.js && node --check api/gold/actions.js && node --check api/gold/quote.js && node --check api/gold/research.js && node --check public/treasury-workspace.js && node --check public/treasury-dashboard.js"
   },
   "dependencies": {
     "@solana/web3.js": "^1.70.0",
