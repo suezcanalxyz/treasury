@@ -125,7 +125,7 @@ export default async function ingestQuote(req, res) {
             await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1',[demo.id,JSON.stringify(state)]);
           }
         }else{
-          const portfolio={equity:0,realized:0,tradeCount:0,trades:[],positions:[],mode:demo.mode};
+          const portfolio={equity:Number(demo.capital_usd)-results.reduce((sum,l)=>sum+Number(l.allocated_usd),0),realized:0,tradeCount:0,trades:[],positions:[],mode:demo.mode};
           for(const leg of results){
             const st=leg.paper_state||{};
             portfolio.equity+=Number(st.equity ?? leg.allocated_usd);
