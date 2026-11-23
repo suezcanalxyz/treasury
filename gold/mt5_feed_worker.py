@@ -33,6 +33,13 @@ if len(KEY) < 32:
 SYMBOL = os.environ.get("TREASURY_GOLD_SYMBOL", "XAUUSD")
 if not re.fullmatch(r"[A-Za-z0-9._-]{1,32}", SYMBOL):
     raise RuntimeError("Invalid TREASURY_GOLD_SYMBOL")
+# Broker-specific epoch offset, opt-in; never guess from price alone.
+# MetaQuotes-Demo was observed reporting Unix times +7200 seconds on 2026-11-24.
+OFFSET_SECONDS = int(os.environ.get("TREASURY_MT5_TIMESTAMP_OFFSET_SECONDS", "0"))
+if OFFSET_SECONDS not in (0, 3600, 7200, 10800):
+    raise RuntimeError("Timestamp offset must be 0, 3600, 7200 or 10800 seconds")
+if OFFSET_SECONDS and os.environ.get("TREASURY_MT5_BROKER_SERVER") != "MetaQuotes-Demo":
+    raise RuntimeError("Timestamp correction enabled only with verified MetaQuotes-Demo server")
 INTERVAL = max(1.0, min(float(os.environ.get("TREASURY_POLL_SECONDS", "2")), 30.0))
 BACKFILL_MINUTES = max(1, min(int(os.environ.get("TREASURY_RECOVERY_MINUTES", "30")), 360))
 SPOOL_PATH = Path(os.environ.get("TREASURY_SPOOL_PATH", "treasury-mt5-feed.sqlite3"))
@@ -59,6 +66,23 @@ signal.signal(signal.SIGTERM, stopping)
 
 def utc(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat(timespec="milliseconds")
+
+def normalized_ms(raw_ms: int, check_fresh: bool = False) -> int:
+    """Preserve raw broker time at observation; return corrected UTC epoch.
+
+    A configured offset is only accepted if live broker timestamps are
+    consistent with that exact offset. Otherwise stop sending, never fabricate
+    a current timestamp.
+    """
+    raw_ms = int(raw_ms)
+    corrected = raw_ms - OFFSET_SECONDS * 1000
+    if check_fresh:
+        apparent_offset = (raw_ms - int(time.time() * 1000)) / 1000
+        if OFFSET_SECONDS and not (OFFSET_SECONDS - 10 <= apparent_offset <= OFFSET_SECONDS + 5):
+            raise RuntimeError(f"MT5 raw time offset drift: {apparent_offset:.1f}s; expected {OFFSET_SECONDS}s")
+        if corrected - int(time.time() * 1000) > 5000:
+            raise RuntimeError("MT5 UTC timestamp is more than 5 seconds in the future")
+    return corrected
 
 def source_id(login: str) -> str:
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", str(login))[:32]
@@ -136,6 +160,9 @@ def verify_account():
     CLIENT_LOGIN = str(account.login)
     BROKER_SERVER = str(account.server)
     SOURCE_ID = source_id(CLIENT_LOGIN)
+    if OFFSET_SECONDS and BROKER_SERVER != "MetaQuotes-Demo":
+        raise RuntimeError("Timestamp correction not authorized for this broker server")
+    print(f"[MT5] broker time correction: -{OFFSET_SECONDS}s (raw timestamp retained in source stream)", flush=True)
     if not mt5.symbol_select(SYMBOL, True):
         raise RuntimeError("Gold symbol unavailable in Market Watch: " + SYMBOL)
     info = mt5.symbol_info(SYMBOL)
@@ -171,7 +198,8 @@ def recover_broker_history(conn):
         return
     observations = []
     for t in data:
-        ms = int(t["time_msc"] or int(t["time"]) * 1000)
+        raw_ms = int(t["time_msc"] or int(t["time"]) * 1000)
+        ms = normalized_ms(raw_ms)
         bid, ask = float(t["bid"]), float(t["ask"])
         if bid > 0 and ask >= bid:
             observations.append((SYMBOL, ms, bid, ask))
@@ -200,8 +228,10 @@ def flush_history(conn):
 
 def send_latest(conn, tick):
     global LAST_TICK_MSC, LAST_OBSERVED
+    raw_ms = int(tick.time_msc or int(tick.time) * 1000)
+    ms = normalized_ms(raw_ms, check_fresh=True)
     packet = tick_packet(tick)
-    ms = int(tick.time_msc or int(tick.time) * 1000)
+    packet["tickAt"] = utc(ms)
     LAST_OBSERVED = ms
     if ms == LAST_TICK_MSC:
         pending = conn.execute("SELECT 1 FROM ticks WHERE symbol=? AND time_msc=?",
@@ -242,7 +272,7 @@ def run():
                 tick = mt5.symbol_info_tick(SYMBOL)
                 if not tick:
                     raise RuntimeError("MT5 broker quote unavailable")
-                stamp = int(tick.time_msc or int(tick.time)*1000)
+                stamp = normalized_ms(int(tick.time_msc or int(tick.time)*1000), check_fresh=True)
                 if stamp>0 and time.time()*1000-stamp<60000:
                     heartbeat("connected")
                 else:
