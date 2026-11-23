@@ -24,8 +24,17 @@ export async function studio(query) {
       db.query('SELECT * FROM treasury_gold_quote WHERE singleton'),
     ]);
     return render(list, selected, history.rows, active.rows[0], quote.rows[0], query.get('result')) + await monetaryNews(escape);
-  } catch {
-    return '<p role="status">Archivio strategie non disponibile. Verifica la configurazione del database Treasury.</p>';
+  } catch (error) {
+    const known = new Map([
+      ['28P01', 'DB-CREDENTIALS'], ['28000', 'DB-ROLE'], ['42P01', 'DB-SCHEMA'],
+      ['42501', 'DB-PERMISSIONS'], ['ENOTFOUND', 'DB-HOST'],
+      ['SELF_SIGNED_CERT_IN_CHAIN', 'DB-TLS'], ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'DB-TLS'],
+      ['DEPTH_ZERO_SELF_SIGNED_CERT', 'DB-TLS'], ['ECONNREFUSED', 'DB-NETWORK'],
+    ]);
+    const reason = !process.env.TREASURY_DATABASE_URL ? 'DB-CONFIG'
+      : known.get(error?.code) ?? (error?.message?.includes('timeout') ? 'DB-TIMEOUT' : 'DB-UNKNOWN');
+    console.warn('Treasury strategy archive unavailable', reason);
+    return `<p role="status">Archivio strategie non disponibile. Codice: ${reason}.</p>`;
   }
 }
 
