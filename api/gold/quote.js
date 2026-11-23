@@ -95,13 +95,10 @@ export default async function ingestQuote(req, res) {
               if(!replace)continue;
               const originalId=replace.strategy_id,originalRevision=replace.revision;
               const nextState=resetForSwitch(replace.paper_state,Number(replace.allocated_usd));
-              await db.query(`UPDATE treasury.treasury_demo_leg
-                  SET strategy_id=$2,revision=$3,settings=NULL WHERE id=$1`,[replace.id,chosen.strategy_id,chosen.revision]).catch(async err=>{
-                    // No column named settings exists; update the persisted strategy reference instead.
-                    if(err.code==='42703')return db.query('UPDATE treasury.treasury_demo_leg SET strategy_id=$2,revision=$3,paper_state=$4,active=true,selected_reason=$5,selected_at=now() WHERE id=$1',
-                      [replace.id,chosen.strategy_id,chosen.revision,JSON.stringify(nextState),candidate.reason]);
-                    throw err;
-                  });
+              await db.query(
+                'UPDATE treasury.treasury_demo_leg SET strategy_id=$2,revision=$3,paper_state=$4,active=true,selected_reason=$5,selected_at=now() WHERE id=$1',
+                [replace.id,chosen.strategy_id,chosen.revision,JSON.stringify(nextState),candidate.reason],
+              );
               await db.query('INSERT INTO treasury.treasury_demo_rotation (id,demo_id,slot_number,previous_strategy_id,previous_revision,strategy_id,revision,reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
                 [randomUUID(),demo.id,replace.slot_number,originalId,originalRevision,chosen.strategy_id,chosen.revision,candidate.reason]);
               replace.strategy_id=chosen.strategy_id;replace.revision=chosen.revision;replace.settings=chosen.settings;
