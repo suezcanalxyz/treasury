@@ -4,6 +4,7 @@
     if(!root)return;
     const mode=view==='strategy'?'strategy':'chart';
     root.dataset.workspaceView=mode;
+    updateNavigation(mode);
     window.dispatchEvent(new Event('treasury:workspace-view'));
     document.querySelectorAll('[data-workspace]').forEach(b=>{
       const active=b.dataset.workspace===mode;
@@ -12,6 +13,32 @@
     });
   }
   document.querySelectorAll('[data-workspace]').forEach(b=>b.addEventListener('click',()=>selectWorkspace(b.dataset.workspace)));
+  function showNavPanel(target){
+    const el=document.getElementById(target);
+    if(!el)return;
+    if(target==='mt5-connect'){
+      el.querySelector('details')?.setAttribute('open','');
+      document.querySelector('.sidebar.right')?.scrollTo({top:el.offsetTop,behavior:'smooth'});
+    }else{
+      document.querySelector('.sidebar.right')?.scrollTo({top:0,behavior:'smooth'});
+    }
+  }
+  function updateNavigation(mode){
+    document.querySelectorAll('[data-nav-workspace]').forEach(b=>{
+      const active=b.dataset.navWorkspace===mode;
+      b.classList.toggle('active',active);
+      b.setAttribute('aria-pressed',String(active));
+    });
+  }
+  document.querySelectorAll('[data-nav-workspace]').forEach(b=>b.addEventListener('click',()=>{
+    selectWorkspace(b.dataset.navWorkspace);updateNavigation(b.dataset.navWorkspace);
+  }));
+  document.querySelectorAll('[data-nav-target]').forEach(b=>b.addEventListener('click',()=>{
+    showNavPanel(b.dataset.navTarget);
+    b.classList.add('active');
+    document.querySelectorAll('[data-nav-target]').forEach(other=>{if(other!==b)other.classList.remove('active');});
+  }));
+
   const strategyHashes=['#strategy-lab','#strategy-evidence','#research-journal'];
   document.querySelectorAll('a[href^="#"],a[href*="#strategy-lab"]').forEach(a=>a.addEventListener('click',()=>{
     const target=new URL(a.href,location.href);
