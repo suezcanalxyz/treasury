@@ -35,13 +35,13 @@ export function selectAutoStrategy(strategies, market, now=Date.now()) {
   if(!candidates.length)return {strategy:null,reason:'No saved strategy currently meets market, time and risk constraints',candidates:[]};
   return {strategy:candidates[0].strategy,reason:candidates[0].reason,score:candidates[0].score,candidates};
 }
-export function resetForSwitch(previous,capital){
+export function resetForSwitch(previous,capital,previousStrategyId){
   if(previous?.position)throw new Error('Cannot rotate strategies with an open paper position');
   return {
     realized:Number(previous?.realized||0),
     peak:Number(previous?.peak||capital),
     tradeCount:Number(previous?.tradeCount||0),
-    trades:Array.isArray(previous?.trades)?previous.trades:[],
+    trades:Array.isArray(previous?.trades)?previous.trades.map(t=>({...t,strategy_id:t.strategy_id||previousStrategyId})):[],
     selectionHistory:Array.isArray(previous?.selectionHistory)?previous.selectionHistory:[],
     // Clear indicator candles when moving between different parameters.
     closes:[],
