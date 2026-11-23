@@ -121,7 +121,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
        <label>Account login<input name="account_login" inputmode="numeric" pattern="[0-9]{4,20}" maxlength="20" placeholder="MT5 account number" required></label>
        <label>Account<select name="account_environment"><option value="demo">Demo</option><option value="live">Live · connection only</option></select></label>
        <button type="submit" class="full">Request secure MT5 link</button></form>
-       ${mt5Connections.map(c=>`<div class="mt5-account"><strong>${esc(c.account_login)} · ${esc(c.broker_server)}</strong><small>${esc(c.status)} / ${esc(c.environment)}</small><div class="muted">Challenge: ${esc(c.challenge_nonce)}</div><div class="muted">Expires: ${esc(new Date(c.challenge_expires_at).toISOString().slice(0,16))} UTC</div></div>`).join('')}
+       ${mt5Connections.map(c=>`<div class="mt5-account"><strong>${esc(c.account_login)} · ${esc(c.broker_server)}</strong><small>${esc(c.status)} / ${esc(c.environment)}</small><div class="muted">Connection ID: <code>${esc(c.id)}</code></div><div class="muted">Challenge: <code>${esc(c.challenge_nonce)}</code></div><div class="muted">Expires: ${esc(new Date(c.challenge_expires_at).toISOString().slice(0,16))} UTC</div></div>`).join('')}
        <p class="muted">A separate MT5 bridge service must prove control of the account. Never enter your MT5 password or private wallet keys into this page.</p>
      </details>
    </section>
