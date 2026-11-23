@@ -1,0 +1,154 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import * as oidc from 'openid-client';
+
+const transaction = '__Host-treasury-oidc';
+const session = '__Host-treasury-session';
+const issuer = 'https://sqnoevmxqwbtovvuzdxf.supabase.co/auth/v1';
+const origin = 'https://treasury.suezcanal.xyz';
+const redirectUri = origin + '/api/auth/callback';
+let discovery;
+
+function settings() {
+  const { TREASURY_OIDC_CLIENT_ID: clientId, TREASURY_OIDC_CLIENT_SECRET: clientSecret,
+    TREASURY_SESSION_KEY: secret, TREASURY_ADMIN_SUBJECT: adminSubject } = process.env;
+  if (!clientId || !clientSecret || !adminSubject || !/^[a-f0-9]{64}$/i.test(secret || '')) {
+    throw new Error('Treasury authentication is not configured');
+  }
+  return { clientId, clientSecret, key: Buffer.from(secret, 'hex'), adminSubject };
+}
+
+function provider({ clientId, clientSecret }) {
+  discovery ??= oidc.discovery(new URL(issuer), clientId, undefined, oidc.ClientSecretBasic(clientSecret), {
+    execute: [oidc.enableNonRepudiationChecks],
+  }).catch(error => {
+    discovery = undefined;
+    throw error;
+  });
+  return discovery;
+}
+
+function cookie(name, value, seconds) {
+  return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
+}
+
+function seal(name, value, key, seconds) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from(name));
+  const payload = JSON.stringify({ ...value, expires: Date.now() + seconds * 1000 });
+  const encrypted = Buffer.concat([cipher.update(payload), cipher.final()]);
+  return cookie(name, Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url'), seconds);
+}
+
+function unseal(req, name, key) {
+  try {
+    const raw = (req.headers.cookie || '').split(';').map(part => part.trim())
+      .find(part => part.startsWith(name + '='));
+    if (!raw || raw.length > 4096) return null;
+    const bytes = Buffer.from(raw.slice(name.length + 1), 'base64url');
+    const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(0, 12));
+    decipher.setAAD(Buffer.from(name));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    const payload = JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]));
+    return payload.expires > Date.now() ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isTreasuryAdmin(claims, adminSubject) {
+  return Boolean(adminSubject && claims?.sub === adminSubject
+    && claims.email_verified === true && claims.email?.toLowerCase() === 'republic@suezcanal.xyz');
+}
+
+export function currentAdmin(req) {
+  try {
+    const { key, adminSubject } = settings();
+    return unseal(req, session, key)?.subject === adminSubject;
+  } catch {
+    return false;
+  }
+}
+
+export function securityHeaders(res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+}
+
+export function begin(req, res) {
+  return handle(req, res, 'GET', async () => {
+    const config = settings();
+    const verifier = oidc.randomPKCECodeVerifier();
+    const state = oidc.randomState();
+    const nonce = oidc.randomNonce();
+    const authorization = oidc.buildAuthorizationUrl(await provider(config), {
+      redirect_uri: redirectUri, scope: 'openid email',
+      code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
+      code_challenge_method: 'S256', state, nonce,
+    });
+    res.setHeader('Set-Cookie', seal(transaction, { verifier, state, nonce }, config.key, 600));
+    redirect(res, authorization.href);
+  });
+}
+
+export function callback(req, res) {
+  return handle(req, res, 'GET', async () => {
+    const config = settings();
+    const pending = unseal(req, transaction, config.key);
+    const clearTransaction = cookie(transaction, '', 0);
+    res.setHeader('Set-Cookie', clearTransaction);
+    if (!pending) return redirect(res, '/?auth=retry');
+
+    const current = new URL(redirectUri);
+    current.search = new URL(req.url, origin).search;
+    let claims;
+    try {
+      const tokens = await oidc.authorizationCodeGrant(await provider(config), current, {
+        pkceCodeVerifier: pending.verifier, expectedState: pending.state, expectedNonce: pending.nonce,
+      });
+      claims = tokens.claims();
+    } catch {
+      return redirect(res, '/?auth=retry');
+    }
+    if (!isTreasuryAdmin(claims, config.adminSubject)) return redirect(res, '/?auth=denied');
+    res.setHeader('Set-Cookie', [
+      clearTransaction,
+      seal(session, { subject: claims.sub }, config.key, 1800),
+    ]);
+    redirect(res, '/');
+  });
+}
+
+export function logout(req, res) {
+  return handle(req, res, 'POST', () => {
+    if (req.headers.origin !== origin) {
+      res.statusCode = 403;
+      return res.end('Richiesta non autorizzata.');
+    }
+    res.setHeader('Set-Cookie', [cookie(session, '', 0), cookie(transaction, '', 0)]);
+    redirect(res, '/');
+  });
+}
+
+function redirect(res, location) {
+  res.statusCode = 303;
+  res.setHeader('Location', location);
+  res.end();
+}
+
+async function handle(req, res, method, action) {
+  securityHeaders(res);
+  if (req.method !== method) {
+    res.statusCode = 405;
+    res.setHeader('Allow', method);
+    return res.end();
+  }
+  try {
+    await action();
+  } catch {
+    res.statusCode = 503;
+    res.end('Accesso Treasury temporaneamente indisponibile.');
+  }
+}

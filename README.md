@@ -1,5 +1,6 @@
 # Treasury
 
+For the private Gold workspace and Suez SSO setup, see [Treasury Gold](gold/README.md). The engine described below is the Solana research CLI.
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Solana](https://img.shields.io/badge/Solana-mainnet-14F195?logo=solana&logoColor=black)](https://solana.com)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
