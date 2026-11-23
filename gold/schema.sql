@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS treasury.treasury_strategy_evidence (
  revision integer NOT NULL,
  filename text NOT NULL,
  mime_type text NOT NULL CHECK(mime_type IN ('image/png','image/jpeg')),
- image_data bytea NOT NULL CHECK(octet_length(image_data) BETWEEN 32 AND 1048576),
+ image_data bytea NOT NULL CHECK(octet_length(image_data) BETWEEN 32 AND 2097152),
  prompt text NOT NULL CHECK(length(prompt) BETWEEN 1 AND 5000),
  analysis_prompt text,
  analysis_status text NOT NULL DEFAULT 'awaiting_review' CHECK(analysis_status IN ('awaiting_review','processed','unsupported')),
