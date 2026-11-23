@@ -48,3 +48,21 @@ CREATE TABLE IF NOT EXISTS treasury.treasury_gold_quote_history (
 CREATE INDEX IF NOT EXISTS treasury_gold_history_recent_idx ON treasury.treasury_gold_quote_history(tick_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS treasury_gold_history_symbol_tick_idx ON treasury.treasury_gold_quote_history(symbol,tick_at);
 REVOKE ALL ON treasury.treasury_gold_quote_history FROM PUBLIC, anon, authenticated;
+
+
+-- Private user-authored research journal (Suez Identity shared database).
+CREATE TABLE IF NOT EXISTS treasury.treasury_research_note (
+  id uuid PRIMARY KEY,
+  author_subject text NOT NULL,
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
+  category text NOT NULL CHECK (category IN ('observation','dataset','signal','research')),
+  content text NOT NULL CHECK (char_length(content) BETWEEN 1 AND 12000),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS treasury_research_note_author_recent
+  ON treasury.treasury_research_note (author_subject,created_at DESC);
+REVOKE ALL ON treasury.treasury_research_note FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT ON treasury.treasury_research_note TO treasury_app;
+-- Quote history added in previous release; treasury_app must be allowed to read and ingest it.
+GRANT SELECT,INSERT ON treasury.treasury_gold_quote_history TO treasury_app;
+GRANT USAGE ON SEQUENCE treasury.treasury_gold_quote_history_id_seq TO treasury_app;
