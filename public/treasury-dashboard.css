@@ -268,3 +268,97 @@ footer,.tool-nav,.mode-box,.wallet-button{display:none!important}
  .studio-editor .grid{grid-template-columns:1fr}
  .author-profile form{flex-wrap:wrap}
 }
+
+
+/* Full-bleed compact desktop/mobile trading desk, thin top command band. */
+:root{--top-height:48px;--news-height:38px}
+html,body{max-width:100vw;width:100%;margin:0;overflow:hidden!important}
+.app{height:100dvh;min-height:0;max-width:none!important;width:100%!important;display:grid!important;
+ grid-template-rows:var(--top-height) var(--news-height) minmax(0,1fr)!important;overflow:hidden}
+.topbar{height:var(--top-height)!important;min-height:var(--top-height)!important;
+ width:100%;padding:0 12px!important;gap:12px!important;justify-content:initial!important;flex-wrap:nowrap!important}
+.brand{min-width:140px!important;flex-shrink:0;gap:9px}
+.brand strong{font-size:12px!important}.brand small{font-size:8px!important;margin-top:2px}
+.monogram{width:29px;height:29px;font-size:11px}
+.primary-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.primary-actions button{display:flex;align-items:center;gap:5px;font-weight:550;
+ background:transparent;color:#b4bcbf;border:1px solid transparent;border-radius:5px;
+ padding:7px 10px;font-size:11px;line-height:1;white-space:nowrap}
+.primary-actions button:hover,.primary-actions button.active{color:#f1d9a4;border-color:#695a3d;background:#29271f}
+.primary-actions button span{font-size:14px}
+.top-market{margin-left:auto;order:initial!important;width:auto!important;gap:9px;min-width:0;white-space:nowrap}
+.top-market .kicker{font-size:9px}
+.top-market strong{font-size:20px!important;font-variant-numeric:tabular-nums}
+.top-market .status{font-size:9px;padding:5px 7px}
+.top-actions{margin-left:0!important;gap:5px;order:initial!important;flex-shrink:0}
+.top-actions .mode-pill{display:none}
+.top-actions .user-chip{padding:5px 7px;font-size:10px}
+.top-actions .logout{font-size:10px;padding:6px 8px}
+.top-actions .language-picker{padding:2px;gap:1px}
+.top-actions .language-picker button{font-size:10px;padding:5px 7px}
+.news-strip{grid-row:2;min-height:0;height:var(--news-height);display:grid;grid-template-columns:auto minmax(0,1fr) 34px;align-items:center;
+ padding:0 11px;border-bottom:1px solid #323c42;background:#1a2225;gap:12px;overflow:hidden}
+.news-label{display:flex;align-items:center;gap:7px;white-space:nowrap;letter-spacing:.09em;font-size:9px;font-weight:700;color:#d8be86}
+.news-label span{font-size:8px;color:#84969b;letter-spacing:0}
+.news-scroll{min-width:0;display:flex;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;align-items:center;gap:0;height:100%;
+ scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+.news-scroll::-webkit-scrollbar{display:none}
+.news-item{height:100%;display:flex;flex-shrink:0;align-items:center;gap:8px;white-space:nowrap;max-width:min(600px,80vw);
+ font-size:11px;border-right:1px solid #354047;padding:0 18px 0 12px;scroll-snap-align:start}
+.news-item:hover .news-title{text-decoration:underline;color:#ead39d}
+.news-topic{border:1px solid #615137;border-radius:3px;color:#e4c68c;padding:2px 5px;text-transform:uppercase;letter-spacing:.04em;font-size:8px}
+.news-title{overflow:hidden;text-overflow:ellipsis;font-weight:550;color:#cdd5d8;max-width:360px}
+.news-source,.news-item time{font-size:9px;color:#899ba1}
+.news-empty{color:#9ba9ac;font-size:11px}
+#market-news-refresh{border:1px solid #435057;background:transparent;border-radius:5px;color:#c9d4d8;font-size:18px;width:27px;height:25px;line-height:1;padding:0}
+#market-news-refresh:hover{background:#374044}
+.dashboard{grid-row:3!important;max-width:none!important;width:100%!important;margin:0!important;
+ min-height:0!important;height:100%!important;grid-template-columns:clamp(170px,15vw,270px) minmax(0,1fr) clamp(250px,20vw,360px)!important;
+ overflow:hidden!important}
+.center{min-width:0;min-height:0}
+.sidebar.left,.sidebar.right{min-width:0}
+.workspace-switch{display:none!important}
+.chart-pane,.strategy-pane{min-height:0}
+.chart-pane .chart-wrap{height:auto!important;min-height:0!important}
+@media(min-width:1500px){
+ .topbar{padding:0 18px!important}
+ .dashboard{grid-template-columns:clamp(210px,14vw,300px) minmax(0,1fr) clamp(300px,21vw,430px)!important}
+ .center{padding:14px 18px!important}
+ .news-title{max-width:520px}
+}
+@media(max-width:1150px){
+ .brand{min-width:auto!important}.brand small{display:none}
+ .top-market .kicker{display:none}
+ .primary-actions{gap:0}.primary-actions button{padding:6px 7px}
+ .user-chip{display:none!important}
+ .dashboard{grid-template-columns:170px minmax(0,1fr) 265px!important}
+}
+@media(max-width:850px){
+ :root{--top-height:48px;--news-height:34px}
+ .topbar{height:var(--top-height)!important;min-height:var(--top-height)!important;gap:4px!important;padding:0 7px!important}
+ .brand{min-width:0!important}.brand strong{font-size:10px!important}
+ .monogram{width:25px;height:25px;font-size:9px}
+ .primary-actions{margin-left:3px}
+ .primary-actions button{padding:7px 6px;font-size:0;gap:0}
+ .primary-actions button span{font-size:16px}
+ .top-market{margin-left:auto!important}
+ .top-market strong{font-size:16px!important}
+ .top-market .status{font-size:8px;padding:3px 5px;max-width:70px;overflow:hidden;text-overflow:ellipsis}
+ .top-actions .language-picker button{padding:4px!important;font-size:9px}
+ .logout{display:none!important}
+ .news-strip{padding:0 7px;gap:5px;grid-template-columns:auto minmax(0,1fr) 25px}
+ .news-label{font-size:8px}.news-label span{display:none}
+ .news-item{max-width:82vw;padding:0 10px;font-size:10px}
+ .news-item .news-source{display:none}
+ #market-news-refresh{width:24px}
+ .dashboard{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto!important}
+ .sidebar.left{display:none!important}
+ .sidebar.right{grid-column:1!important;grid-row:2!important;max-height:27dvh;overflow-y:auto}
+ .center{grid-row:1!important;grid-column:1!important;min-height:0}
+}
+@media(max-width:410px){
+ .top-market .status{display:none}
+ .brand strong{letter-spacing:.04em}
+ .news-label{font-size:0}
+ .news-label::first-letter{font-size:10px}
+}
