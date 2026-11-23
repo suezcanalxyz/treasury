@@ -1,5 +1,5 @@
 import { renderPortfolio, renderChartAnnotations, renderStrategyAnnotations, renderEvidence } from './workspace.js';
-export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],error='',notice=''}={}) {
+export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},error='',notice=''}={}) {
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const cash = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)) : '—';
   const pct = v => Number.isFinite(v) ? `${v.toFixed(2)}%` : '—';
@@ -35,19 +35,14 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e1215"><title>Treasury / Gold Desk</title><link rel="stylesheet" href="/treasury-dashboard.css"></head><body>
   <div class="app">
   <header class="topbar"><div class="brand"><span class="monogram">S/C</span><span><strong>TREASURY</strong><small>GOLD INTELLIGENCE DESK</small></span></div>
-<nav class="tool-nav" aria-label="Workspace tools">
- <a href="#gold-chart" title="Gold chart"><span class="nav-symbol">◈</span><span data-i18n="chart">Chart</span></a>
- <a href="/?strategy=new#strategy-lab" data-show-editor title="Create strategy"><span class="nav-symbol">＋</span><span data-i18n="newStrategy">New strategy</span></a>
- <a href="#strategy-lab" data-show-editor title="Strategy editor"><span class="nav-symbol">▤</span><span data-i18n="strategies">Strategies</span></a>
- <a href="#research-journal" title="Research journal"><span class="nav-symbol">▣</span><span data-i18n="journal">Data journal</span></a>
- </nav>
+
   <div class="top-market"><span class="kicker">XAU / USD</span><strong>${quote?cash(mid):'—'}</strong>${statusLine}</div>
-  <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill">● DEMO</span><button type="button" class="wallet-button" disabled title="Wallet connection is not implemented. No live trading is available.">Wallet · Disconnected</button><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
+  <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">● PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
   ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
    <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">STRATEGY INTELLIGENCE</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-i18n="newStrategy">+ New strategy</a></div>
-   <div class="sidebar-highlight"><small data-i18n="bestStrategy">BEST VALIDATED STRATEGY</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
-   <div class="sidebar-list"><small class="eyebrow">RANKING / REVISIONI</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
-   <div class="sidebar-foot"><small>METODO DI VALUTAZIONE</small><p>Score: rendimento, win rate e drawdown; disponibile solo con almeno 10 closed trades. Non è una raccomandazione d’investimento.</p></div>
+   <div class="sidebar-highlight"><small data-i18n="bestStrategy">TOP VALIDATED STRATEGY</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
+   <div class="sidebar-list"><small class="eyebrow">YOUR STRATEGIES</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
+
    </aside>
    <section class="center" data-workspace-view="chart">
    <nav class="workspace-switch" aria-label="Workspace views">
@@ -85,13 +80,11 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
     </div>
    </section>
 </div></section>
-   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">EXECUTION ENVIRONMENT</small><h2 data-i18n="controlPanel">Control Panel</h2></div></div>
-   <div class="mode-box"><small>EXECUTION MODE</small><div class="mode-switch"><span class="active">Demo</span><span title="Live execution is not available" data-i18n="liveDisabled">Live · Disabled</span></div><p data-i18n="simulationOnly">Simulated trading only. No real orders are submitted.</p></div>
-   <div class="right-section"><small class="eyebrow">WALLET / BROKER</small><strong data-i18n="disconnected">Disconnected</strong><p data-i18n="walletSoon">Wallet connection and live execution are not implemented.</p><button type="button" disabled class="outline full">Connect wallet · Coming later</button></div>
+   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">PAPER TRADING</small><h2 data-i18n="controlPanel">Simulation</h2></div><span class="status neutral">Demo only</span></div>
+
    ${renderPortfolio({strategies,selected,active,legs,rotations})}
    <div class="right-section"><small class="eyebrow">SYSTEM HEALTH</small><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>Quote feed</span><b>${stale?'Offline / stale':'Fresh'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</div>
-   <div class="right-section"><small class="eyebrow">RISK LIMITS</small><div class="health-row"><span>Risk per trade</span><b>${esc(selected?.settings?.riskPct??0.5)}%</b></div><div class="health-row"><span>Max drawdown</span><b>${esc(selected?.settings?.maxDrawdownPct??3)}%</b></div><div class="health-row"><span>Max spread</span><b>${esc(selected?.settings?.maxSpreadUsd??0.5)} USD</b></div></div>
    </aside>
-  </main><footer>© SUEZ CANAL · TREASURY RESEARCH WORKSPACE <span data-i18n="demoOnly">Experimental software · demo mode only</span></footer></div>
+  </main></div>
   <script type="application/json" id="chart-dataset">${chartJson}</script><script defer src="/treasury-dashboard.js"></script><script defer src="/treasury-workspace.js"></script><script defer src="/treasury-locale.js"></script><script defer src="/treasury-upload.js"></script></body></html>`;
 }
