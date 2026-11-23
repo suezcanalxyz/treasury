@@ -362,3 +362,26 @@ html,body{max-width:100vw;width:100%;margin:0;overflow:hidden!important}
  .news-label{font-size:0}
  .news-label::first-letter{font-size:10px}
 }
+
+
+/* MT5 paired desktop connection wizard — local-first */
+.mt5-connect-details[open]{background:#161e23;border-radius:9px}
+.mt5-connect-body{padding:10px 0;display:grid;gap:12px}
+.mt5-source-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.mt5-source-tabs button{font-size:10px;font-weight:600;line-height:1.2;padding:10px 5px;border:1px solid #38454d;border-radius:5px;background:#19232a;color:#a6b5bc}
+.mt5-source-tabs button.active{background:#322e23;border-color:#c6a66a;color:#ecd29b}
+.mt5-path{border:1px solid #303e47;background:#111b21;border-radius:7px;padding:10px}
+.mt5-path[hidden]{display:none!important}
+.mt5-path p{font-size:11px;line-height:1.65;color:#b9c5c9;margin:0 0 9px}
+.mt5-steps{display:grid;grid-template-columns:22px 1fr;gap:7px;margin:10px 0}
+.mt5-steps>span{font-size:10px;color:#d8b576;border:1px solid #635238;border-radius:5px;width:21px;height:21px;display:grid;place-items:center}
+.mt5-steps b{display:block;font-size:11px;color:#ebdfc3}
+.mt5-steps small{display:block;font-size:10px;line-height:1.5;color:#9eafb5;margin-top:3px}
+.mt5-resource-link{display:inline-block;color:#d8bd82;text-decoration:underline;font-size:11px;margin-top:5px;overflow-wrap:anywhere}
+.mt5-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mt5-account-top{display:flex;align-items:flex-start;justify-content:space-between;gap:5px}
+.mt5-account-top>span{border:1px solid #67533a;padding:2px 4px;border-radius:4px;color:#d9bc85;font-size:9px}
+.mt5-pair-values{display:grid;gap:8px;margin:9px 0}
+.mt5-pair-values label{display:grid;gap:3px;font-size:10px;color:#a5b3ba}
+.mt5-pair-values code{display:block;overflow-wrap:anywhere;padding:7px;background:#0e171b;border:1px solid #34424a;border-radius:5px;font-size:10px;color:#e7d6aa}
+@media(max-width:1150px){.mt5-form-grid{grid-template-columns:1fr}}
