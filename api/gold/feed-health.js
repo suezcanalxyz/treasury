@@ -20,16 +20,16 @@ export default async function feedHealth(req,res){
  if(!authorizedFeed(req)){res.statusCode=403;return res.end(JSON.stringify({ok:false}));}
  try{
   const data=validateFeedMetadata(await readJsonBody(req,2048));
-  await database().query(`INSERT INTO treasury.treasury_feed_health
+  await database().query(`INSERT INTO treasury.treasury_feed_health AS target
   (source_id,symbol,broker_server,account_login,environment,worker_version,state,last_tick_at,last_heartbeat_at,last_error,last_error_at)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),$9,CASE WHEN $7='error' THEN now() ELSE NULL END)
   ON CONFLICT(source_id) DO UPDATE SET
     symbol=excluded.symbol,broker_server=excluded.broker_server,account_login=excluded.account_login,
     environment=excluded.environment,worker_version=excluded.worker_version,
     state=excluded.state,last_heartbeat_at=now(),updated_at=now(),
-    last_tick_at=COALESCE(GREATEST(treasury.treasury_feed_health.last_tick_at,excluded.last_tick_at),treasury.treasury_feed_health.last_tick_at,excluded.last_tick_at),
+    last_tick_at=COALESCE(GREATEST(target.last_tick_at,excluded.last_tick_at),target.last_tick_at,excluded.last_tick_at),
     last_error=CASE WHEN excluded.state='error' THEN excluded.last_error ELSE NULL END,
-    last_error_at=CASE WHEN excluded.state='error' THEN now() ELSE treasury.treasury_feed_health.last_error_at END`,
+    last_error_at=CASE WHEN excluded.state='error' THEN now() ELSE target.last_error_at END`,
    [data.sourceId,data.symbol,data.brokerServer,data.accountLogin,data.environment,data.workerVersion,
     data.state,data.lastTickAt,data.error||null]);
   return res.end(JSON.stringify({ok:true,status:'recorded'}));
