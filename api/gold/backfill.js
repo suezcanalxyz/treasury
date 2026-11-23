@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {persistMinuteCandles} from '../../gold/minute-candles.js';
 import {securityHeaders} from '../../gold/auth.js';
 import {authorizedFeed,readJsonBody,validateTick,validateFeedMetadata} from '../../gold/feed-policy.js';
 import {database} from '../../gold/store.js';
@@ -27,6 +28,7 @@ export default async function backfill(req,res){
     SELECT x.symbol,x.bid,x.ask,x."tickAt" FROM jsonb_to_recordset($1::jsonb)
       AS x(symbol text,bid numeric,ask numeric,"tickAt" timestamptz)
     ON CONFLICT(symbol,tick_at) DO NOTHING`,[JSON.stringify(entries)]);
+   await persistMinuteCandles(client,entries);
    await client.query('INSERT INTO treasury.treasury_feed_backfill_audit(id,source_id,symbol,observations,oldest_at,newest_at) VALUES($1,$2,$3,$4,$5,$6)',
     [randomUUID(),info.sourceId,info.symbol,entries.length,new Date(oldest),new Date(newest)]);
    await client.query('COMMIT');
