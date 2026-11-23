@@ -1,0 +1,44 @@
+(() => {
+ const dictionaries={
+ en:{
+  chart:"Chart",newStrategy:"+ New strategy",strategies:"Strategies",journal:"Data journal",logout:"Log out",
+  controlPanel:"Control panel",edit:"Edit & save",revisions:"Revisions",bestStrategy:"BEST VALIDATED STRATEGY",
+  strategyLab:"Strategy Lab",demoOnly:"Experimental software · demo only",startDemo:"Start demo",stopDemo:"Stop demo",
+  recordArchive:"STRUCTURED DATA / RESEARCH",journalDesc:"Save observations, datasets, signals and research notes in your private Treasury workspace.",
+  recordTitle:"Title",category:"Category",notes:"Notes / data",observation:"Observation",dataset:"Dataset",signal:"Signal",research:"Research",
+  saveRecord:"Save record",savedRecords:"SAVED RECORDS",noRecords:"No records saved yet.",
+  title:"Strategy name",thesis:"Hypothesis & observations",entry:"Entry & invalidation",exit:"Exit & position management",
+  tuning:"Tuning notes & results",advanced:"Advanced parameters",configuration:"Configuration and source",
+  importConfiguration:"Import configuration",importSource:"Import source",configurationJson:"JSON configuration",sourceScript:"Source script",
+  saveRevision:"Save strategy revision",newStrategyLabel:"Create new strategy",history:"Revision history"
+ },
+ aeb:{
+  chart:"الرسم البياني",newStrategy:"+ استراتيجية جديدة",strategies:"الاستراتيجيات",journal:"دفتر المعطيات",logout:"خروج",
+  controlPanel:"لوحة التحكم",edit:"بدّل وسجّل",revisions:"النسخ",bestStrategy:"أحسن استراتيجية مجرّبة",
+  strategyLab:"ورشة الاستراتيجيات",demoOnly:"برنامج تجريبي · من غير تداول حقيقي",startDemo:"ابدا التجربة",stopDemo:"وقّف التجربة",
+  recordArchive:"معطيات / بحث",journalDesc:"سجّل ملاحظاتك، مصادر المعطيات، الإشارات وأفكار البحث في فضاء Treasury الخاصّ بيك.",
+  recordTitle:"العنوان",category:"النوع",notes:"ملاحظات / معطيات",observation:"ملاحظة",dataset:"مجموعة معطيات",signal:"إشارة",research:"بحث",
+  saveRecord:"سجّل المعطيات",savedRecords:"المعطيات المسجّلة",noRecords:"مازال ما تسجّل حتى شي.",
+  title:"اسم الاستراتيجية",thesis:"الفكرة والملاحظات",entry:"شروط الدخول وإلغاؤها",exit:"الخروج والتصرّف في الصفقة",
+  tuning:"ملاحظات التعديل والنتائج",advanced:"الإعدادات المتقدّمة",configuration:"الإعدادات والكود",
+  importConfiguration:"حمّل الإعدادات",importSource:"حمّل الكود",configurationJson:"إعدادات JSON",sourceScript:"الكود",
+  saveRevision:"سجّل نسخة الاستراتيجية",newStrategyLabel:"اعمل استراتيجية جديدة",history:"تاريخ النسخ"
+ }
+ };
+ function apply(lang){
+  const code=lang==='aeb'?'aeb':'en';const dict=dictionaries[code];
+  document.documentElement.lang=code;
+  document.body.classList.toggle('tunisian-arabic',code==='aeb');
+  for(const el of document.querySelectorAll('[data-i18n]')){
+   const key=el.dataset.i18n;
+   if(dict[key])el.textContent=dict[key];
+  }
+  document.querySelectorAll('[data-lang]').forEach(b=>{
+   const active=b.dataset.lang===code;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
+  });
+  try{localStorage.setItem('treasury-language',code);}catch{}
+ }
+ document.querySelectorAll('[data-lang]').forEach(button=>button.addEventListener('click',()=>apply(button.dataset.lang)));
+ let preferred='en';try{preferred=localStorage.getItem('treasury-language')||'en';}catch{}
+ apply(preferred);
+})();
