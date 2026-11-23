@@ -1,6 +1,8 @@
 import { database, parameters } from './store.js';
 import { renderDashboard } from './dashboard.js';
 import { adminSubjectForRequest } from './auth.js';
+import {getGoldReference,persistGoldReference,loadGoldReferenceHistory} from './reference-gold.js';
+import {getMacroHeadlines} from './market-headlines.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -12,6 +14,7 @@ function textarea(name, label, value, max = 8000) {
 
 export async function studio(query, req) {
   const notices=new Map([['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
+  const upstream=Promise.all([getGoldReference(),getMacroHeadlines()]);
   try {
     const db=database();
     const subject=adminSubjectForRequest(req);
@@ -39,14 +42,18 @@ export async function studio(query, req) {
     ]):[{rows:[]},{rows:[]}];
     const {rows:performanceLegs}=await db.query(
       'SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,d.stopped_at FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE d.author_subject=$1 AND d.stopped_at IS NOT NULL ORDER BY d.started_at DESC LIMIT 200',[subject]);
+    const [reference,headlines]=await upstream;
+    if(reference?.fresh)await persistGoldReference(db,reference).catch(()=>{});
+    const referencePoints=await loadGoldReferenceHistory(db).catch(()=>[]);
     const profile=profiles[0]??{nickname:'republic'};
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile);
-    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,feedSources,notice:notices.get(query.get('result'))||''});
+    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');
     console.warn('Treasury dashboard unavailable',reason);
-    return renderDashboard({error:'Archivio non disponibile · '+reason});
+    const [reference,headlines]=await upstream;
+    return renderDashboard({reference,headlines,error:'Archivio non disponibile · '+reason});
   }
 }
 
