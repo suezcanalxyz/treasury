@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { adminSubjectForRequest, securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
+import { analyzeScreenshot } from '../../gold/vision.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY = 1_600_000;
@@ -72,13 +73,19 @@ export default async function research(req,res) {
       const png=bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
       const jpg=bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
       if((type==='image/png'&&!png)||(type==='image/jpeg'&&!jpg))throw new RangeError('Image signature mismatch');
-      const suggestion=proposeFromPrompt(prompt);
-      const analysis=JSON.stringify({source:'prompt-text-only',status:'proposed_for_review',suggestion});
+      const wantsVision=body.allow_vision===true;
+      const extraction=proposeFromPrompt(prompt);
+      const vision=wantsVision?await analyzeScreenshot({mimeType:type,bytes,prompt}):null;
+      const suggestion={...extraction,...(vision?.status==='processed'?vision.suggestion:{})};
+      const source=vision?.status==='processed'?'vision_assisted':'prompt_text_only';
+      const analysis=JSON.stringify({source,status:'proposed_for_review',visionStatus:vision?.status||'not_requested',
+        explanation:vision?.explanation||'Parameter suggestions are extracted from the written prompt only, without interpreting image pixels.',
+        uncertainty:vision?.uncertainty||'',suggestion});
       const uploadId=randomUUID();
       await db.query(
         'INSERT INTO treasury.treasury_strategy_evidence (id,author_subject,strategy_id,revision,filename,mime_type,image_data,prompt,analysis_prompt,analysis_status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-        [uploadId,subject,id,revision,filename,type,bytes,prompt,analysis,'awaiting_review']);
-      res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true,id:uploadId,suggestion,source:'prompt-text-only'}));
+        [uploadId,subject,id,revision,filename,type,bytes,prompt,analysis,vision?.status==='processed'?'processed':vision?.status==='unsupported'?'unsupported':'awaiting_review']);
+      res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true,id:uploadId,suggestion,source,visionStatus:vision?.status||'not_requested',explanation:vision?.explanation||''}));
     }
     throw new RangeError('Unknown action');
   }catch(error){res.statusCode=error instanceof RangeError||error instanceof SyntaxError?400:503;res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:false,error:res.statusCode===400?String(error.message):'Storage unavailable'}));}
