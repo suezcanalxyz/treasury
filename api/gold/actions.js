@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { adminSubjectForRequest, securityHeaders } from '../../gold/auth.js';
 import { database, validateSettings } from '../../gold/store.js';
+import { selectAutoStrategy } from '../../gold/auto.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,15 +79,50 @@ export default async function actions(req, res) {
       return go(res, `/?strategy=${id}&result=${inserted.rowCount ? 'saved' : 'conflict'}`);
     }
     if (action === 'start') {
-      const capital = form.get('capital') || '';
-      if (!existing || !revision || !/^\d{1,10}(\.\d{1,2})?$/.test(capital) || Number(capital) <= 0) throw new RangeError();
-      const started = await database().query(
-        `INSERT INTO treasury.treasury_demo (id,strategy_id,revision,capital_usd,author_subject)
-         SELECT $1,strategy_id,revision,$4,$5 FROM treasury.treasury_strategy_revision
-         WHERE strategy_id=$2 AND revision=$3 ON CONFLICT DO NOTHING`,
-        [randomUUID(), existing, revision, capital, subject],
-      );
-      return go(res, `/?strategy=${existing}&result=${started.rowCount ? 'started' : 'conflict'}`);
+      const capitalRaw = form.get('capital') || '';
+      const mode=form.get('demo_mode')==='auto'?'auto':'single'; // single = manually selected portfolio, 1–5 concurrent strategies.
+      const requested=form.getAll('selected_strategies');
+      const maxLegs=Math.min(5,Math.max(1,Number(form.get('max_legs')||3)));
+      if(!/^\\d{1,10}(\\.\\d{1,2})?$/.test(capitalRaw)||Number(capitalRaw)<100||
+        requested.length<1||requested.length>20||!Number.isInteger(maxLegs))throw new RangeError('Invalid demo allocation');
+      const desired=[...new Set(requested.map(v=>String(v)))];
+      if(desired.some(v=>!uuid.test(v.split(':')[0])||!Number.isInteger(Number(v.split(':')[1]))||
+        Number(v.split(':')[1])<1||v.split(':').length!==2))throw new RangeError('Invalid strategy selection');
+      const client=await database().connect();
+      try{
+        await client.query('BEGIN');
+        const {rows:strategies}=await client.query(
+          'SELECT DISTINCT ON (strategy_id) strategy_id,revision,title,settings FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC',[subject]);
+        const allowed=desired.map(k=>strategies.find(s=>s.strategy_id+':'+s.revision===k));
+        if(allowed.some(x=>!x))throw new RangeError('Selected strategy not found or is not the latest revision');
+        const count=mode==='auto'?Math.min(maxLegs,allowed.length):allowed.length;
+        if(count>5)throw new RangeError('Limit 5 concurrent strategies');
+        let chosen=allowed.slice(0,count),selectionReason='Manual selection';
+        if(mode==='auto'){
+          const {rows:recent}=await client.query('SELECT bid,ask,tick_at FROM treasury.treasury_gold_quote_history ORDER BY tick_at DESC LIMIT 60');
+          const ticks=recent.reverse().map(r=>({at:new Date(r.tick_at).getTime(),mid:(Number(r.bid)+Number(r.ask))/2}));
+          const last=recent[recent.length-1];
+          const market=last?{bid:Number(last.bid),ask:Number(last.ask),tickAt:new Date(last.tick_at).getTime(),ticks}:null;
+          const ranking=selectAutoStrategy(allowed,market);
+          if(ranking.strategy){
+            const selectedCandidates=ranking.candidates.slice(0,count);
+            chosen=selectedCandidates.map(c=>c.strategy);
+            selectionReason='Auto eligibility / spread / volatility / risk';
+          }else{chosen=[];selectionReason=ranking.reason;}
+        }
+        const primary=allowed[0],demoId=randomUUID(),capital=Number(capitalRaw);
+        const {rowCount}=await client.query(
+          'INSERT INTO treasury.treasury_demo (id,strategy_id,revision,capital_usd,author_subject,mode,selection_reason) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING',
+          [demoId,primary.strategy_id,primary.revision,capital,subject,mode,selectionReason]);
+        if(!rowCount)throw new RangeError('Another demo is active');
+        const allocation=Math.floor(capital*100/Math.max(1,count))/100;
+        for(const selected of chosen){
+          await client.query('INSERT INTO treasury.treasury_demo_leg (id,demo_id,strategy_id,revision,allocated_usd,selected_reason) VALUES ($1,$2,$3,$4,$5,$6)',
+            [randomUUID(),demoId,selected.strategy_id,selected.revision,allocation,mode==='auto'?selectionReason:'Manually selected']);
+        }
+        await client.query('COMMIT');
+        return go(res,'/?result=started#demo-control');
+      }catch(err){await client.query('ROLLBACK');throw err;}finally{client.release();}
     }
     if (action === 'stop') {
       const id = form.get('demo');
