@@ -130,9 +130,10 @@
         });
         const fd=new FormData(evidenceForm);
         const result=await postResearch({action:'upload',strategy_id:fd.get('strategy_id'),revision:fd.get('revision'),
-          filename:file.name,mime_type:file.type,image:base64,prompt});
+          filename:file.name,mime_type:file.type,image:base64,prompt,allow_vision:fd.get('allow_vision')==='on'});
         status.textContent=Object.keys(result.suggestion||{}).length
-          ?'Saved. Prompt-only suggestions are available for manual review.':'Screenshot and prompt saved. No unambiguous numeric suggestions were found.';
+          ?'Saved. Proposed settings are awaiting review (source: '+result.source+').'
+          :'Screenshot saved. '+(result.explanation||'No unambiguous numeric suggestions were found.');
         setTimeout(()=>location.reload(),900);
       }catch(error){status.textContent=error.message;button.disabled=false;}
     });
