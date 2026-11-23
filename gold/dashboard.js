@@ -1,5 +1,5 @@
 import { renderPortfolio, renderChartAnnotations, renderStrategyAnnotations, renderEvidence } from './workspace.js';
-export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],feedSources=[],error='',notice=''}={}) {
+export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],feedSources=[],reference=null,referencePoints=[],headlines={items:[]},error='',notice=''}={}) {
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const cash = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)) : '—';
   const pct = v => Number.isFinite(v) ? `${v.toFixed(2)}%` : '—';
@@ -34,15 +34,32 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   const trades=(current?.trades||[]).map(t=>({t:Number(t.closedAt),type:'exit',price:Number(t.exit)}));
   if(current?.position) trades.push({t:Number(current.position.openedAt),type:'entry',price:Number(current.position.entry)});
   for(const position of current?.positions||[])trades.push({t:Number(position.openedAt),type:'entry',price:Number(position.entry)});
-  const chartJson=JSON.stringify({points,trades,annotations:annotations.map(a=>({t:new Date(a.tick_at).getTime(),price:Number(a.price),note:a.note,kind:a.kind})),strategyId:selected?.strategy_id||null,revision:selected?.revision||0,fast:selected?.settings?.fastPeriod??10,slow:selected?.settings?.slowPeriod??30}).replace(/</g,'\\u003c');
+  const chartJson=JSON.stringify({points,trades,referencePoints,displaySource:useBroker?'broker':displayIsReference?'reference':'none',annotations:annotations.map(a=>({t:new Date(a.tick_at).getTime(),price:Number(a.price),note:a.note,kind:a.kind})),strategyId:selected?.strategy_id||null,revision:selected?.revision||0,fast:selected?.settings?.fastPeriod??10,slow:selected?.settings?.slowPeriod??30}).replace(/</g,'\\u003c');
   const scoreList=ranked.map((r,i)=>`<a class="strategy ${selected?.strategy_id===r.s.strategy_id?'selected':''}" href="/?strategy=${encodeURIComponent(r.s.strategy_id)}"><span class="strategy-index">${String(i+1).padStart(2,'0')}</span><span class="strategy-name"><strong>${esc(r.s.title)}</strong><small>@${esc(r.s.author_nickname||profile.nickname)} · r${esc(r.s.revision)} · ${r.trades} trades</small></span><span class="strategy-score">${r.eligible?Math.round(r.score)+'/100':'N/A'}</span></a>`).join('');
+  const referenceFresh=Boolean(reference?.fresh);
+  const useBroker=Boolean(!stale&&feedConnected);
+  const displayPrice=useBroker?mid:referenceFresh?Number(reference.price):null;
+  const displayIsReference=!useBroker&&referenceFresh;
+  const quoteSourceLabel=useBroker?'BROKER MT5':displayIsReference?'INDICATIVE · Gold API':'NO FRESH PRICE';
+  const marketArticles=(headlines?.items||[]).slice(0,10);
+  const newsHTML=marketArticles.length ? marketArticles.map(item=>{
+    const time=new Date(item.publishedAt);
+    return `<a class="news-item" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" title="${esc(item.source)} · ${esc(item.publishedAt)}"><span class="news-topic">${esc(item.topic)}</span><span class="news-title">${esc(item.title)}</span><span class="news-source">${esc(item.source)}</span><time>${Number.isFinite(time.getTime())?time.toISOString().slice(11,16)+' UTC':''}</time></a>`;
+  }).join('') : '<span class="news-empty">Live headlines unavailable · check sources</span>';
   const statusLine=error?`<span class="status negative">${esc(error)}</span>`:`<span class="status ${stale?'neutral':'positive'}">${modeLabel}</span>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e1215"><title>Treasury / Gold Desk</title><link rel="stylesheet" href="/treasury-dashboard.css"></head><body>
   <div class="app">
   <header class="topbar"><div class="brand"><span class="monogram">S/C</span><span><strong>TREASURY</strong><small>BOT BUILDER · XAU/USD</small></span></div>
 
-  <div class="top-market"><span class="kicker">XAU / USD</span><strong id="gold-current-price">${quote?cash(mid):'—'}</strong>${statusLine.replace('class="status','id="gold-feed-status" class="status')}</div>
-  <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">● PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
+  <nav class="primary-actions" aria-label="Primary navigation">
+  <button type="button" data-nav-workspace="chart" title="Gold market chart"><span aria-hidden="true">◈</span> Chart</button>
+  <button type="button" data-nav-workspace="strategy" title="Edit strategies"><span aria-hidden="true">▤</span> Strategy</button>
+  <button type="button" data-nav-target="demo-control" title="Demo simulation"><span aria-hidden="true">◉</span> Demo</button>
+  <button type="button" data-nav-target="mt5-connect" title="Connect MetaTrader 5"><span aria-hidden="true">⌁</span> Connect</button>
+ </nav>
+ <div class="top-market"><span class="kicker">XAU / USD</span><strong id="gold-current-price">${cash(displayPrice)}</strong><span id="gold-feed-status" class="status ${useBroker?'positive':displayIsReference?'neutral':'negative'}">${quoteSourceLabel}</span></div>
+  <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">◉ PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
+  <section class="news-strip" aria-label="Potentially market-moving news"><div class="news-label">◉ MARKET NEWS <span id="news-source-status">${headlines?.stale?'DELAYED':'UPDATED'}</span></div><div class="news-scroll" id="market-news-list">${newsHTML}</div><button type="button" id="market-news-refresh" aria-label="Refresh headlines" title="Refresh macro headlines">↻</button></section>
   ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
    <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">MY BOTS</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New</a></div>
    <div class="sidebar-highlight"><small data-i18n="bestStrategy">BEST VERIFIED RESULTS</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
@@ -54,10 +71,10 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
    <button type="button" class="active" data-workspace="chart" data-i18n="chart">◈ Chart</button>
    <button type="button" data-workspace="strategy" data-i18n="strategyView">▤ Strategy</button>
    </nav>
-   <div class="chart-pane"><div class="chart-card"><div class="chart-head"><div><small class="eyebrow">PRECIOUS METALS / MARKET MONITOR</small><h1>Gold <span>XAU/USD</span></h1></div><div class="quote-top"><strong id="gold-chart-price">${quote?cash(mid):'—'}</strong><small id="gold-bid-ask">${quote?`Bid ${cash(quote.bid)} · Ask ${cash(quote.ask)}`:'No quote available'}</small></div></div>
+   <div class="chart-pane"><div class="chart-card"><div class="chart-head"><div><small class="eyebrow">PRECIOUS METALS / MARKET MONITOR</small><h1>Gold <span>XAU/USD</span></h1></div><div class="quote-top"><strong id="gold-chart-price">${cash(displayPrice)}</strong><small id="gold-bid-ask">${useBroker?`Broker bid ${cash(quote.bid)} · ask ${cash(quote.ask)}`:displayIsReference?'Indicative XAU/USD per troy oz · not broker executable':'Price unavailable'}</small></div></div>
     <div class="chart-toolbar"><div class="timeframes" role="group" aria-label="Timeframe"><button data-timeframe="1" class="active" type="button">1m</button><button data-timeframe="5" type="button">5m</button><button data-timeframe="15" type="button">15m</button><button data-timeframe="60" type="button">1h</button></div><span class="legend"><i class="line-gold"></i> Mid <i class="line-blue"></i> MA fast <i class="line-violet"></i> MA slow</span></div>
     <div class="chart-wrap"><canvas id="gold-chart" role="img" aria-label="Grafico storico XAU USD basato sulle quotazioni realmente acquisite"></canvas><div id="chart-empty" class="chart-empty" hidden><strong data-i18n="noQuoteHistory">No quote history available</strong><p data-i18n="chartSoon">The chart will populate when MT5 sends real ticks to the Treasury database.</p></div></div>
-    <div class="chart-meta"><span>QUOTE SOURCE <b>MT5 WORKER</b></span><span>LAST TICK <b id="gold-last-tick">${quote?.tick_at?esc(new Date(quote.tick_at).toISOString().replace('T',' ').slice(0,19))+' UTC':'—'}</b></span><span>STATUS <b id="gold-status-text">${stale?'OFFLINE / STALE':'LIVE FEED'}</b></span></div>
+    <div class="chart-meta"><span>QUOTE SOURCE <b id="gold-source-label">${quoteSourceLabel}</b></span><span>LAST TICK <b id="gold-last-tick">${quote?.tick_at?esc(new Date(quote.tick_at).toISOString().replace('T',' ').slice(0,19))+' UTC':'—'}</b></span><span>STATUS <b id="gold-status-text">${useBroker?'BROKER LIVE':displayIsReference?'REFERENCE ONLY':'OFFLINE / STALE'}</b></span></div>
    </div>
    <div class="metrics"><div><small>DEMO EQUITY</small><strong>${cash(current?.equity)}</strong></div><div><small>REALIZED P&L</small><strong>${cash(current?.realized)}</strong></div><div><small>CLOSED TRADES</small><strong>${Number(current?.tradeCount||0)}</strong></div><div><small>POSITION</small><strong>${esc(current?.positions?.length ? current.positions.length+' OPEN' : current?.position?.side?.toUpperCase()||'FLAT')}</strong></div></div>
    <div class="annotation-panel">${renderChartAnnotations({selected,annotations})}</div></div>
