@@ -11,7 +11,7 @@ export default async function market(req,res){
   const db=database();
   const [{rows:quotes},{rows:history},{rows:feeds}]=await Promise.all([
    db.query('SELECT symbol,bid,ask,tick_at,received_at FROM treasury.treasury_gold_quote WHERE singleton=true'),
-   db.query('SELECT symbol,bid,ask,tick_at FROM (SELECT symbol,bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at>now()-interval \'48 hours\' ORDER BY tick_at DESC LIMIT 500) AS recent ORDER BY tick_at ASC'),
+   db.query('SELECT symbol,last_bid AS bid,last_ask AS ask,last_tick_at AS tick_at FROM (SELECT symbol,last_bid,last_ask,last_tick_at FROM treasury.treasury_gold_candle_1m WHERE bucket>now()-interval \'7 days\' ORDER BY bucket DESC LIMIT 500) AS recent ORDER BY last_tick_at ASC'),
    db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,environment FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 1'),
   ]);
   const quote=quotes[0];
