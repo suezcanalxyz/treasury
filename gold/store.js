@@ -49,8 +49,8 @@ export function validateSettings(values) {
   const end = values.tradeWindowEnd ?? '23:59';
   if (!allowedModes.includes(stopMode) || !allowedModes.includes(targetMode)
     || !['ma_crossover','observe_only'].includes(entryCondition)
-    || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)
-    || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)) {
+    || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start)
+    || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
     throw new RangeError('Invalid strategy rule configuration');
   }
   const stopValue = Number(values.stopValue ?? settings.stopUsd);
