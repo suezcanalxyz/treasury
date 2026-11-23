@@ -26,6 +26,15 @@ export function advancePaper(previous, settings, capital, tick, now = Date.now()
   const spreadOk = ask - bid <= settings.maxSpreadUsd;
   const up = ready && average(closes, settings.fastPeriod) > average(closes, settings.slowPeriod);
   const prior = ready && average(closes.slice(0, -1), settings.fastPeriod) > average(closes.slice(0, -1), settings.slowPeriod);
+  const rules = settings.rules || {};
+  const priceAtEntry = position?.entry ?? mid;
+  const stopDistance = rules.stopMode==='percent' ? priceAtEntry * Number(rules.stopValue)/100 : Number(rules.stopValue ?? settings.stopUsd);
+  const targetDistance = rules.targetMode==='percent' ? priceAtEntry * Number(rules.targetValue)/100 : Number(rules.targetValue ?? settings.targetUsd);
+  const utcHHMM = new Date(at).toISOString().slice(11,16);
+  const start = rules.tradeWindowStart || '00:00';
+  const end = rules.tradeWindowEnd || '23:59';
+  const withinWindow = start<=end ? utcHHMM>=start && utcHHMM<=end : utcHHMM>=start || utcHHMM<=end;
+  const entryEnabled = (rules.entryCondition||'ma_crossover')==='ma_crossover';
   const exitPrice = position && (position.side === 'long' ? bid - settings.maxSlippageUsd : ask + settings.maxSlippageUsd);
   const move = position ? (exitPrice - position.entry) * (position.side === 'long' ? 1 : -1) : 0;
   state.equity = capital + state.realized + (position ? move * position.ounces : 0);
@@ -34,8 +43,8 @@ export function advancePaper(previous, settings, capital, tick, now = Date.now()
 
   if (position) {
     const reason = state.halted ? 'drawdown'
-      : move <= -settings.stopUsd ? 'stop'
-      : move >= settings.targetUsd ? 'target'
+      : move <= -stopDistance ? 'stop'
+      : move >= targetDistance ? 'target'
       : ready && up !== prior && up !== (position.side === 'long') ? 'reverse' : null;
     if (reason) {
       const pnl = move * position.ounces;
@@ -49,9 +58,9 @@ export function advancePaper(previous, settings, capital, tick, now = Date.now()
   }
 
   const cooldownOk = !state.lastExit || at - state.lastExit >= settings.cooldownMinutes * 60_000;
-  if (!state.halted && ready && up !== prior && spreadOk && cooldownOk) {
+  if (!state.halted && entryEnabled && withinWindow && ready && up !== prior && spreadOk && cooldownOk) {
     const riskBudget = Math.max(0, state.equity) * settings.riskPct / 100;
-    const riskOunces = riskBudget / (settings.stopUsd + settings.maxSlippageUsd);
+    const riskOunces = riskBudget / (stopDistance + settings.maxSlippageUsd);
     const affordableOunces = Math.max(0, state.equity) / (ask + settings.maxSlippageUsd);
     const ounces = Math.floor(Math.min(riskOunces, affordableOunces, settings.maxLots * LOT_OUNCES));
     if (ounces >= 1) {
