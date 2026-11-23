@@ -1,5 +1,5 @@
 import { renderPortfolio, renderChartAnnotations, renderStrategyAnnotations, renderEvidence } from './workspace.js';
-export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],error='',notice=''}={}) {
+export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],feedSources=[],error='',notice=''}={}) {
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const cash = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)) : '—';
   const pct = v => Number.isFinite(v) ? `${v.toFixed(2)}%` : '—';
@@ -24,6 +24,11 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   const mid=quote ? (Number(quote.bid)+Number(quote.ask))/2 : null;
   const date=quote?.tick_at ? new Date(quote.tick_at).getTime() : NaN;
   const stale=!Number.isFinite(date)||Date.now()-date>60000;
+  const feed=feedSources[0]||null;
+  const heartbeatAge=feed?.last_heartbeat_at?Date.now()-new Date(feed.last_heartbeat_at).getTime():Infinity;
+  const feedConnected=feed?.state==='connected'&&heartbeatAge<45000;
+  const feedState=!feed?'NOT CONNECTED':heartbeatAge>=45000?'OFFLINE':feed?.state==='connected'?'CONNECTED':String(feed.state||'ERROR').toUpperCase();
+
   const modeLabel=stale?'Feed offline':'Feed current';
   const points=ticks.map(t=>({t:new Date(t.tick_at).getTime(),bid:Number(t.bid),ask:Number(t.ask)})).filter(t=>Number.isFinite(t.t)&&Number.isFinite(t.bid)&&Number.isFinite(t.ask)).sort((a,b)=>a.t-b.t);
   const trades=(current?.trades||[]).map(t=>({t:Number(t.closedAt),type:'exit',price:Number(t.exit)}));
@@ -103,7 +108,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
        <p class="muted">A separate MT5 bridge service must prove control of the account. Never enter your MT5 password or private wallet keys into this page.</p>
      </details>
    </section>
-   <div class="right-section"><small class="eyebrow">SYSTEM HEALTH</small><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>Quote feed</span><b>${stale?'Offline / stale':'Fresh'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</div>
+   <div class="right-section"><small class="eyebrow">SYSTEM HEALTH</small><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>MT5 terminal</span><b>${esc(feedState)}</b></div><div class="health-row"><span>Broker quotes</span><b>${stale?'Stale / unavailable':'Fresh'}</b></div><div class="health-row"><span>Heartbeat</span><b>${feed?Math.max(0,Math.round(heartbeatAge/1000))+'s ago':'Never received'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</div>
    </aside>
   </main></div>
   <script type="application/json" id="chart-dataset">${chartJson}</script><script defer src="/treasury-dashboard.js"></script><script defer src="/treasury-workspace.js"></script><script defer src="/treasury-locale.js"></script><script defer src="/treasury-upload.js"></script></body></html>`;
