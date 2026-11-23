@@ -30,21 +30,21 @@ export default async function ingestQuote(req, res) {
     try {
       await db.query('BEGIN');
       await db.query(
-      `INSERT INTO treasury_gold_quote (singleton,symbol,bid,ask,tick_at) VALUES (true,$1,$2,$3,$4)
+      `INSERT INTO treasury.treasury_gold_quote AS quote_target (singleton,symbol,bid,ask,tick_at) VALUES (true,$1,$2,$3,$4)
        ON CONFLICT (singleton) DO UPDATE SET symbol=excluded.symbol,bid=excluded.bid,ask=excluded.ask,
-       tick_at=excluded.tick_at,received_at=now() WHERE excluded.tick_at>=treasury_gold_quote.tick_at`,
+       tick_at=excluded.tick_at,received_at=now() WHERE excluded.tick_at>=quote_target.tick_at`,
       [symbol, bid, ask, tick],
     );
       const { rows: [demo] } = await db.query(
-        `SELECT d.id,d.capital_usd,d.paper_state,s.settings FROM treasury_demo d
-         JOIN treasury_strategy_revision s USING (strategy_id,revision)
+        `SELECT d.id,d.capital_usd,d.paper_state,s.settings FROM treasury.treasury_demo d
+         JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision)
          WHERE d.stopped_at IS NULL AND d.started_at <= $1 FOR UPDATE OF d`, [tick],
       );
       if (demo) {
         const state = advancePaper(demo.paper_state, demo.settings, Number(demo.capital_usd),
           { at: tick.getTime(), bid, ask, symbol });
         if (state.lastTick && state.lastTick !== demo.paper_state?.lastTick) {
-          await db.query('UPDATE treasury_demo SET paper_state=$2 WHERE id=$1', [demo.id, JSON.stringify(state)]);
+          await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1', [demo.id, JSON.stringify(state)]);
         }
       }
       await db.query('COMMIT');

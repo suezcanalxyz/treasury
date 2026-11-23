@@ -1,15 +1,12 @@
 import pg from 'pg';
+import { connectionOptions } from './db-connection.js';
 
 let pool;
 
 export function database() {
-  if (!process.env.TREASURY_DATABASE_URL) throw new Error('Storage unavailable');
-  pool ??= new pg.Pool({
-    connectionString: process.env.TREASURY_DATABASE_URL,
-    max: 2,
-    connectionTimeoutMillis: 3000,
-    statement_timeout: 5000,
-  });
+  pool ??= new pg.Pool(connectionOptions(
+    process.env.TREASURY_DATABASE_URL, process.env.TREASURY_DB_CA_PEM,
+  ));
   return pool;
 }
 

@@ -14,14 +14,14 @@ export async function studio(query) {
   try {
     const db = database();
     ({ rows: list } = await db.query(
-      'SELECT DISTINCT ON (strategy_id) * FROM treasury_strategy_revision ORDER BY strategy_id,revision DESC LIMIT 100',
+      'SELECT DISTINCT ON (strategy_id) * FROM treasury.treasury_strategy_revision ORDER BY strategy_id,revision DESC LIMIT 100',
     ));
     const requested = query.get('strategy');
     const selected = list.find(row => row.strategy_id === requested) ?? (requested === 'new' ? null : list[0]);
     [history, active, quote] = await Promise.all([
-      selected ? db.query('SELECT * FROM treasury_strategy_revision WHERE strategy_id=$1 ORDER BY revision DESC LIMIT 100', [selected.strategy_id]) : { rows: [] },
-      db.query('SELECT d.*,s.title FROM treasury_demo d JOIN treasury_strategy_revision s USING(strategy_id,revision) ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 1'),
-      db.query('SELECT * FROM treasury_gold_quote WHERE singleton'),
+      selected ? db.query('SELECT * FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 ORDER BY revision DESC LIMIT 100', [selected.strategy_id]) : { rows: [] },
+      db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 1'),
+      db.query('SELECT * FROM treasury.treasury_gold_quote WHERE singleton'),
     ]);
     return render(list, selected, history.rows, active.rows[0], quote.rows[0], query.get('result')) + await monetaryNews(escape);
   } catch (error) {
