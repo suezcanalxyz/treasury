@@ -18,7 +18,7 @@ export default async function market(req,res){
   const [{rows:quotes},{rows:history},{rows:feeds},referenceHistory]=await Promise.all([
    db.query('SELECT symbol,bid,ask,tick_at,received_at FROM treasury.treasury_gold_quote WHERE singleton=true'),
    db.query('SELECT symbol,last_bid AS bid,last_ask AS ask,last_tick_at AS tick_at,open_mid,high_mid,low_mid,close_mid FROM (SELECT symbol,last_bid,last_ask,last_tick_at,open_mid,high_mid,low_mid,close_mid FROM treasury.treasury_gold_candle_1m WHERE bucket>now()-interval \'7 days\' ORDER BY bucket DESC LIMIT 500) AS recent ORDER BY last_tick_at ASC'),
-   db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,environment FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 1'),
+   db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,environment,broker_server,to_jsonb(f)->\'wallet_snapshot\' AS wallet,to_jsonb(f)->>\'wallet_observed_at\' AS wallet_at FROM treasury.treasury_feed_health f ORDER BY last_heartbeat_at DESC LIMIT 1'),
    loadGoldReferenceHistory(db),
   ]);
   const quote=quotes[0];
@@ -36,7 +36,7 @@ export default async function market(req,res){
    symbol:quote.symbol,bid:Number(quote.bid),ask:Number(quote.ask),tickAt:new Date(quote.tick_at).toISOString(),
    fresh:Boolean(freshness),
   }:null,points,feed:feed?{sourceId:feed.source_id,symbol:feed.symbol,state:feed.state,
-   environment:feed.environment,heartbeatFresh,quoteFresh:Boolean(freshness)}:null}));
+   environment:feed.environment,brokerServer:feed.broker_server,heartbeatFresh,quoteFresh:Boolean(freshness),wallet:heartbeatFresh&&feed.state==='connected'&&Date.now()-Date.parse(feed.wallet_at)<45000?feed.wallet:null}:null}));
  }catch(error){
   console.warn('Treasury market snapshot unavailable',error?.code||error?.name);
   if(reference){

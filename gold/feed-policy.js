@@ -58,3 +58,16 @@ export async function readJsonBody(req,maxBytes=65536){
    ||Buffer.byteLength(JSON.stringify(parsed))>maxBytes)throw new RangeError('invalid_body');
  return parsed;
 }
+
+// Account telemetry is display-only; never authorizes order execution.
+export function validateWallet(wallet, environment){
+ if(wallet==null)return null;
+ if(typeof wallet!=='object'||Array.isArray(wallet))throw new RangeError('invalid_wallet');
+ const result={};
+ for(const key of ['balance','equity','margin','freeMargin','profit']){
+  const n=wallet[key];if(typeof n!=='number'||!Number.isFinite(n)||Math.abs(n)>1e12)throw new RangeError('invalid_wallet_amount');result[key]=n;
+ }
+ if(!/^[A-Z0-9]{3,12}$/.test(wallet.currency||'')||wallet.tradeMode!==(environment==='demo'?0:2))throw new RangeError('invalid_wallet_environment');
+ if(wallet.positions!==null&&(!Number.isSafeInteger(wallet.positions)||wallet.positions<0))throw new RangeError('invalid_wallet_positions');
+ return {...result,currency:wallet.currency,tradeMode:wallet.tradeMode,positions:wallet.positions};
+}

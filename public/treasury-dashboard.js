@@ -127,6 +127,11 @@
       const brokerFresh=Boolean(payload.quote?.fresh&&payload.feed?.heartbeatFresh&&payload.feed?.state==='connected');
       const refFresh=Boolean(ref?.fresh&&!brokerFresh);
       data.displaySource=brokerFresh?'broker':refFresh?'reference':'none';
+      const wallet=payload.feed?.wallet;
+      const walletText=(key,value)=>{const el=document.getElementById('mt5-wallet-'+key);if(el)el.textContent=value;};
+      for(const key of ['balance','equity','freeMargin','profit'])walletText(key,wallet?new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(wallet[key])+' '+wallet.currency:'—');
+      walletText('positions',wallet?.positions==null?'—':String(wallet.positions));
+      walletText('state',wallet?payload.feed.environment.toUpperCase()+' · '+payload.feed.brokerServer+' · read only':'No fresh verified account telemetry');
       const quote=payload.quote;
       const headerPrice=document.getElementById('gold-current-price');
       const chartPrice=document.getElementById('gold-chart-price');

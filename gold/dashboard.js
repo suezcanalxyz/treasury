@@ -61,9 +61,9 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">◉ PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
   <section class="news-strip" aria-label="Potentially market-moving news"><div class="news-label">◉ MARKET NEWS <span id="news-source-status">${headlines?.stale?'DELAYED':'UPDATED'}</span></div><div class="news-scroll" id="market-news-list">${newsHTML}</div><button type="button" id="market-news-refresh" aria-label="Refresh headlines" title="Refresh macro headlines">↻</button></section>
   ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
-   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">MY BOTS</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New</a></div>
+   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">STRATEGY LIBRARY</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New</a></div>
    <div class="sidebar-highlight"><small data-i18n="bestStrategy">BEST VERIFIED RESULTS</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
-   <div class="sidebar-list"><small class="eyebrow">YOUR STRATEGIES</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
+   <div class="sidebar-list"><small class="eyebrow">SAVED STRATEGIES</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
 
    </aside>
    <section class="center" data-workspace-view="chart">
@@ -111,6 +111,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
 </div></section>
    <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">PAPER TRADING</small><h2 data-i18n="controlPanel">Simulation</h2></div></div>
 
+   <section class="portfolio-controls" id="mt5-wallet"><small class="eyebrow">MT5 WALLET / READ ONLY</small><h2 id="mt5-wallet-balance">—</h2><p id="mt5-wallet-state" role="status">Waiting for verified account telemetry</p><div class="overview-grid"><div><small>Equity</small><p id="mt5-wallet-equity">—</p></div><div><small>Free margin</small><p id="mt5-wallet-freeMargin">—</p></div><div><small>Floating P&amp;L</small><p id="mt5-wallet-profit">—</p></div><div><small>Positions</small><p id="mt5-wallet-positions">—</p></div></div><p class="muted">Broker orders are not enabled. The simulation below uses separate virtual capital.</p></section>
    ${renderPortfolio({strategies,selected,active,legs,rotations})}
    <section class="mt5-gateway" id="mt5-connect">
      <details class="mt5-connect-details">
