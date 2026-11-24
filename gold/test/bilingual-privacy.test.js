@@ -43,3 +43,9 @@ test('installer and launcher show bilingual pairing guidance while preserving re
  assert.match(ps,/No broker orders/);assert.doesNotMatch(ps,/order_send\(/);
  assert.match(ps,/تمّ التثبّت من Windows x64/);
 });
+
+test('PowerShell help is a safe native disclosure and opens after copying the setup prompt',()=>{
+ const html=renderDashboard({});assert.match(html,/<details id="powershell-help"/);assert.match(html,/<summary><span data-text>Open PowerShell<\/span>/);assert.match(html,/Windows \+ R/);assert.match(html,/<code dir="ltr">powershell.exe<\/code>/);assert.match(html,/Ctrl \+ V/);assert.match(html,/not administrator mode/);
+ const workspace=read('../../public/treasury-workspace.js');assert.match(workspace,/if\(help\)help.open=true/);assert.match(workspace,/Copy the selected command with Ctrl \+ C/);assert.doesNotMatch(html,/href="powershell:/);
+ const context={window:{}};runInNewContext(read('../../public/treasury-text.js'),context);assert.equal(context.window.TreasuryTranslations['Open PowerShell'],'كيفاش تفتح PowerShell');assert.ok(context.window.TreasuryTranslations['Press Windows + R to open Run.']);
+});
