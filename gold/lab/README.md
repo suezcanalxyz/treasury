@@ -34,3 +34,16 @@ Calendar optional: --calendar calendar.json. Calendar schema: coverageFrom, cove
 ## Gates
 
 Run node --test gold/test/gold-lab.test.js. Treat August–November as development, not untouched out-of-sample. Before promotion, review missing hours, broker fees/financing, spread/slippage, timestamp offsets, sample size, per-regime returns and independent forward paper results. Fractional unleveraged simulation differs from broker lots; a minimum lot too large for risk budget must prevent entry. No live trading, no implied profitability.
+
+## Verified third-party archive and promotion gates
+
+The weekly importer pins a public publisher snapshot at commit 019f74d942545196adab8e481338fde7c4df67c4. Run on a research host with disk headroom:
+
+```sh
+python3 gold/lab/import_weekly.py
+node gold/lab/weekly-replay.mjs --manifest "$HOME/treasury-gold-research/archive-manifest.json" --from 2026-08-01T00:00:00Z --to 2026-11-23T00:00:00Z --capital 100 --out "$HOME/treasury-gold-research/replay-aug-nov.json"
+```
+
+The pinned archive covers July 9 through November 22 inclusive; November 23 onward must be imported separately, never fabricated. File counts and timestamps are checked against publisher metadata and SHA256 recorded; full session coverage and original broker provenance are distinct gates. The replay streams original bid/ask records, with the original SMA rule engine in isolated mutable mode (fixture-equivalence tested) and GOLD-001 momentum variants. The macro-filtered variant is fail-closed until a verified calendar is available. Stress slippage and fees are illustrative; actual broker costs, financing, volume and margin remain to be checked.
+
+Promotion policy: archive integrity, session coverage, warm-up, >=100 closed trades, positive return, profit factor >=1.2, <=3% drawdown, outperform cash and SMA, positive stressed-cost result, independently reviewed point-in-time calendar and contract specs, independent validation. Passing these permits review for a prospective paper trial only. A subsequent forward test is separate. No report, imported file, or prompt enables live trading. The current API only displays gate decisions from internally registered replay records; browser imports are unverified. The archive is separate from live broker observations. Archive/replay files stay private on disk; metadata belongs in the research register.
