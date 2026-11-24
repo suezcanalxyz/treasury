@@ -71,9 +71,9 @@ const pull=x=>trendSide(x)===1&&x.p.l<=x.prevFast&&x.p.c>x.prevFast&&x.p.c>x.p.o
 const evidence=(v,at,maxAge)=>v&&Number.isFinite(v.observedAt)&&Number.isFinite(v.knownAt)&&v.observedAt<=v.knownAt&&v.knownAt<=at&&at-v.observedAt<=maxAge&&v.verified===true;
 export function evaluate(id,input){return evaluateCore(id,input,false);}
 // Explicitly hypothetical price-only research; never used in production Auto.
-export function evaluatePriceOnly(id,input){return evaluateCore(id,input,true);}
-function evaluateCore(id,input,priceOnly){
- const s=STRATEGIES.find(x=>x.id===id);if(!s)throw new RangeError('unknown strategy');
+export function evaluatePriceOnly(id,input,definition=null){return evaluateCore(id,input,true,definition); }
+function evaluateCore(id,input,priceOnly,definition=null){
+ const s=definition||STRATEGIES.find(x=>x.id===id);if(!s)throw new RangeError('unknown strategy');
  const {at,bid,ask,quoteAt,bars,context={},riskState={}}=input||{};
  if(![at,bid,ask,quoteAt].every(Number.isFinite)||bid<=0||ask<bid||quoteAt>at||at-quoteAt>15000)return no('stale_or_invalid_quote');
  if(priceOnly){

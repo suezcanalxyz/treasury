@@ -12,11 +12,11 @@ export const GOLD_CANDIDATES=Object.freeze([
 export const isExperimental=s=>s?.engine==='gold-research-v1';
 const fields=['realized','equity','peak','maxDD','decisions','last','position','day','dayStart','dailyCount','halted','dayHalted'];
 const bars=['b15','b1','b4'];
-export function candidateConfig(id){
+export function candidateConfig(id,overrides={}){
  const c=GOLD_CANDIDATES.find(x=>x.id===id);if(!c)throw new RangeError('Unknown experimental candidate');
  const {id:_,title,...options}=c;
  // Tested price-only variants: never claim an available macro calendar.
- return validateGoldConfig({...options,macroFilter:false,calendarVerified:false,commissionUsdPerOz:.05,slippageUsd:.1});
+ return validateGoldConfig({...options,macroFilter:false,calendarVerified:false,commissionUsdPerOz:.05,slippageUsd:.1,...overrides});
 }
 function stableId(subject,id){
  const x=createHash('sha256').update(JSON.stringify(['treasury-gold-paper-v1',subject,id])).digest('hex').slice(0,32).split('');
@@ -66,7 +66,7 @@ export async function loadBrokerWarmup(db,connection,subject,now=Date.now()){
 }
 export function seedResearchPaper(settings,capital,seed){
  if(!seed)return null;
- const engine=new GoldResearch({capital,config:candidateConfig(settings.candidateId)});
+ const engine=new GoldResearch({capital,config:candidateConfig(settings.candidateId,settings.libraryRisk||{})});
  for(const key of bars){
   const b=engine[key];
   for(const v of seed[key]){
@@ -86,7 +86,7 @@ export function advanceResearchPaper(previous,settings,capital,tick,now=Date.now
  if(!isExperimental(settings)||!Number.isFinite(capital)||capital<=0)throw new RangeError('Invalid research session');
  const {at,bid,ask,symbol}=tick;
  if(!Number.isFinite(at)||!Number.isFinite(bid)||!Number.isFinite(ask)||bid<=0||ask<bid||at<=Number(old.lastTick||0)||now-at>60000||at>now+5000||symbol!=='XAUUSD')return old;
- const engine=new GoldResearch({capital,config:candidateConfig(settings.candidateId)});
+ const engine=new GoldResearch({capital,config:candidateConfig(settings.candidateId,settings.libraryRisk||{})});
  if(old.research){
   if(old.research.version!==1||old.research.candidateId!==settings.candidateId)throw new Error('Research snapshot mismatch');
   for(const k of fields)if(Object.hasOwn(old.research,k))engine[k]=structuredClone(old.research[k]);
