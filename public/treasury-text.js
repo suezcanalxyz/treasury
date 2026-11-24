@@ -1,5 +1,12 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Session monitor":"متابعة التجربة",
+"Waiting for first fresh quote":"نستنّاو أول سعر جديد",
+"Position open":"صفقة مفتوحة",
+"Risk limit":"حدّ المخاطر",
+"awaiting closed bar":"نستنّاو شمعة مسكّرة",
+"waiting for setup":"نستنّاو فرصة",
+"External data required":"تستلزم بيانات خارجية",
 "Save strategy":"سجّل الاستراتيجية",
 "Strategy parameters":"إعدادات الاستراتيجية",
 "Research parameters":"إعدادات البحث",
