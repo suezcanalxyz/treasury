@@ -13,8 +13,14 @@ function showRecord(record){selected=record;$('detail').textContent=JSON.stringi
 async function refresh(){
  try{
   const r=await api();$('workspace').hidden=false;
-  $('ticks').textContent=new Intl.NumberFormat().format(r.coverage?.ticks||0);
-  $('range').textContent=r.coverage?.oldest?new Date(r.coverage.oldest).toLocaleString()+' → '+new Date(r.coverage.newest).toLocaleString():'No stored observations';
+  const a=r.archive?.payload;
+  $('ticks').textContent=a?new Intl.NumberFormat().format(a.ticks):'—';
+  $('range').textContent=a?(a.from+' → '+a.to+' (exclusive) · independent feed'):'No verified historical archive';
+  $('broker-range').textContent='Broker observations (separate): '+new Intl.NumberFormat().format(r.coverage?.ticks||0);
+  const g=r.verifiedRun?.payload?.gate, panel=$('gate-list');panel.replaceChildren();
+  $('gate-status').textContent=g?.paperTrialEligible?'Trial candidate':'Research only';
+  if(g?.gates){for(const item of g.gates){const p=document.createElement('p');p.textContent=(item.pass?'PASS / ':'BLOCK / ')+item.id+' — '+item.detail;panel.append(p);}}
+  else panel.textContent='Awaiting internally verified replay; promotion blocked.';
   const parent=$('records');parent.replaceChildren();
   for(const record of r.records){
    const button=document.createElement('button');button.className='record';button.type='button';
