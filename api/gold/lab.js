@@ -71,10 +71,10 @@ export default async function lab(req,res){
   }
   if(b.action==='import_run'){
    const p=b.report;
-   if(!p||typeof p!=='object'||p.schema!==1||p.symbol!=='XAUUSD'||!['mt5','dukascopy'].includes(p.source)||
+   if(!p||typeof p!=='object'||![1,2].includes(p.schema)||p.symbol!=='XAUUSD'||!['mt5','dukascopy','dukascopy_third_party_archive'].includes(p.source)||
     !Number.isFinite(p.from)||!Number.isFinite(p.to)||p.to<=p.from||!/^[a-f0-9]{64}$/.test(p.manifestSha256||'')||
-    !Array.isArray(p.variants)||p.variants.length>20||!p.coverage||!p.baseline)throw new RangeError('Invalid replay report');
-   const payload={...p,validation:'user_supplied_unverified',executionEnabled:false};
+    (p.schema===1?(!Array.isArray(p.variants)||p.variants.length>20):!p.candidate)||!p.coverage||!p.baseline)throw new RangeError('Invalid replay report');
+   const payload={...p,gate:null,validation:'user_supplied_unverified',executionEnabled:false};
    const id=await insert(db,subject,'run','Imported replay · '+p.source,payload,false);
    return send(res,200,{ok:true,id,validation:payload.validation});
   }
