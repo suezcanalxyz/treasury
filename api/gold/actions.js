@@ -1,3 +1,4 @@
+import {loadWallets} from '../../gold/wallet-view.js';
 import { randomUUID } from 'node:crypto';
 import { adminSubjectForRequest, securityHeaders } from '../../gold/auth.js';
 import { database, validateSettings } from '../../gold/store.js';
@@ -124,6 +125,11 @@ export default async function actions(req, res) {
       const client=await database().connect();
       try{
         await client.query('BEGIN');
+        const walletId=String(form.get('wallet_id')||'');
+        const readyWallet=(await loadWallets(client,subject)).find(w=>w.id===walletId&&w.environment==='demo'&&w.feed_ready&&w.wallet&&w.state==='connected');
+        if(!readyWallet||readyWallet.wallet.currency!=='USD'||Number(capitalRaw)>Math.min(readyWallet.wallet.balance,readyWallet.wallet.equity,readyWallet.wallet.freeMargin)){
+          await client.query('ROLLBACK');return go(res,'/?result=feed-not-ready');
+        }
         const {rows:strategies}=await client.query(
           'SELECT DISTINCT ON (strategy_id) strategy_id,revision,title,settings FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC',[subject]);
         const allowed=desired.map(k=>strategies.find(s=>s.strategy_id+':'+s.revision===k));
