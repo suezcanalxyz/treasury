@@ -38,7 +38,7 @@ test('readiness is scoped to paired account and freshest matching quote; fixture
  assert.match(sql[0][0],/q.connection_id=c.id/);
  assert.match(sql[0][0],/AS feed_ready/);
  assert.match(sql[1][0],/market_source='live_quote'/);
- const actions=readFileSync(new URL('../../api/gold/actions.js',import.meta.url),'utf8');
- assert.match(actions,/w.id===walletId&&w.environment==='demo'&&w.feed_ready/);
- assert.match(actions,/result=feed-not-ready/);
+ const actions=readFileSync(new URL('../lab/arena-store.mjs',import.meta.url),'utf8');
+ assert.match(actions,/c.environment='demo'/);assert.match(actions,/q.device_id=d.id/);
+ assert.match(actions,/Demo connector must be online/);
 });

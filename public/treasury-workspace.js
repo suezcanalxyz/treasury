@@ -91,7 +91,7 @@
   let accounts=[],accountMode='demo',brokerMode=running?desk.dataset.sessionMode:'manual',activeWallet=null,userSelectedWallet=false;
   const brokerModes=[...document.querySelectorAll('[data-broker-mode]')],brokerStrategy=document.getElementById('broker-strategy');
   const put=(id,value)=>{const el=document.getElementById(id);if(el){el.textContent=tr(value);}};
-  const approvedOptions=()=>[...brokerStrategy.options].filter(o=>o.value&&o.dataset.approved==='yes');
+  const approvedOptions=()=>[...(brokerStrategy?.options||[])].filter(o=>o.value&&o.dataset.approved==='yes');
   const planCount=()=>brokerMode==='gold_basket'?5:brokerMode==='auto'?Math.min(3,approvedOptions().length):brokerStrategy?.value?1:0;
   const planTotal=()=>Math.round(Number(allocation?.value)*100)*planCount()/100;
   function walletView(){
@@ -101,6 +101,7 @@
     put('mt5-wallet-positions',w?.positions==null?'—':String(w.positions));
     put('mt5-wallet-state',w?activeWallet.broker_server+(' · '+tr(activeWallet.feed_ready?'Wallet + feed READY':'Wallet online / waiting for feed')):activeWallet?'Waiting for verified account telemetry':tr('Select a paired')+' '+tr(accountMode==='demo'?'Demo':'Live')+' '+tr('wallet'));
     put('wallet-dialog-state',w?activeWallet.broker_server+' · '+activeWallet.environment.toUpperCase()+' · '+tr(activeWallet.feed_ready?'Wallet and feed ready':'Waiting for market feed'):'No connected wallet selected');
+    document.body.dataset.accountMode=accountMode;
     const connected=activeWallet?.status==='verified_readonly'&&activeWallet.state==='connected'&&Date.now()-Date.parse(activeWallet.last_heartbeat_at)<45000;
     put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':'Feed waiting'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Offline':activeWallet?.status==='awaiting_bridge'?'Pairing':'Connect wallet');
     document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected&&activeWallet?.feed_ready));
@@ -245,24 +246,7 @@
   async function pollWallet(){if(walletPollBusy)return;walletPollBusy=true;try{const r=await fetch('/api/gold/device?'+new URLSearchParams({wallet:walletSelect?.value||''}),{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw new Error('Wallet unavailable');const j=await r.json();if(!j.ok||!Array.isArray(j.accounts))throw new Error('Invalid wallet response');updateWallets(j.accounts);sessionView(j.session,j.historyWallet===walletSelect?.value?j.history:[]);}catch{accounts=accounts.map(a=>({...a,wallet:null,state:'disconnected'}));walletView();put('mt5-wallet-state','Wallet sync unavailable · retrying');put('session-trades-status','Session sync unavailable · last confirmed values');put('session-pnl-percent','Sync unavailable');}finally{walletPollBusy=false;}}
   setInterval(pollWallet,2500);pollWallet();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollWallet();});
-  const paperDialog=document.getElementById('paper-test-dialog');
-  document.getElementById('open-paper-test')?.addEventListener('click',()=>{
-    const form=document.getElementById('portfolio-start-form');if(!form||accountMode!=='demo'||!activeWallet?.feed_ready)return;
-    const per=Number(allocation?.value),amount=planTotal(),count=planCount(),strategy=brokerStrategy?.value||'',candidate=brokerMode==='manual'&&strategy.startsWith('gold:')?strategy.slice(5):'';
-    if(!Number.isFinite(per)||per<100||!count||!Number.isFinite(amount)||amount>9999999999){put('broker-allocation-summary','Choose a strategy and at least 100 virtual USD per strategy.');return;}
-    if(activeWallet?.wallet?.currency!=='USD'||amount>Math.min(activeWallet.wallet.balance,activeWallet.wallet.equity,activeWallet.wallet.freeMargin)){put('broker-allocation-summary','Total allocation exceeds available USD wallet funds.');return;}
-    form.querySelector('[name="gold_basket"]').value=brokerMode==='gold_basket'?'1':'0';
-    form.querySelector('[name="gold_candidate"]').value=candidate;
-    form.querySelector('[name="budget_per_strategy"]').value=per.toFixed(2);
-    form.querySelector('[name="capital"]').value=amount.toFixed(2);
-    form.querySelectorAll('[name="demo_mode"]').forEach(r=>r.checked=r.value===(brokerMode==='auto'?'auto':'manual'));
-    if(brokerMode==='auto')form.querySelector('[name="max_legs"]').value=String(count);
-    form.querySelectorAll('[name="selected_strategies"]').forEach(c=>c.checked=brokerMode==='auto'?approvedOptions().some(o=>o.value===c.value):!candidate&&brokerMode==='manual'&&c.value===strategy);
-    form.dispatchEvent(new Event('change'));
-    if(!candidate&&brokerMode!=='gold_basket'&&!form.querySelector('[name="selected_strategies"]:checked')){put('broker-allocation-summary','Select a saved strategy or use All.');return;}
-    put('paper-test-review',usdSession(per)+' × '+count+' = '+usdSession(amount)+' · '+(brokerMode==='gold_basket'?'GOLD-001–005':brokerMode==='auto'?'Auto':brokerStrategy.selectedOptions[0].textContent));paperDialog?.showModal();
-  });
-  document.getElementById('confirm-paper-test')?.addEventListener('click',()=>{if(accountMode!=='demo'||!activeWallet?.feed_ready)return;document.getElementById('portfolio-start-form')?.requestSubmit();paperDialog?.close();});
+
   document.getElementById('editor-strategy-select')?.addEventListener('change',e=>{if(e.target.value)location.href='/?strategy='+encodeURIComponent(e.target.value)+'#strategy-lab';});
   filterWallets(walletSelect?.value);
   const portfolio=document.getElementById('portfolio-start-form');

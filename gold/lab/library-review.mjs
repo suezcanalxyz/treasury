@@ -16,7 +16,7 @@ export function revisedDefinition(id,revision,input){
 }
 export async function listLibrary(db){
  const {rows}=await db.query("SELECT r.*,v.kind decision FROM treasury.strategy_library_revision r LEFT JOIN treasury.strategy_library_review v ON v.strategy_id=r.strategy_id AND v.revision=r.revision AND v.kind IN ('approve_demo','request_changes') ORDER BY r.strategy_id,r.revision DESC");
- return LIBRARY.map(base=>{const revisions=rows.filter(r=>r.strategy_id===base.id);const approved=revisions.find(r=>r.decision==='approve_demo');return {...base,definition:approved?.definition||base,head:revisions[0]?.revision||1,activeRevision:approved?.revision||1,headStatus:revisions[0]?(revisions[0].decision||'pending_review'):'baseline',pending:revisions[0]&&!revisions[0].decision?revisions[0].revision:null};});
+ return LIBRARY.map(base=>{const revisions=rows.filter(r=>r.strategy_id===base.id);const approved=revisions.find(r=>r.decision==='approve_demo');return {...base,archived:base.family==='GOLD',definition:approved?.definition||base,head:revisions[0]?.revision||1,activeRevision:approved?.revision||1,headStatus:revisions[0]?(revisions[0].decision||'pending_review'):'baseline',pending:revisions[0]&&!revisions[0].decision?revisions[0].revision:null};});
 }
 export async function libraryDetail(db,id,actor){
  const base=bases.get(id);if(!base)throw new RangeError('Unknown strategy');
@@ -25,7 +25,7 @@ export async function libraryDetail(db,id,actor){
  return {base,revisions:revisions.map(r=>({...r,own:r.author_subject===actor})),reviews:reviews.map(r=>({...r,own:r.author_subject===actor}))};
 }
 export async function saveLibraryRevision(db,actor,b){
- const id=b.strategyId;if(!bases.has(id)||!Number.isInteger(b.expectedRevision)||b.expectedRevision<1)throw new RangeError('Invalid revision');
+ const id=b.strategyId;if(bases.get(id)?.family==='GOLD')throw new RangeError('Archived strategy');if(!bases.has(id)||!Number.isInteger(b.expectedRevision)||b.expectedRevision<1)throw new RangeError('Invalid revision');
  await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",['treasury-library:'+id]);
  const {rows:[r]}=await db.query('SELECT max(revision)::int head FROM treasury.strategy_library_revision WHERE strategy_id=$1',[id]);
  const head=r?.head||1;if(head!==b.expectedRevision)throw new RangeError('Revision changed; reload and compare');
@@ -34,7 +34,7 @@ export async function saveLibraryRevision(db,actor,b){
 }
 export async function reviewLibrary(db,actor,b){
  const id=b.strategyId,rev=b.revision,kind=b.kind;
- if(!bases.has(id)||!Number.isInteger(rev)||rev<1||!['note','approve_demo','request_changes'].includes(kind))throw new RangeError('Invalid review');
+ if(bases.get(id)?.family==='GOLD'&&kind!=='note')throw new RangeError('Archived strategy');if(!bases.has(id)||!Number.isInteger(rev)||rev<1||!['note','approve_demo','request_changes'].includes(kind))throw new RangeError('Invalid review');
  await db.query("SELECT pg_advisory_xact_lock(hashtext($1))",['treasury-library:'+id]);
  if(rev>1){const {rows:[r]}=await db.query('SELECT author_subject FROM treasury.strategy_library_revision WHERE strategy_id=$1 AND revision=$2',[id,rev]);if(!r)throw new RangeError('Revision not found');
  if(kind!=='note'&&r.author_subject===actor)throw new RangeError('A different team member must review this revision');}

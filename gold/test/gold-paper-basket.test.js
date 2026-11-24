@@ -53,12 +53,11 @@ test('auto refuses experimental even if settings or approval are forged, and pre
  assert.equal(result.strategy.strategy_id,'b');assert.equal(result.candidates.length,2);
  let query;await loadAutoPool({query:async(...args)=>{query=args;return {rows:[]};}},'member',['a:1']);assert.deepEqual(query[1],['member',['a:1']]);assert.match(query[0],/completed_paper/);assert.match(query[0],/gold-research-v1/);assert.match(query[0],/HAVING COUNT/);
 });
-test('Gold ×5 start is explicit and experimental candidates remain ineligible for auto approval',()=>{
- const html=renderDashboard({});assert.match(html,/data-broker-mode="gold_basket"/);assert.match(html,/name="gold_basket"/);assert.match(html,/name="gold_candidate"/);assert.match(html,/name="budget_per_strategy"/);assert.match(html,/value="gold:GOLD-001"/);
- const js=readFileSync(new URL('../../api/gold/actions.js',import.meta.url),'utf8');assert.match(js,/goldBasket&&Number\(capitalRaw\)<500/);assert.match(js,/isExperimental\(s.settings\)/);
+test('original GOLD launch is retired but existing quote processing and auto exclusion remain',()=>{
+ const html=renderDashboard({});assert.doesNotMatch(html,/data-broker-mode="gold_basket"|name="gold_basket"|value="gold:GOLD-001"/);
+ const js=readFileSync(new URL('../../api/gold/actions.js',import.meta.url),'utf8');assert.match(js,/Use the unified Demo session/);
  const feed=readFileSync(new URL('../../api/gold/quote.js',import.meta.url),'utf8');assert.match(feed,/isExperimental\(leg.settings\)\?advanceResearchPaper:advancePaper/);
 });
-
 test('complete recent broker OHLC seeds indicators without historical trades; stale history does not seed',async()=>{
  const now=Date.UTC(2026,10,24,12,0),rows=[];
  for(const [res,step,n] of [['H1',3600000,240],['M1',60000,1440]])for(let i=n;i>0;i--){const t=now-i*step,p=3500+(n-i)*.01;rows.push({resolution:res,bar_at:new Date(t).toISOString(),open_price:p,high_price:p+.1,low_price:p-.1,close_price:p});}
@@ -68,17 +67,11 @@ test('complete recent broker OHLC seeds indicators without historical trades; st
  assert.equal(await loadBrokerWarmup(db,'wallet','owner',now+86400000),null);
 });
 
-test('simple selector counts fixed five, single candidate and Auto separately; server checks exact total',()=>{
- const html=renderDashboard({});assert.match(html,/Budget per strategy/);assert.match(html,/Total session allocation/);assert.doesNotMatch(html,/data-broker-mode="manual"|data-broker-mode="basket"/);
- for(const c of GOLD_CANDIDATES)assert.ok(html.includes('value="gold:'+c.id+'"'));
- const js=readFileSync(new URL('../../public/treasury-workspace.js',import.meta.url),'utf8');
- assert.ok(js.includes("brokerMode==='gold_basket'?5:brokerMode==='auto'?Math.min(3,approvedOptions().length)"));
- assert.ok(js.includes('Math.round(Number(allocation?.value)*100)*planCount()/100'));
- const api=readFileSync(new URL('../../api/gold/actions.js',import.meta.url),'utf8');
- assert.ok(api.includes('Math.round(Number(capitalRaw)*100)!==Math.round(Number(perRaw)*100)*count'));
- assert.ok(api.includes('s.settings.candidateId===goldCandidate'));
+test('unified selector submits exact individual IDs and budget, original starts disabled',()=>{
+ const html=renderDashboard({});assert.match(html,/id="research-capital"/);assert.match(html,/id="research-total"/);assert.doesNotMatch(html,/id="broker-strategy"/);
+ const js=readFileSync(new URL('../../public/treasury-library.js',import.meta.url),'utf8');assert.match(js,/ids:\[\.\.\.selected\]/);assert.match(js,/capital:Number\(\$\('research-capital'\).value\)/);
+ const api=readFileSync(new URL('../lab/arena-store.mjs',import.meta.url),'utf8');assert.match(api,/Original GOLD strategies are archived/);
 });
-
 test('running research warmup never changes traded, halted, or funded differently legs',()=>{
  const leg={active:true,settings:settings('GOLD-001'),allocated_usd:100,paper_state:{equity:100,realized:0,tradeCount:0,warmup:{ready:false}}};
  assert.equal(canWarmRunningLeg(leg),true);

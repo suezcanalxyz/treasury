@@ -9,11 +9,9 @@ test('wallet settings live in a dialog outside the trading sidebar',()=>{
  assert.match(page,/id="device-pair"/);
  assert.match(page,/id="copy-install-command"/);assert.doesNotMatch(page,/id="wallet-reconnect"/);
 });
-test('one active session has one stop action and immutable allocation display',()=>{
+test('one active session has one start and one stop control, classic session is retained',()=>{
  const page=renderDashboard({sessions:[{id:'s',capital_usd:125,mode:'manual',paper_state:{equity:124}}]});
- assert.equal((page.match(/name="action" value="stop"/g)||[]).length,1);
- assert.doesNotMatch(page,/>Stop simulation</);
- assert.match(page,/id="paper-session-panel" hidden/);
- assert.match(page,/data-session-running="yes"/);
- assert.match(page,/id="broker-allocation"[^>]*value="125"/);
+ assert.equal((page.match(/>Start demo</g)||[]).length,1);assert.equal((page.match(/>Stop demo</g)||[]).length,1);
+ assert.doesNotMatch(page,/id="portfolio-start-form"/);assert.match(page,/data-session-running="yes"/);
+ assert.match(page,/id="research-equity">\$124\.00 \/ \$125\.00/);
 });
