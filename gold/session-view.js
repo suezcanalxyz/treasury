@@ -10,3 +10,9 @@ export async function loadSession(db,subject){
  const trades=persisted.length?persisted:(st.trades||[]).map(t=>({...t,title:titles.get(t.strategy_id)||'Strategy'}));
  return {id:row.id,connectionId:row.connection_id,stopRequested:Boolean(row.stop_requested_at),lastTick:Number(st.lastTick||0),running:!row.stopped_at,capital,equity,realized,pnl:equity-capital,tradeCount:Number(st.tradeCount||0),positions,trades,startedAt:row.started_at,stoppedAt:row.stopped_at};
 }
+
+export async function loadTradeHistory(db,subject,connection){
+ if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(connection||''))return [];
+ const {rows}=await db.query(`SELECT t.trade,s.title,d.id AS session_id FROM treasury.paper_trade_ledger t JOIN treasury.treasury_demo d ON d.id=t.demo_id JOIN treasury.treasury_strategy_revision s ON s.strategy_id=t.strategy_id AND s.revision=t.revision WHERE d.author_subject=$1 AND d.connection_id=$2 AND d.market_source='live_quote' AND t.closed_at>=now()-interval '93 days' ORDER BY t.closed_at DESC LIMIT 1000`,[subject,connection]);
+ return rows.map(x=>({...x.trade,title:x.title,sessionId:x.session_id}));
+}

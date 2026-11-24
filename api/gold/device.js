@@ -4,14 +4,14 @@ import {database} from '../../gold/store.js';
 import {readJsonBody,validateWallet} from '../../gold/feed-policy.js';
 import {token,isToken,digest,accountIdentity} from '../../gold/device-pairing.js';
 import {loadWallets} from '../../gold/wallet-view.js';
-import {loadSession} from '../../gold/session-view.js';
+import {loadSession,loadTradeHistory} from '../../gold/session-view.js';
 const origin='https://treasury.suezcanal.xyz';
 export default async function device(req,res){
  securityHeaders(res);res.setHeader('Content-Type','application/json');
  const respond=(status,value)=>{res.statusCode=status;return res.end(JSON.stringify(value));};
  if(req.method==='GET'){
   const subject=await workspaceSubjectForRequest(req);if(!subject)return respond(401,{ok:false});
-  try{const db=database();const [accounts,session]=await Promise.all([loadWallets(db,subject),loadSession(db,subject)]);return respond(200,{ok:true,accounts,session});}catch{return respond(503,{ok:false,error:'wallet_unavailable'});}
+  try{const db=database();const [accounts,session]=await Promise.all([loadWallets(db,subject),loadSession(db,subject)]);const wallet=new URL(req.url||'/api/gold/device',origin).searchParams.get('wallet');const history=await loadTradeHistory(db,subject,wallet);return respond(200,{ok:true,accounts,session,history,historyWallet:wallet});}catch{return respond(503,{ok:false,error:'wallet_unavailable'});}
  }
  if(req.method!=='POST')return respond(405,{ok:false});
  try{

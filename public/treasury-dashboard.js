@@ -12,15 +12,30 @@ import {chartWindow} from './treasury-chart-window.js';
   let timeframe=5/60;
   let lastFull=0;
   let recentTicks=[];
-  let hover=-1;
+  let hover=-1, noteMode=false, historyPoints=[], historyKey='', historyBusy=false, historyRequest=0, historyFetched=0;
+  const archived=()=>rangeMinutes>=1440;
+  const noteButton=document.getElementById('chart-note-mode');
+  function setNoteMode(on){noteMode=on;noteButton?.setAttribute('aria-pressed',String(on));if(noteButton)noteButton.textContent=on?'Cancel note':'+ Note';canvas.style.cursor=on?'crosshair':'';}
+  noteButton?.addEventListener('click',()=>setNoteMode(!noteMode));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')setNoteMode(false);});
+  window.addEventListener('treasury:annotation',e=>{data.annotations=[...(data.annotations||[]),e.detail];draw();});
+  async function refreshHistory(){
+    if(!archived())return;
+    const wallet=document.getElementById('wallet-select')?.value||'',days=Math.ceil(rangeMinutes/1440),key=wallet+':'+days;
+    if(key!==historyKey){historyKey=key;historyPoints=[];historyFetched=0;draw();}
+    if(!wallet||historyBusy||Date.now()-historyFetched<60000)return;
+    historyBusy=true;const request=++historyRequest;
+    try{const response=await fetch('/api/gold/history?'+new URLSearchParams({wallet,days:String(days),resolution:days===1?'M1':'H1'}),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok||!result.ok||!Array.isArray(result.points))throw Error('History unavailable');if(request===historyRequest&&historyKey===key&&archived()){historyPoints=result.points;historyFetched=Date.now();draw();}}
+    catch{const label=document.getElementById('gold-chart-coverage');if(label&&historyKey===key)label.textContent='Historical archive unavailable · retrying';}finally{historyBusy=false;}
+  }
   const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
-  const chartInterval=()=>rangeMinutes<=5&&recentTicks.length?5000:60000;
+  const chartInterval=()=>archived()?(rangeMinutes===1440?60000:3600000):rangeMinutes<=5&&recentTicks.length?5000:60000;
   function aggregate(){
     const buckets=new Map();
     const referenceMode=data.displaySource==='reference'&&!(data.points||[]).length;
     const shortRange=rangeMinutes<=5;
     const interval=chartInterval();
-    const observations=referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
+    const observations=archived()?historyPoints.map(p=>({t:p.t,mid:p.close,open:p.open,high:p.high,low:p.low})):referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
     for(const p of observations){
       if(!Number.isFinite(p.t)||!Number.isFinite(p.mid))continue;
       const ts=Math.floor(p.t/interval)*interval;
@@ -40,8 +55,10 @@ import {chartWindow} from './treasury-chart-window.js';
     const interval=chartInterval();
     const coverage=chartWindow(bars,rangeMinutes,interval);
     const coverageLabel=document.getElementById('gold-chart-coverage');
-    const referenceOnly=!(data.points||[]).length&&data.displaySource==='reference';
-    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+(referenceOnly?' reference observations · ':' observed '+(interval===5000?'5s':'M1')+' candles · ')+Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s coverage'+(coverage.span<rangeMinutes*60000?' · Auto-fit':''):'Waiting for observed candles';
+    const referenceOnly=!archived()&&!(data.points||[]).length&&data.displaySource==='reference';
+    const candles=archived()||Boolean((data.points||[]).length);
+    const resolution=interval===5000?'5s':interval===3600000?'H1':'M1';
+    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+(referenceOnly?' reference observations · ':archived()?' MT5 bid '+resolution+' candles · ':' observed '+resolution+' candles · ')+(archived()?((coverage.end-bars[0].t+interval)/86400000).toFixed(1)+' days':Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s')+' coverage'+(coverage.span<rangeMinutes*60000?' · Auto-fit':''):archived()?'Waiting for MT5 history import':'Waiting for observed candles';
     const pad={l:18,r:75,t:25,b:40},pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b);
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='11px ui-monospace,monospace';
@@ -54,7 +71,7 @@ import {chartWindow} from './treasury-chart-window.js';
       }
       return;
     }
-    const fast=interval===60000&&!referenceOnly?ma(bars,Math.max(2,Math.round(Number(data.fast)||10))):[],slow=interval===60000?ma(bars,Math.max(3,Math.round(Number(data.slow)||30))):[];
+    const fast=interval===60000&&!referenceOnly&&!archived()?ma(bars,Math.max(2,Math.round(Number(data.fast)||10))):[],slow=interval===60000&&!referenceOnly&&!archived()?ma(bars,Math.max(3,Math.round(Number(data.slow)||30))):[];
     const vals=[...bars.flatMap(b=>[b.low,b.high]),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
     let min=Math.min(...vals),max=Math.max(...vals),margin=Math.max(.2,(max-min)*.15);min-=margin;max+=margin;
     const {end,start,span}=coverage;
@@ -63,16 +80,16 @@ import {chartWindow} from './treasury-chart-window.js';
       const val=min+(max-min)*i/5,yp=y(val);ctx.strokeStyle='#283239';ctx.beginPath();ctx.moveTo(pad.l,yp);ctx.lineTo(pad.l+pw,yp);ctx.stroke();ctx.fillStyle='#85919b';ctx.fillText(val.toFixed(2),w-pad.r+9,yp+4);
     }
     ctx.fillStyle='#87929b';
-    for(let i=0;i<=4;i++){const dt=new Date(start+(end-start)*i/4);ctx.fillText(dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',...(interval===5000?{second:'2-digit'}:{})}),Math.max(pad.l,pad.l+pw*i/4-16),h-13);}
+    for(let i=0;i<=4;i++){const dt=new Date(start+(end-start)*i/4);ctx.fillText((archived()&&rangeMinutes>1440?dt.toLocaleDateString('en-GB',{day:'2-digit',month:'short'}):dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',...(interval===5000?{second:'2-digit'}:{})})),Math.max(pad.l,pad.l+pw*i/4-16),h-13);}
     const plot=(values,color,width)=>{
       ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin='round';
       let started=false;
       values.forEach((v,i)=>{if(v==null){started=false;return;}if(i&&bars[i].t-bars[i-1].t>interval)started=false;const xx=x(i),yy=y(v);if(!started){ctx.moveTo(xx,yy);started=true;}else ctx.lineTo(xx,yy);});if(started)ctx.stroke();
     };
     const prices=bars.map(b=>b.mid);
-    if(!(data.points||[]).length){ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(bars.length-1),pad.t+ph);ctx.lineTo(x(0),pad.t+ph);ctx.closePath();
+    if(!candles){ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(bars.length-1),pad.t+ph);ctx.lineTo(x(0),pad.t+ph);ctx.closePath();
     const fill=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);fill.addColorStop(0,'rgba(211,172,96,.14)');fill.addColorStop(1,'rgba(211,172,96,0)');ctx.fillStyle=fill;ctx.fill();}
-    if((data.points||[]).length){const cw=Math.max(1,Math.min(12,pw/(span/interval)*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);if(bars.length===1){ctx.beginPath();ctx.fillStyle=gold;ctx.arc(x(0),y(prices[0]),4,0,Math.PI*2);ctx.fill();}plot(fast,blue,1.4);plot(slow,violet,1.4);
+    if(candles){const cw=Math.max(1,Math.min(12,pw/(span/interval)*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);if(bars.length===1){ctx.beginPath();ctx.fillStyle=gold;ctx.arc(x(0),y(prices[0]),4,0,Math.PI*2);ctx.fill();}plot(fast,blue,1.4);plot(slow,violet,1.4);
     // Show only markers supported by the currently visible quote history.
     for(const mark of data.trades||[]){
       if(!Number.isFinite(mark.t)||!Number.isFinite(mark.price))continue;
@@ -96,16 +113,16 @@ import {chartWindow} from './treasury-chart-window.js';
   canvas.addEventListener('mousemove',e=>{const bars=aggregate();if(!bars.length)return;hover=nearestBar(bars,e);draw();});
   canvas.addEventListener('mouseleave',()=>{hover=-1;draw();});
   canvas.addEventListener('click',event=>{
-    if(data.displaySource!=='broker'||typeof window.TreasuryOpenChartNote!=='function')return;
+    if(!noteMode||(!archived()&&!(data.points||[]).length)||typeof window.TreasuryOpenChartNote!=='function')return;
     const bars=aggregate();
-    if(bars.length<2)return;
+    if(!bars.length)return;
     const rect=canvas.getBoundingClientRect();
     const index=nearestBar(bars,event);
     const bar=bars[index];
-    window.TreasuryOpenChartNote({t:bar.observedAt||bar.t,price:bar.mid});
+    setNoteMode(false);window.TreasuryOpenChartNote({t:bar.observedAt||bar.t,price:bar.mid});
   });
   document.querySelectorAll('[data-timeframe]').forEach(button=>button.addEventListener('click',()=>{
-    rangeMinutes=Number(button.dataset.timeframe);timeframe=rangeMinutes<=5?5/60:1;document.querySelectorAll('[data-timeframe]').forEach(el=>el.classList.toggle('active',el===button));hover=-1;draw();
+    rangeMinutes=Number(button.dataset.timeframe);timeframe=rangeMinutes<=5?5/60:1;document.querySelectorAll('[data-timeframe]').forEach(el=>el.classList.toggle('active',el===button));hover=-1;setNoteMode(false);draw();refreshHistory();
   }));
   function openPanel(panel){
     document.querySelectorAll('[data-panel]').forEach(el=>el.classList.toggle('active',el.dataset.panel===panel));
@@ -125,10 +142,11 @@ import {chartWindow} from './treasury-chart-window.js';
   async function refreshMarket(){
     if(document.hidden||snapshotRequest||authExpired)return;
     snapshotRequest=true;
+    if(archived())void refreshHistory();
     try{
       const wallet=document.getElementById('wallet-select')?.value||'';
       const switched=wallet!==lastWallet;
-      if(switched){if(lastWallet!==null){data.points=[];data.trades=[];data.annotations=[];recentTicks=[];}lastFull=0;lastWallet=wallet;draw();}
+      if(switched){historyKey='';historyPoints=[];historyFetched=0;historyRequest++;if(lastWallet!==null){data.points=[];data.trades=[];data.annotations=[];recentTicks=[];}lastFull=0;lastWallet=wallet;draw();}
       const full=switched||Date.now()-lastFull>10000;
       const params=new URLSearchParams();if(wallet)params.set('wallet',wallet);if(!full)params.set('fast','1');
       const response=await fetch('/api/gold/market?'+params.toString(),{credentials:'same-origin',cache:'no-store',

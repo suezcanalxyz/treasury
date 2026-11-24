@@ -39,6 +39,6 @@ test('full-width news/header remains present without broker or DB',()=>{
  assert.match(html,/INDICATIVE · Gold API/);
  assert.match(html,/3634/);
  assert.doesNotMatch(html,/<script>alert\(1\)<\/script>/);
- assert.match(html,/data-nav-target="mt5-connect"/);
+ assert.match(html,/aria-controls="mt5-connect"/);
  assert.match(html,/referencePoints/);
 });

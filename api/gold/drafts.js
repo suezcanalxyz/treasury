@@ -30,7 +30,8 @@ export function makeDraftHandler({authenticate=workspaceSubjectForRequest,db=dat
  const record=await readDraft(pool,query.get('id'));
  if(!record){res.statusCode=404;return res.end(page('<h1>Draft not found</h1>'));}
  const head=record.revisions[0];
- return res.end(page('<p>DRAFTED · Revision '+esc(head.revision)+'</p>'+renderDraftForm(head.payload,{id:record.id,revision:head.revision})+'<h2>Revision history</h2>'+record.revisions.map(r=>'<details><summary>Revision '+esc(r.revision)+' · '+esc(r.author_subject)+' · '+esc(r.created_at)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.payload,null,2))+'</pre></details>').join('')));
+ if(query.get('format')==='json'){res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="strategy-'+record.id+'-r'+head.revision+'.json"');return res.end(JSON.stringify({schemaVersion:1,id:record.id,status:'DRAFTED',revision:head.revision,createdAt:head.created_at,payload:head.payload},null,2));}
+ return res.end(page('<p>Saved in database · DRAFTED · Revision '+esc(head.revision)+' · <a href="/api/gold/drafts?id='+esc(record.id)+'&amp;format=json" download>Download JSON</a></p>'+renderDraftForm(head.payload,{id:record.id,revision:head.revision})+'<h2>Revision history</h2>'+record.revisions.map(r=>'<details><summary>Revision '+esc(r.revision)+' · '+esc(r.author_subject)+' · '+esc(r.created_at)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.payload,null,2))+'</pre></details>').join('')));
  }
  const rows=await listDrafts(pool);
  return res.end(page('<h1>Strategy drafts</h1><p>Research only. No orders or automatic development.</p>'+rows.map(r=>'<article><a href="/api/gold/drafts?id='+encodeURIComponent(r.id)+'">'+esc(r.payload.title)+'</a><p>DRAFTED · Revision '+esc(r.current_revision)+' · '+esc(r.author_subject)+'</p></article>').join('')));
