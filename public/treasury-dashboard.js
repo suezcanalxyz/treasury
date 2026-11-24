@@ -1,3 +1,4 @@
+import {chartWindow} from './treasury-chart-window.js';
 (function bootTreasuryDashboard(){
   const dataset=document.getElementById('chart-dataset');
   const canvas=document.getElementById('gold-chart');
@@ -7,17 +8,18 @@
   const empty=document.getElementById('chart-empty');
   const ctx=canvas.getContext('2d');
   if(!ctx)return;
-  let rangeMinutes=60;
-  let timeframe=1;
+  let rangeMinutes=5;
+  let timeframe=5/60;
   let lastFull=0;
   let recentTicks=[];
   let hover=-1;
   const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
+  const chartInterval=()=>rangeMinutes<=5&&recentTicks.length?5000:60000;
   function aggregate(){
     const buckets=new Map();
     const referenceMode=data.displaySource==='reference'&&!(data.points||[]).length;
     const shortRange=rangeMinutes<=5;
-    const interval=shortRange?5000:60000;
+    const interval=chartInterval();
     const observations=referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
     for(const p of observations){
       if(!Number.isFinite(p.t)||!Number.isFinite(p.mid))continue;
@@ -35,6 +37,11 @@
     const ratio=Math.min(2,window.devicePixelRatio||1),bw=Math.round(w*ratio),bh=Math.round(h*ratio);if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
     ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
     const bars=aggregate();empty.hidden=bars.length>=1;
+    const interval=chartInterval();
+    const coverage=chartWindow(bars,rangeMinutes,interval);
+    const coverageLabel=document.getElementById('gold-chart-coverage');
+    const referenceOnly=!(data.points||[]).length&&data.displaySource==='reference';
+    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+(referenceOnly?' reference observations · ':' observed '+(interval===5000?'5s':'M1')+' candles · ')+Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s coverage'+(coverage.span<rangeMinutes*60000?' · Auto-fit':''):'Waiting for observed candles';
     const pad={l:18,r:75,t:25,b:40},pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b);
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='11px ui-monospace,monospace';
@@ -47,26 +54,25 @@
       }
       return;
     }
-    const fast=ma(bars,Math.max(2,Math.round(Number(data.fast)||10))),slow=ma(bars,Math.max(3,Math.round(Number(data.slow)||30)));
+    const fast=interval===60000&&!referenceOnly?ma(bars,Math.max(2,Math.round(Number(data.fast)||10))):[],slow=interval===60000?ma(bars,Math.max(3,Math.round(Number(data.slow)||30))):[];
     const vals=[...bars.flatMap(b=>[b.low,b.high]),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
     let min=Math.min(...vals),max=Math.max(...vals),margin=Math.max(.2,(max-min)*.15);min-=margin;max+=margin;
-    const interval=rangeMinutes<=5?5000:60000;
-    const end=bars.at(-1).t,start=end-rangeMinutes*60000+interval;
+    const {end,start,span}=coverage;
     const x=i=>pad.l+pw*(bars[i].t-start+interval/2)/(end-start+interval),y=v=>pad.t+ph-(v-min)/(max-min)*ph;
     for(let i=0;i<=5;i++){
       const val=min+(max-min)*i/5,yp=y(val);ctx.strokeStyle='#283239';ctx.beginPath();ctx.moveTo(pad.l,yp);ctx.lineTo(pad.l+pw,yp);ctx.stroke();ctx.fillStyle='#85919b';ctx.fillText(val.toFixed(2),w-pad.r+9,yp+4);
     }
     ctx.fillStyle='#87929b';
-    for(let i=0;i<=4;i++){const dt=new Date(start+(end-start)*i/4);ctx.fillText(dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',...(rangeMinutes<=5?{second:'2-digit'}:{})}),Math.max(pad.l,pad.l+pw*i/4-16),h-13);}
+    for(let i=0;i<=4;i++){const dt=new Date(start+(end-start)*i/4);ctx.fillText(dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',...(interval===5000?{second:'2-digit'}:{})}),Math.max(pad.l,pad.l+pw*i/4-16),h-13);}
     const plot=(values,color,width)=>{
       ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin='round';
       let started=false;
-      values.forEach((v,i)=>{if(v==null)return;const xx=x(i),yy=y(v);if(!started){ctx.moveTo(xx,yy);started=true;}else ctx.lineTo(xx,yy);});if(started)ctx.stroke();
+      values.forEach((v,i)=>{if(v==null){started=false;return;}if(i&&bars[i].t-bars[i-1].t>interval)started=false;const xx=x(i),yy=y(v);if(!started){ctx.moveTo(xx,yy);started=true;}else ctx.lineTo(xx,yy);});if(started)ctx.stroke();
     };
     const prices=bars.map(b=>b.mid);
     if(!(data.points||[]).length){ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(bars.length-1),pad.t+ph);ctx.lineTo(x(0),pad.t+ph);ctx.closePath();
     const fill=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);fill.addColorStop(0,'rgba(211,172,96,.14)');fill.addColorStop(1,'rgba(211,172,96,0)');ctx.fillStyle=fill;ctx.fill();}
-    if((data.points||[]).length){const cw=Math.max(1,Math.min(12,pw/(rangeMinutes*60000/(rangeMinutes<=5?5000:60000))*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);if(bars.length===1){ctx.beginPath();ctx.fillStyle=gold;ctx.arc(x(0),y(prices[0]),4,0,Math.PI*2);ctx.fill();}plot(fast,blue,1.4);plot(slow,violet,1.4);
+    if((data.points||[]).length){const cw=Math.max(1,Math.min(12,pw/(span/interval)*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);if(bars.length===1){ctx.beginPath();ctx.fillStyle=gold;ctx.arc(x(0),y(prices[0]),4,0,Math.PI*2);ctx.fill();}plot(fast,blue,1.4);plot(slow,violet,1.4);
     // Show only markers supported by the currently visible quote history.
     for(const mark of data.trades||[]){
       if(!Number.isFinite(mark.t)||!Number.isFinite(mark.price))continue;
@@ -86,7 +92,7 @@
       ctx.fillStyle='#d4b675';ctx.fillText(`O ${b.open.toFixed(2)}  H ${b.high.toFixed(2)}  L ${b.low.toFixed(2)}  C ${b.mid.toFixed(2)}`,pad.l,pad.t+12);
     }
   }
-  function nearestBar(bars,event){const rect=canvas.getBoundingClientRect(),interval=rangeMinutes<=5?5000:60000,end=bars.at(-1).t,start=end-rangeMinutes*60000+interval;const target=start+((event.clientX-rect.left-18)/Math.max(1,rect.width-93))*rangeMinutes*60000-interval/2;return bars.reduce((best,b,i)=>Math.abs(b.t-target)<Math.abs(bars[best].t-target)?i:best,0);}
+  function nearestBar(bars,event){const rect=canvas.getBoundingClientRect(),interval=chartInterval(),{start,span}=chartWindow(bars,rangeMinutes,interval);const target=start+((event.clientX-rect.left-18)/Math.max(1,rect.width-93))*span-interval/2;return bars.reduce((best,b,i)=>Math.abs(b.t-target)<Math.abs(bars[best].t-target)?i:best,0);}
   canvas.addEventListener('mousemove',e=>{const bars=aggregate();if(!bars.length)return;hover=nearestBar(bars,e);draw();});
   canvas.addEventListener('mouseleave',()=>{hover=-1;draw();});
   canvas.addEventListener('click',event=>{
