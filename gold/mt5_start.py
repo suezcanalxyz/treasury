@@ -1,7 +1,7 @@
 """Single MT5 demo/live companion. Read-only broker access; paper execution is server-side."""
 import ctypes
 from ctypes import wintypes
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import getpass
 import json
 import math
@@ -82,6 +82,20 @@ def paired_credential():
     return credential
 
 
+def history_batches(identity):
+    # MT5 provides historical OHLC (bid), not historical executable bid/ask pairs.
+    # Do not apply today's clock offset retrospectively across daylight-saving changes.
+    end = datetime.now(timezone.utc)
+    for resolution, frame, days, step in (("H1", mt5.TIMEFRAME_H1, 93, 3600), ("M1", mt5.TIMEFRAME_M1, 1, 60)):
+        rates = mt5.copy_rates_range(SYMBOL, frame, end-timedelta(days=days), end)
+        if rates is None:
+            continue
+        rows = [[int(r["time"])*1000, float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])]
+                for r in rates if int(r["time"])+step <= int(end.timestamp())]
+        for start in range(0, len(rows), 250):
+            yield {"account": identity, "resolution": resolution, "bars": rows[start:start+250]}
+
+
 def run():
     print("SUEZ | TREASURY CONNECT - unified DEMO / LIVE feed (read-only)", flush=True)
     credential = paired_credential()
@@ -90,6 +104,9 @@ def run():
     last_quote = None
     last_status = None
     browser_opened = False
+    history_queue = None
+    next_history = 0.0
+    history_refresh = 0.0
 
     def status(message):
         nonlocal last_status
@@ -115,6 +132,8 @@ def run():
                 last_identity = identity
                 if changed:
                     last_quote = None
+                    history_queue = None
+                    history_refresh = 0.0
                     print("[OK] Wallet: " + identity["server"] + " / ending " + identity["login"][-4:], flush=True)
             if not mt5.symbol_select(SYMBOL, True):
                 status("[WAIT] Wallet online; XAUUSD unavailable in MT5")
@@ -140,6 +159,28 @@ def run():
                 if not browser_opened:
                     webbrowser.open(ORIGIN)
                     browser_opened = True
+            # Bounded historical upload, interleaved with fresh wallet and quote traffic.
+            if time.monotonic() >= next_history:
+                next_history = time.monotonic() + 5
+                try:
+                    if history_queue is None and time.monotonic() >= history_refresh:
+                        history_queue = history_batches(identity)
+                    if history_queue is not None:
+                        batch = next(history_queue, None)
+                        if batch is None:
+                            history_queue = None
+                            history_refresh = time.monotonic() + 3600
+                        else:
+                            current = mt5.account_info()
+                            if not current or account_identity(current) != identity:
+                                history_queue = None
+                            else:
+                                result = post("/api/gold/history", batch, credential)
+                                print("[HISTORY] " + batch["resolution"] + " / " + str(result.get("count", 0)) + " candles", flush=True)
+                except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+                    history_queue = None
+                    history_refresh = time.monotonic() + 60
+                    print("[HISTORY] Archive sync deferred; live feed continues", flush=True)
         except HTTPError as error:
             status("[WAIT] Treasury HTTP " + str(error.code) + "; check pairing, account and deployment")
             if error.code in (401, 403):
