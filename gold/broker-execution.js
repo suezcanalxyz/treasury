@@ -43,7 +43,7 @@ export async function listBrokerSessions(db,subject){
  return rows;
 }
 function view(row,identity){
- return {id:row.id,environment:row.environment,account:identity,magic:Number(row.magic),capital:Number(row.capital_usd),startedAt:millis(row.requested_at),status:row.status,title:row.title,armedUntil:row.armed_until?millis(row.armed_until):null,attentionReason:row.attention_reason};
+ return {id:row.id,environment:row.environment,account:{login:identity.login,server:identity.server,tradeMode:identity.environment==='demo'?0:2},magic:Number(row.magic),capital:Number(row.capital_usd),startedAt:millis(row.requested_at),status:row.status,title:row.title,armedUntil:row.armed_until?millis(row.armed_until):null,attentionReason:row.attention_reason};
 }
 async function queue(db,row,intent){
  const id=randomUUID();
