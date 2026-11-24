@@ -27,5 +27,5 @@ export async function manageMembership(db,actor,action,value){
  }
  if(!['enable','disable'].includes(action)||!/^[0-9a-f-]{36}$/i.test(String(value)))throw new RangeError('Invalid member action');
  if(value===actor)throw new RangeError('Cannot disable administrator');
- await db.query('UPDATE treasury.workspace_member SET enabled=$2 WHERE subject=$1',[value,action==='enable']);
+ await db.query(`WITH membership AS (UPDATE treasury.workspace_member SET enabled=$2 WHERE subject=$1 RETURNING subject) UPDATE treasury.browser_session SET revoked_at=now() WHERE subject IN(SELECT subject FROM membership) AND NOT $2 AND revoked_at IS NULL`,[value,action==='enable']);
 }
