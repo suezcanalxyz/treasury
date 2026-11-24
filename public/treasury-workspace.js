@@ -64,7 +64,8 @@
   const walletSelect=document.getElementById('wallet-select');
   const accountModes=[...document.querySelectorAll('[data-account-mode]')];
   const allocation=document.getElementById('broker-allocation');
-  let accounts=[],accountMode='demo',activeWallet=null;
+  let accounts=[],accountMode='demo',brokerMode='manual',activeWallet=null;
+  const brokerModes=[...document.querySelectorAll('[data-broker-mode]')],brokerStrategy=document.getElementById('broker-strategy');
   const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
   function walletView(){
     activeWallet=accounts.find(a=>a.id===walletSelect?.value&&a.environment===accountMode)||null;
@@ -80,12 +81,18 @@
     if(allocation){allocation.disabled=!w;allocation.max=w?String(Math.max(0,Math.min(w.balance,w.equity,w.freeMargin))):'';allocation.setCustomValidity(w&&!valid?'Allocation exceeds available funds or is invalid':'');}
     put('broker-allocation-summary',valid?fmt(n)+' allocated · '+(100*n/w.balance).toFixed(2)+'% of broker balance · preview only':w?'Enter an allocation within available funds.':'Connect a wallet to preview a broker allocation.');
     accountModes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.accountMode===accountMode)));
+    brokerModes.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.brokerMode===brokerMode)));
+    const risk=Number(brokerStrategy?.selectedOptions[0]?.dataset.risk);
+    if(brokerStrategy)brokerStrategy.disabled=brokerMode==='auto';
+    put('broker-risk-summary',brokerMode==='auto'?'Auto selection · execution unavailable':valid&&risk>0&&Number.isFinite(risk)?'Risk per trade '+risk+'% · '+fmt(n*risk/100)+' of session allocation':'Risk per trade —');
     const paper=document.getElementById('paper-session-panel');if(paper)paper.hidden=accountMode==='live'&&!paper.querySelector('.portfolio-active');
   }
   function filterWallets(preferred){if(!walletSelect)return;const available=[...walletSelect.options].filter(o=>o.value&&o.dataset.environment===accountMode);walletSelect.value=available.some(o=>o.value===preferred)?preferred:available[0]?.value||'';walletView();}
   accountModes.forEach(b=>b.addEventListener('click',()=>{accountMode=b.dataset.accountMode;filterWallets(walletSelect?.value);}));
   walletSelect?.addEventListener('change',()=>{const opt=walletSelect.selectedOptions[0];if(opt?.dataset.environment)accountMode=opt.dataset.environment;walletView();});
   allocation?.addEventListener('input',walletView);
+  brokerStrategy?.addEventListener('change',walletView);
+  brokerModes.forEach(b=>b.addEventListener('click',()=>{brokerMode=b.dataset.brokerMode;walletView();}));
   window.addEventListener('treasury:wallets',event=>{accounts=event.detail;const prev=walletSelect?.value;if(walletSelect){walletSelect.replaceChildren(new Option('Select wallet',''));for(const a of accounts){const o=new Option(a.environment.toUpperCase()+' · '+a.broker_server+' · '+a.account_suffix,a.id);o.dataset.environment=a.environment;walletSelect.add(o);}filterWallets(prev);}});
   document.getElementById('editor-strategy-select')?.addEventListener('change',e=>{if(e.target.value)location.href='/?strategy='+encodeURIComponent(e.target.value)+'#strategy-lab';});
   filterWallets(walletSelect?.value);

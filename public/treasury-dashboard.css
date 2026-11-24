@@ -391,3 +391,5 @@ html,body{max-width:100vw;width:100%;margin:0;overflow:hidden!important}
 @media(max-width:850px){.dashboard{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr) auto!important}.sidebar.right{grid-column:1!important;max-height:39dvh!important}.suez-brand{width:27px}.suez-brand img{width:25px;height:25px}.account-top select{max-width:95px;font-size:10px;padding:5px 2px}.wallet-status{font-size:9px;padding:5px 3px}.nav-drafts{padding:5px 3px;font-size:10px}.topbar{gap:3px!important}}
 
 .paper-summary{cursor:pointer;color:#aeb9be;font-size:11px;padding:10px 0;border-bottom:1px solid #31383e}
+
+.portfolio-capital select{background:#172026;color:#e5e8e7;border:1px solid #46525a;border-radius:5px;padding:7px;max-width:100%;font:inherit}
