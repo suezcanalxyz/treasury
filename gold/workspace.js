@@ -27,7 +27,7 @@ export function renderPortfolio({strategies=[],selected=null,active=null,legs=[]
  ${log?`<details><summary>Auto selection audit</summary><ol>${log}</ol></details>`:''}
 
  </div>`:`<form action="/api/gold/actions" method="post" id="portfolio-start-form"><input type="hidden" name="wallet_id" value="">
- <input type="hidden" name="action" value="start"><input type="hidden" name="gold_basket" value="0">
+ <input type="hidden" name="action" value="start"><input type="hidden" name="gold_basket" value="0"><input type="hidden" name="gold_candidate" value=""><input type="hidden" name="budget_per_strategy" value="">
  <div class="portfolio-modes" role="radiogroup" aria-label="Demo selection mode">
  <label class="chosen"><input type="radio" name="demo_mode" value="manual" checked><span><strong>Manual</strong></span></label>
  <label><input type="radio" name="demo_mode" value="auto"><span><strong>Auto</strong></span></label></div>

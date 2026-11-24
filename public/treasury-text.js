@@ -1,5 +1,14 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+ "No eligible Auto strategy":"ما فماش استراتيجية مؤهلة للآلي",
+ "All":"الكل",
+ "Budget per strategy":"الميزانية لكل استراتيجية",
+ "Total session allocation":"مجموع ميزانية التجربة",
+ "TOTAL SESSION ALLOCATION":"مجموع ميزانية التجربة",
+ "virtual":"افتراضي",
+ "Choose a strategy and at least 100 virtual USD per strategy.":"اختار استراتيجية و100 دولار افتراضي على الأقل لكل استراتيجية.",
+ "Total allocation exceeds available USD wallet funds.":"المجموع يفوت الرصيد المتاح بالدولار.",
+ "Select a saved strategy or use All.":"اختار استراتيجية أو الكل.",
  "Auto requires completed paper approval; fixture and experimental strategies are excluded.":"الآلي يستحقّ تجربة مكتملة ومعتمدة؛ الاستراتيجيات التجريبية مستثناة.",
  "Gold ×5":"الذهب ×5",
  "Experimental paper candidates · not validated.":"استراتيجيات تجريبية · مازالت موش معتمدة.",
