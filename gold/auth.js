@@ -90,22 +90,23 @@ export async function workspaceSubjectForRequest(req,res){
  try{
   const {key,adminSubject}=settings();
   const payload=unseal(req,session,key),subject=payload?.subject;
-  if(subject===adminSubject){
-   if(payload.remembered){
-    const db=database();let stored=await verifyRememberedSession(db,subject,payload.token);
+  if(!subject)return null;
+  const db=database();
+  if(subject!==adminSubject&&!await hasWorkspaceMembership(db,subject))return null;
+  if(payload.remembered){
+    let stored=await verifyRememberedSession(db,subject,payload.token);
     if(!stored)return null;
     if(res){
-     if(new Date(stored.expires_at).getTime()-Date.now()<RENEW_WINDOW*1000&&new Date(stored.expires_at)<new Date(stored.absolute_expires_at)){
-      const renewed=await renewRememberedSession(db,subject,payload.token);if(renewed)stored={...stored,...renewed};
-     }
-     const expiry=new Date(stored.expires_at).getTime();
-     if(expiry-payload.expires>60000){const seconds=Math.floor((expiry-Date.now())/1000);if(seconds>0)res.setHeader('Set-Cookie',seal(session,{subject,remembered:true,token:payload.token},key,seconds));}
+      if(new Date(stored.expires_at).getTime()-Date.now()<RENEW_WINDOW*1000&&new Date(stored.expires_at)<new Date(stored.absolute_expires_at)){
+        const renewed=await renewRememberedSession(db,subject,payload.token);
+        if(renewed)stored={...stored,...renewed};
+      }
+      const expiry=new Date(stored.expires_at).getTime();
+      if(expiry-payload.expires>60000){const seconds=Math.floor((expiry-Date.now())/1000);if(seconds>0)res.setHeader('Set-Cookie',seal(session,{subject,remembered:true,token:payload.token},key,seconds));}
     }
-    validatedAdminRequests.add(req);
-   }
-   return subject;
+    if(subject===adminSubject)validatedAdminRequests.add(req);
   }
-  return await hasWorkspaceMembership(database(),subject)?subject:null;
+  return subject;
  }catch{return null;}
 }
 
@@ -128,7 +129,7 @@ export function begin(req, res) {
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       code_challenge_method: 'S256', state, nonce,
     });
-    res.setHeader('Set-Cookie', seal(transaction, { verifier, state, nonce, remember:new URL(req.url,origin).searchParams.get('remember')==='1' }, config.key, 600));
+    res.setHeader('Set-Cookie', seal(transaction, { verifier, state, nonce, remember:new URL(req.url,origin).searchParams.get('remember')!=='0' }, config.key, 600));
     redirect(res, authorization.href);
   });
 }
@@ -153,7 +154,8 @@ export function callback(req, res) {
       return redirect(res, '/?auth=retry');
     }
     if (!isTreasuryAdmin(claims, config.adminSubject) && !(claims?.email_verified===true && claims.sub!==config.adminSubject && (await hasWorkspaceMembership(database(),claims.sub)||await enrollInvitedMember(database(),claims)))) return redirect(res, '/?auth=denied');
-    const remembered=pending.remember===true&&isTreasuryAdmin(claims,config.adminSubject);
+    // Both administrators and verified, authorized members use the same browser-session policy.
+    const remembered=pending.remember===true;
     const token=remembered?await createRememberedSession(database(),claims.sub):null;
     res.setHeader('Set-Cookie', [clearTransaction,seal(session,remembered?{subject:claims.sub,remembered:true,token}:{subject:claims.sub},config.key,remembered?SESSION_IDLE:1800)]);
     redirect(res, '/');
