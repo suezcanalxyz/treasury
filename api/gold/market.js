@@ -1,4 +1,4 @@
-import {securityHeaders,adminSubjectForRequest} from '../../gold/auth.js';
+import {securityHeaders,workspaceSubjectForRequest} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
 import {getGoldReference,persistGoldReference,loadGoldReferenceHistory} from '../../gold/reference-gold.js';
 
@@ -7,19 +7,27 @@ export default async function market(req,res){
  securityHeaders(res);
  res.setHeader('Content-Type','application/json');
  if(req.method!=='GET'){res.statusCode=405;return res.end(JSON.stringify({ok:false}));}
- const subject=adminSubjectForRequest(req);
+ const subject=await workspaceSubjectForRequest(req);
  if(!subject){res.statusCode=401;return res.end(JSON.stringify({ok:false}));}
  let reference=null;
  try{
   const db=database();
-  const fast=new URL(req.url||'/api/gold/market','https://treasury.suezcanal.xyz').searchParams.has('fast');
-  const [{rows:quotes},{rows:history},{rows:feeds}]=await Promise.all([
-   db.query('SELECT symbol,bid,ask,tick_at,received_at FROM treasury.treasury_gold_quote WHERE singleton=true'),
-   db.query(`SELECT * FROM (SELECT bucket,last_tick_at AS tick_at,last_bid AS bid,last_ask AS ask,open_mid,high_mid,low_mid,close_mid FROM treasury.treasury_gold_candle_1m WHERE symbol=(SELECT symbol FROM treasury.treasury_gold_quote WHERE singleton=true) AND bucket>now()-interval '7 days' ORDER BY bucket DESC LIMIT $1) AS recent ORDER BY bucket`,[fast?2:500]),
-   db.query(`SELECT f.source_id,f.symbol,f.state,f.last_tick_at,f.last_heartbeat_at,f.environment,f.broker_server,
-    CASE WHEN EXISTS(SELECT 1 FROM treasury.treasury_mt5_connection c WHERE c.author_subject=$1 AND c.account_login=f.account_login AND c.broker_server=f.broker_server AND c.environment=f.environment AND c.status='verified_readonly' AND c.device_id IS NULL) THEN to_jsonb(f)->'wallet_snapshot' END AS wallet,
-    to_jsonb(f)->>'wallet_observed_at' AS wallet_at FROM treasury.treasury_feed_health f ORDER BY last_heartbeat_at DESC LIMIT 1`,[subject]),
+  const params=new URL(req.url||'/api/gold/market','https://treasury.suezcanal.xyz').searchParams;
+  const fast=params.has('fast'),requested=params.get('wallet');
+  if(requested&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requested)){res.statusCode=400;return res.end(JSON.stringify({ok:false}));}
+  const {rows:[account]}=await db.query(`SELECT c.id,c.environment,c.broker_server,c.wallet_observed_at,c.device_id FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject
+    WHERE c.author_subject=$1 AND c.status='verified_readonly' AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL AND ($2::uuid IS NULL OR c.id=$2) ORDER BY c.wallet_observed_at DESC NULLS LAST LIMIT 1`,[subject,requested||null]);
+  if(requested&&!account){res.statusCode=404;return res.end(JSON.stringify({ok:false}));}
+  const connectionId=account?.id||null;
+  const [{rows:quotes},{rows:history}]=await Promise.all([
+   db.query('SELECT symbol,bid,ask,tick_at,received_at,device_id FROM treasury.account_quote WHERE connection_id=$1',[connectionId]),
+   db.query(`SELECT * FROM (SELECT date_trunc('minute',tick_at) AS bucket,max(tick_at) AS tick_at,
+    (array_agg(bid ORDER BY tick_at DESC))[1] AS bid,(array_agg(ask ORDER BY tick_at DESC))[1] AS ask,
+    (array_agg((bid+ask)/2 ORDER BY tick_at ASC))[1] AS open_mid,max((bid+ask)/2) AS high_mid,min((bid+ask)/2) AS low_mid,
+    (array_agg((bid+ask)/2 ORDER BY tick_at DESC))[1] AS close_mid FROM treasury.account_quote_history WHERE connection_id=$1 AND tick_at>now()-interval '7 days'
+    GROUP BY 1 ORDER BY 1 DESC LIMIT $2) AS recent ORDER BY bucket`,[connectionId,fast?2:500]),
   ]);
+  const q=quotes[0];const feeds=q&&q.device_id===account?.device_id?[{source_id:connectionId,symbol:q.symbol,state:Date.now()-new Date(account.wallet_observed_at).getTime()<45000?'connected':'stale',last_heartbeat_at:account.wallet_observed_at,environment:account.environment,broker_server:account.broker_server}]:[];
   const quote=quotes[0];
   const freshness=quote && Date.now()-new Date(quote.tick_at).getTime()<60000;
   const feed=feeds[0]||null;
@@ -30,7 +38,7 @@ export default async function market(req,res){
   let referenceHistory=[];
   let recentTicks=[];
   if(!fast){
-    const {rows}=await db.query(`SELECT bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE symbol=$1 AND tick_at>now()-interval '5 minutes' ORDER BY tick_at DESC LIMIT 3000`,[quote?.symbol||'XAUUSD']);
+    const {rows}=await db.query(`SELECT bid,ask,tick_at FROM treasury.account_quote_history WHERE connection_id=$1 AND tick_at>now()-interval '5 minutes' ORDER BY tick_at DESC LIMIT 3000`,[connectionId]);
     recentTicks=rows.reverse().map(x=>({t:new Date(x.tick_at).getTime(),bid:Number(x.bid),ask:Number(x.ask)}));
   }
   // External reference must never block the fresh broker path.
@@ -38,7 +46,7 @@ export default async function market(req,res){
   const shownSource=executable?'broker':reference?.fresh?'reference':'none';
   if(reference?.fresh&&Number.isFinite(Date.parse(reference.updatedAt))&&!referenceHistory.some(p=>p.t===Date.parse(reference.updatedAt)))
     referenceHistory.push({t:Date.parse(reference.updatedAt),price:reference.price});
-  return res.end(JSON.stringify({ok:true,displaySource:shownSource,reference,
+  return res.end(JSON.stringify({ok:true,connectionId,displaySource:shownSource,reference,
     referencePoints:referenceHistory,recentTicks,partial:fast,executionEnabled:false,quote:quote?{
    symbol:quote.symbol,bid:Number(quote.bid),ask:Number(quote.ask),tickAt:new Date(quote.tick_at).toISOString(),
    fresh:Boolean(freshness),ageMs:Math.max(0,Date.now()-new Date(quote.tick_at).getTime()),
