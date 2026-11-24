@@ -1,3 +1,6 @@
+import {adminSubjectForRequest} from '../../gold/auth.js';
+import {manageMembership} from '../../gold/team-membership.js';
+import {stopSession} from '../../gold/paper-ledger.js';
 import {loadWallets} from '../../gold/wallet-view.js';
 import { randomUUID } from 'node:crypto';
 import { workspaceSubjectForRequest, securityHeaders } from '../../gold/auth.js';
@@ -46,6 +49,10 @@ export default async function actions(req, res) {
   try {
     const form = await formData(req);
     const action = form.get('action');
+    if(action==='team-member'){
+      if(!adminSubjectForRequest(req)){res.statusCode=403;return res.end();}
+      await manageMembership(database(),subject,form.get('operation'),form.get('value'));return go(res,'/?result=team-updated#mt5-connect');
+    }
     const existing = form.get('id');
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');
     const revision = Number(form.get('revision') || 0);
@@ -168,8 +175,15 @@ export default async function actions(req, res) {
     if (action === 'stop') {
       const id = form.get('demo');
       if (!uuid.test(id || '')) throw new RangeError();
-      await database().query('UPDATE treasury.treasury_demo SET stopped_at=now() WHERE id=$1 AND author_subject=$2 AND stopped_at IS NULL', [id,subject]);
-      return go(res, '/?result=stopped');
+      const client=await database().connect();
+      try{await client.query('BEGIN');
+        const {rows:[demo]}=await client.query("SELECT * FROM treasury.treasury_demo WHERE id=$1 AND author_subject=$2 AND market_source='live_quote' AND stopped_at IS NULL FOR UPDATE",[id,subject]);
+        if(!demo)throw new RangeError('Session not found');
+        const {rows:[q]}=await client.query(`SELECT q.bid,q.ask,q.tick_at FROM treasury.account_quote q JOIN treasury.treasury_mt5_connection c ON c.id=q.connection_id JOIN treasury.treasury_mt5_device d ON d.id=c.device_id WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND q.device_id=c.device_id AND d.revoked_at IS NULL AND c.wallet_observed_at>now()-interval '45 seconds' AND q.tick_at>now()-interval '45 seconds'`,[demo.connection_id,subject]);
+        await client.query('UPDATE treasury.treasury_demo SET stop_requested_at=now() WHERE id=$1',[id]);
+        const done=await stopSession(client,demo,q?{at:new Date(q.tick_at).getTime(),bid:Number(q.bid),ask:Number(q.ask)}:null);
+        await client.query('COMMIT');return go(res,done?'/?result=stopped':'/?result=stopping');
+      }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
     }
     throw new RangeError();
   } catch (error) {
