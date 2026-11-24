@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { adminSubjectForRequest, securityHeaders } from '../../gold/auth.js';
 import { database, validateSettings } from '../../gold/store.js';
 import { selectAutoStrategy } from '../../gold/auto.js';
+import {installPreset} from '../../gold/strategy-lifecycle.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,6 +49,11 @@ export default async function actions(req, res) {
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');
     const revision = Number(form.get('revision') || 0);
     if (!Number.isSafeInteger(revision) || revision < 0 || revision >= 2147483647) throw new RangeError();
+    if(action==='install-paper-preset'){const id=await installPreset(database(),subject);return go(res,'/?strategy='+id+'&result=preset#strategy-lab');}
+    if(action==='approve-paper'){
+      const {rowCount}=await database().query(`INSERT INTO treasury.strategy_paper_approval(strategy_id,revision,author_subject,evidence) SELECT s.strategy_id,s.revision,s.author_subject,'completed_paper' FROM treasury.treasury_strategy_revision s WHERE s.strategy_id=$1 AND s.revision=$2 AND s.author_subject=$3 AND EXISTS (SELECT 1 FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE l.strategy_id=s.strategy_id AND l.revision=s.revision AND d.author_subject=$3 AND d.stopped_at IS NOT NULL AND d.mode='manual' AND d.market_source='live_quote' AND COALESCE((l.paper_state->>'tradeCount')::int,0)>=10 AND COALESCE((l.paper_state->>'realized')::numeric,0)>0 AND l.paper_state->'position'='null'::jsonb AND NOT COALESCE((l.paper_state->>'halted')::boolean,false)) ON CONFLICT DO NOTHING`,[existing,revision,subject]);
+      return go(res,'/?strategy='+existing+'&result='+(rowCount?'approved':'approval-pending')+'#strategy-lab');
+    }
     if(action==='register-mt5'){
       const broker=String(form.get('broker_server')||'').trim();
       const login=String(form.get('account_login')||'').trim();
@@ -110,7 +116,7 @@ export default async function actions(req, res) {
       const mode=form.get('demo_mode')==='auto'?'auto':'manual'; // manual = one or more concurrent strategies.
       const requested=form.getAll('selected_strategies');
       const maxLegs=Math.min(5,Math.max(1,Number(form.get('max_legs')||3)));
-      if(!/^\\d{1,10}(\\.\\d{1,2})?$/.test(capitalRaw)||Number(capitalRaw)<100||
+      if(!/^\d{1,10}(\.\d{1,2})?$/.test(capitalRaw)||Number(capitalRaw)<100||
         requested.length<1||requested.length>20||!Number.isInteger(maxLegs))throw new RangeError('Invalid demo allocation');
       const desired=[...new Set(requested.map(v=>String(v)))];
       if(desired.some(v=>!uuid.test(v.split(':')[0])||!Number.isInteger(Number(v.split(':')[1]))||
@@ -122,6 +128,7 @@ export default async function actions(req, res) {
           'SELECT DISTINCT ON (strategy_id) strategy_id,revision,title,settings FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC',[subject]);
         const allowed=desired.map(k=>strategies.find(s=>s.strategy_id+':'+s.revision===k));
         if(allowed.some(x=>!x))throw new RangeError('Selected strategy not found or is not the latest revision');
+        if(mode==='auto'){const {rows:approved}=await client.query('SELECT strategy_id,revision FROM treasury.strategy_paper_approval WHERE author_subject=$1',[subject]);if(allowed.some(s=>!approved.some(a=>a.strategy_id===s.strategy_id&&a.revision===s.revision)))throw new RangeError('Auto requires approved paper strategies');}
         const count=mode==='auto'?Math.min(maxLegs,allowed.length):allowed.length;
         if(count>5)throw new RangeError('Limit 5 concurrent strategies');
         let chosen=allowed.slice(0,count),selectionReason='Manual selection';
@@ -149,7 +156,7 @@ export default async function actions(req, res) {
             [randomUUID(),demoId,selected.strategy_id,selected.revision,allocation,mode==='auto'?selectionReason:'Manually selected',slot+1]);
         }
         await client.query('COMMIT');
-        return go(res,'/?result=started#demo-control');
+        return go(res,'/?result=started');
       }catch(err){await client.query('ROLLBACK');throw err;}finally{client.release();}
     }
     if (action === 'stop') {

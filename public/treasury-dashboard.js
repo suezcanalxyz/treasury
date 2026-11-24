@@ -15,10 +15,10 @@
   const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
   function aggregate(){
     const buckets=new Map();
-    const referenceMode=data.displaySource==='reference';
+    const referenceMode=data.displaySource==='reference'&&!(data.points||[]).length;
     const shortRange=rangeMinutes<=5;
     const interval=shortRange?5000:60000;
-    const observations=referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
+    const observations=referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
     for(const p of observations){
       if(!Number.isFinite(p.t)||!Number.isFinite(p.mid))continue;
       const ts=Math.floor(p.t/interval)*interval;
@@ -27,7 +27,7 @@
       else buckets.set(ts,{t:ts,observedAt:p.t,mid:p.mid,open:Number.isFinite(p.open)?p.open:p.mid,low:lo,high:hi});
     }
     const bars=[...buckets.values()].sort((a,b)=>a.t-b.t);
-    const end=Math.max(bars.at(-1)?.t??0,Math.floor(Date.now()/interval)*interval);
+    const end=bars.at(-1)?.t??0;
     return bars.filter(b=>b.t>end-rangeMinutes*60000);
   }
   function draw(){
@@ -51,7 +51,7 @@
     const vals=[...bars.flatMap(b=>[b.low,b.high]),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
     let min=Math.min(...vals),max=Math.max(...vals),margin=Math.max(.2,(max-min)*.15);min-=margin;max+=margin;
     const interval=rangeMinutes<=5?5000:60000;
-    const end=Math.max(bars.at(-1).t,Math.floor(Date.now()/interval)*interval),start=end-rangeMinutes*60000+interval;
+    const end=bars.at(-1).t,start=end-rangeMinutes*60000+interval;
     const x=i=>pad.l+pw*(bars[i].t-start+interval/2)/(end-start+interval),y=v=>pad.t+ph-(v-min)/(max-min)*ph;
     for(let i=0;i<=5;i++){
       const val=min+(max-min)*i/5,yp=y(val);ctx.strokeStyle='#283239';ctx.beginPath();ctx.moveTo(pad.l,yp);ctx.lineTo(pad.l+pw,yp);ctx.stroke();ctx.fillStyle='#85919b';ctx.fillText(val.toFixed(2),w-pad.r+9,yp+4);
@@ -64,9 +64,9 @@
       values.forEach((v,i)=>{if(v==null)return;const xx=x(i),yy=y(v);if(!started){ctx.moveTo(xx,yy);started=true;}else ctx.lineTo(xx,yy);});if(started)ctx.stroke();
     };
     const prices=bars.map(b=>b.mid);
-    if(data.displaySource!=='broker'){ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(bars.length-1),pad.t+ph);ctx.lineTo(x(0),pad.t+ph);ctx.closePath();
+    if(!(data.points||[]).length){ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(bars.length-1),pad.t+ph);ctx.lineTo(x(0),pad.t+ph);ctx.closePath();
     const fill=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);fill.addColorStop(0,'rgba(211,172,96,.14)');fill.addColorStop(1,'rgba(211,172,96,0)');ctx.fillStyle=fill;ctx.fill();}
-    if(data.displaySource==='broker'){const cw=Math.max(1,Math.min(12,pw/(rangeMinutes*60000/(rangeMinutes<=5?5000:60000))*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);plot(fast,blue,1.4);plot(slow,violet,1.4);
+    if((data.points||[]).length){const cw=Math.max(1,Math.min(12,pw/(rangeMinutes*60000/(rangeMinutes<=5?5000:60000))*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);if(bars.length===1){ctx.beginPath();ctx.fillStyle=gold;ctx.arc(x(0),y(prices[0]),4,0,Math.PI*2);ctx.fill();}plot(fast,blue,1.4);plot(slow,violet,1.4);
     // Show only markers supported by the currently visible quote history.
     for(const mark of data.trades||[]){
       if(!Number.isFinite(mark.t)||!Number.isFinite(mark.price))continue;
@@ -86,7 +86,7 @@
       ctx.fillStyle='#d4b675';ctx.fillText(`O ${b.open.toFixed(2)}  H ${b.high.toFixed(2)}  L ${b.low.toFixed(2)}  C ${b.mid.toFixed(2)}`,pad.l,pad.t+12);
     }
   }
-  function nearestBar(bars,event){const rect=canvas.getBoundingClientRect(),interval=rangeMinutes<=5?5000:60000,end=Math.max(bars.at(-1).t,Math.floor(Date.now()/interval)*interval),start=end-rangeMinutes*60000+interval;const target=start+((event.clientX-rect.left-18)/Math.max(1,rect.width-93))*rangeMinutes*60000-interval/2;return bars.reduce((best,b,i)=>Math.abs(b.t-target)<Math.abs(bars[best].t-target)?i:best,0);}
+  function nearestBar(bars,event){const rect=canvas.getBoundingClientRect(),interval=rangeMinutes<=5?5000:60000,end=bars.at(-1).t,start=end-rangeMinutes*60000+interval;const target=start+((event.clientX-rect.left-18)/Math.max(1,rect.width-93))*rangeMinutes*60000-interval/2;return bars.reduce((best,b,i)=>Math.abs(b.t-target)<Math.abs(bars[best].t-target)?i:best,0);}
   canvas.addEventListener('mousemove',e=>{const bars=aggregate();if(!bars.length)return;hover=nearestBar(bars,e);draw();});
   canvas.addEventListener('mouseleave',()=>{hover=-1;draw();});
   canvas.addEventListener('click',event=>{
@@ -157,14 +157,15 @@
       if(tick)tick.textContent=stamp?stamp.slice(0,19).replace('T',' ')+' UTC':'—';
       if(status){status.textContent=brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';status.className='status '+(brokerFresh?'positive':refFresh?'neutral':'negative');}
       const source=document.getElementById('gold-source-label');
-      if(source)source.textContent=brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';
-      if(detail)detail.textContent=brokerFresh?`${Math.round((quote.ageMs||0)/100)/10}s quote age`:refFresh?'REFERENCE ONLY · NOT EXECUTABLE':'OFFLINE / STALE';
+      if(source)source.textContent=!brokerFresh&&(data.points||[]).length?'BROKER HISTORY':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';
+      if(detail)detail.textContent=!brokerFresh&&(data.points||[]).length?'HISTORICAL BROKER CANDLES · FEED STALE':brokerFresh?`${Math.round((quote.ageMs||0)/100)/10}s quote age`:refFresh?'REFERENCE ONLY · NOT EXECUTABLE':'OFFLINE / STALE';
       if(canvas.offsetParent)draw();
     }catch(error){
       const status=document.getElementById('gold-feed-status');
       if(status){status.textContent=authExpired?'SIGN IN AGAIN':'FEED UNAVAILABLE';status.className='status neutral';}
     }finally{snapshotRequest=false;}
   }
+  window.addEventListener('treasury:session',e=>{const s=e.detail;data.trades=[...(s.positions||[]).map(p=>({t:Number(p.openedAt),type:'entry',price:Number(p.entry)})),...(s.trades||[]).map(t=>({t:Number(t.closedAt),type:'exit',price:Number(t.exit)}))];if(canvas.offsetParent)draw();});
   window.addEventListener('treasury:workspace-view',()=>{if(canvas.offsetParent)draw();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMarket();});
   setInterval(refreshMarket,1000);

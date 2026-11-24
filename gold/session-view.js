@@ -1,0 +1,10 @@
+export async function loadSession(db,subject){
+ const {rows:[row]}=await db.query(`SELECT id,capital_usd,started_at,stopped_at,paper_state,mode FROM treasury.treasury_demo WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1`,[subject]);
+ if(!row)return null;
+ const {rows:legs}=await db.query(`SELECT l.strategy_id,s.title,l.allocated_usd,l.paper_state FROM treasury.treasury_demo_leg l JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) WHERE l.demo_id=$1 ORDER BY l.slot_number`,[row.id]);
+ const st=row.paper_state||{},capital=Number(row.capital_usd),equity=Number(st.equity??capital),realized=Number(st.realized??0);
+ const titles=new Map(legs.map(l=>[l.strategy_id,l.title]));
+ const positions=(st.positions|| (st.position?[st.position]:[])).map(p=>({...p,title:titles.get(p.strategy_id)||'Strategy'}));
+ const trades=(st.trades||[]).map(t=>({...t,title:titles.get(t.strategy_id)||'Strategy'}));
+ return {id:row.id,running:!row.stopped_at,capital,equity,realized,pnl:equity-capital,tradeCount:Number(st.tradeCount||0),positions,trades,startedAt:row.started_at,stoppedAt:row.stopped_at};
+}
