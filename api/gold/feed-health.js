@@ -1,4 +1,4 @@
-import { adminSubjectForRequest,securityHeaders } from '../../gold/auth.js';
+import { adminSubjectForRequest,workspaceSubjectForRequest,securityHeaders } from '../../gold/auth.js';
 import { authorizedFeed,readJsonBody,validateFeedMetadata,validateWallet } from '../../gold/feed-policy.js';
 import { database } from '../../gold/store.js';
 
@@ -6,10 +6,10 @@ export default async function feedHealth(req,res){
  securityHeaders(res);
  res.setHeader('Content-Type','application/json');
  if(req.method==='GET'){
-  if(!adminSubjectForRequest(req)){res.statusCode=401;return res.end(JSON.stringify({ok:false}));}
+  if(!await workspaceSubjectForRequest(req,res)||!adminSubjectForRequest(req)){res.statusCode=401;return res.end(JSON.stringify({ok:false}));}
   try{
-   const {rows}=await database().query(`SELECT source_id,symbol,broker_server,account_login,environment,state,
-    last_tick_at,last_heartbeat_at,last_error,worker_version,accepted_ticks,rejected_ticks,
+   const {rows}=await database().query(`SELECT source_id,symbol,broker_server,right(account_login,4) AS account_suffix,environment,state,
+    last_tick_at,last_heartbeat_at,CASE WHEN last_error IS NOT NULL THEN 'feed_error' END AS last_error,worker_version,accepted_ticks,rejected_ticks,
     (now()-last_heartbeat_at) < interval '45 seconds' AS heartbeat_fresh,
     last_tick_at IS NOT NULL AND (now()-last_tick_at)<interval '60 seconds' AS quote_fresh
     FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 10`);
