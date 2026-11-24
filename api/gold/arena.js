@@ -1,3 +1,5 @@
+import {listDrafts,readDraft,saveDraft,DraftConflict} from '../../gold/draft-store.js';
+import {listLibrary,libraryDetail,saveLibraryRevision,reviewLibrary} from '../../gold/lab/library-review.mjs';
 import {workspaceSubjectForRequest,securityHeaders} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
 import {STRATEGIES,DESKS} from '../../gold/lab/strategy-library.mjs';
@@ -21,14 +23,19 @@ export default async function handler(req,res){
     const a=presentArena(rows[0]);payload={arena:a?{id:a.id,stoppedAt:a.stoppedAt,equity:a.equity,allocated:a.allocated,trades:a.trades,open:a.open,lastTick:a.lastTick,strategies:a.rows.length,external:a.rows.filter(r=>r.external).length}:null,connections:await arenaConnections(db,subject)};
    }else{
    const {rows:history}=await db.query('SELECT id,started_at,stopped_at,updated_at FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY started_at DESC LIMIT 20',[subject]);
-   payload={registry:STRATEGIES.map(s=>({...s,external:needsExternal(s)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
+   payload={drafts:await listDrafts(db),registry:(await listLibrary(db)).map(s=>({...s,external:needsExternal(s.definition)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
    }
   }else{
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
-   if(raw.length>4096)throw new RangeError('Invalid request');
+   if(raw.length>100000)throw new RangeError('Invalid request');
    const b=JSON.parse(raw);
    if(b.action==='start')payload={arena:await startArena(db,subject,b)};
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
+   else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
+   else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}
+   else if(b.action==='library_detail')payload={detail:await libraryDetail(db,b.strategyId,subject)};
+   else if(b.action==='save_revision')payload={definition:await saveLibraryRevision(db,subject,b)};
+   else if(b.action==='review'){await reviewLibrary(db,subject,b);payload={detail:await libraryDetail(db,b.strategyId,subject)};}
    else if(b.action==='inspect'){
     if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(b.id||''))throw new RangeError('Invalid run id');
     const {rows:[row]}=await db.query('SELECT * FROM treasury.gold_arena WHERE id=$1 AND author_subject=$2',[b.id,subject]);if(!row)throw new RangeError('Run not found');
@@ -36,6 +43,6 @@ export default async function handler(req,res){
    }else throw new RangeError('Unknown action');
   }
   await db.query('COMMIT');return send(res,200,{ok:true,...payload,executionEnabled:false,autoEligible:false});
- }catch(e){await db?.query('ROLLBACK').catch(()=>{});return send(res,e instanceof RangeError||e instanceof SyntaxError?400:503,{ok:false,error:e instanceof RangeError||e instanceof SyntaxError?e.message:'Arena storage unavailable'});}
+ }catch(e){await db?.query('ROLLBACK').catch(()=>{});return send(res,e instanceof DraftConflict?409:e instanceof RangeError||e instanceof SyntaxError?400:503,{ok:false,error:e instanceof DraftConflict||e instanceof RangeError||e instanceof SyntaxError?e.message:'Demo workspace unavailable'});}
  finally{db?.release();}
 }

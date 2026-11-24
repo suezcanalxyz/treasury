@@ -39,6 +39,7 @@
     document.querySelectorAll('[data-nav-target]').forEach(other=>{if(other!==b)other.classList.remove('active');});
   }));
 
+  if(location.hash==='#library-builder')selectWorkspace('strategy');
   const mt5TabButtons=[...document.querySelectorAll('[data-mt5-path]')];
   function selectMT5Path(path){
     for(const b of mt5TabButtons){
@@ -52,7 +53,7 @@
   }
   mt5TabButtons.forEach(b=>b.addEventListener('click',()=>selectMT5Path(b.dataset.mt5Path)));
   selectMT5Path('existing');
-  const strategyHashes=['#strategy-lab','#strategy-evidence','#research-journal'];
+  const strategyHashes=['#library-builder','#strategy-lab','#strategy-evidence','#research-journal'];
   document.querySelectorAll('a[href^="#"],a[href*="#strategy-lab"]').forEach(a=>a.addEventListener('click',()=>{
     const target=new URL(a.href,location.href);
     if(strategyHashes.includes(target.hash))selectWorkspace('strategy');
@@ -122,7 +123,7 @@
     const demoAction=document.getElementById('demo-session-action'),liveAction=document.getElementById('live-session-action');if(demoAction)demoAction.hidden=accountMode==='live'&&!demoAction.querySelector('.stop-demo');if(liveAction)liveAction.hidden=accountMode!=='live';
     const testButton=document.getElementById('open-paper-test');if(testButton)testButton.disabled=!activeWallet?.feed_ready||!connected||accountMode!=='demo'||!document.getElementById('portfolio-start-form')||!valid;
     const portfolioForm=document.getElementById('portfolio-start-form');if(portfolioForm){const submit=portfolioForm.querySelector('button[type="submit"]');if(submit)submit.disabled=accountMode!=='demo'||!activeWallet?.feed_ready||!connected;}
-    const paper=document.getElementById('paper-session-panel');if(paper)paper.hidden=true;
+    const paper=document.getElementById('paper-session-panel');if(paper)paper.hidden=true;window.dispatchEvent(new Event('treasury:wallet'));
   }
   function filterWallets(preferred){if(!walletSelect)return;const available=[...walletSelect.options].filter(o=>o.value&&o.dataset.environment===accountMode);walletSelect.value=available.some(o=>o.value===preferred)?preferred:available[0]?.value||'';walletView();}
   accountModes.forEach(b=>b.addEventListener('click',()=>{userSelectedWallet=true;accountMode=b.dataset.accountMode;filterWallets(walletSelect?.value);}));

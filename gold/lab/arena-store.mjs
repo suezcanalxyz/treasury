@@ -1,3 +1,4 @@
+import {resolveSelection} from './library-review.mjs';
 import {advanceArena,arenaSelection,arenaSummary,brokerSeed,createArena} from './arena.mjs';
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export async function scopeArena(db,subject){await db.query("SELECT set_config('treasury.lab_subject',$1,true)",[subject]);}
@@ -8,12 +9,14 @@ export function presentArena(row){return row?{id:row.id,connectionId:row.connect
 export async function startArena(db,subject,input){
  const {connectionId,family='ALL',desk='ALL',strategy='ALL',capital}=input;
  if(!UUID.test(connectionId||'')||!Number.isFinite(capital)||capital<100||capital>10000||Math.round(capital*100)/100!==capital)throw new RangeError('Select a demo feed and $100–10,000 per strategy');
- const ids=arenaSelection(family,desk,strategy).map(x=>x.id);
+ const ids=input.ids??arenaSelection(family,desk,strategy).map(x=>x.id);
+ const definitions=await resolveSelection(db,ids);
  const {rows:[wallet]}=await db.query("SELECT c.id,q.tick_at FROM treasury.treasury_mt5_connection c JOIN treasury.account_quote q ON q.connection_id=c.id JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' AND q.tick_at>now()-interval '45 seconds' AND q.device_id=d.id AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL",[connectionId,subject]);
  if(!wallet)throw new RangeError('Demo connector must be online');
+ const {rows:classic}=await db.query('SELECT id FROM treasury.treasury_demo WHERE author_subject=$1 AND stopped_at IS NULL LIMIT 1',[subject]);if(classic.length)throw new RangeError('Stop the existing classic demo first');
  const at=Date.parse(wallet.tick_at);
  const {rows:history}=await db.query("SELECT resolution,bar_at,open_price,high_price,low_price,close_price FROM treasury.account_candle_archive WHERE connection_id=$1 AND bar_at<$2 AND ((resolution='M1' AND bar_at>=$2::timestamptz-interval '2 days') OR (resolution='M15' AND bar_at>=$2::timestamptz-interval '7 days') OR (resolution='H1' AND bar_at>=$2::timestamptz-interval '45 days')) ORDER BY bar_at",[connectionId,new Date(at)]);
- const state=createArena({ids,capital,at,seed:brokerSeed(history,at)});
+ const state=createArena({ids,capital,at,seed:brokerSeed(history,at),definitions});
  const {rows:[row]}=await db.query("INSERT INTO treasury.gold_arena(author_subject,connection_id,state,started_at) VALUES($1,$2,$3,$4) ON CONFLICT (author_subject) WHERE stopped_at IS NULL DO NOTHING RETURNING *",[subject,connectionId,JSON.stringify(state),new Date(at)]);
  if(!row)throw new RangeError('Stop the existing arena first');return presentArena(row);
 }
