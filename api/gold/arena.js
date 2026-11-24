@@ -17,8 +17,12 @@ export default async function handler(req,res){
   let payload;
   if(req.method==='GET'){
    const {rows}=await db.query('SELECT * FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1',[subject]);
+   if(new URL(req.url||'/api/gold/arena',ORIGIN).searchParams.get('view')==='summary'){
+    const a=presentArena(rows[0]);payload={arena:a?{id:a.id,stoppedAt:a.stoppedAt,equity:a.equity,allocated:a.allocated,trades:a.trades,open:a.open,lastTick:a.lastTick,strategies:a.rows.length,external:a.rows.filter(r=>r.external).length}:null,connections:await arenaConnections(db,subject)};
+   }else{
    const {rows:history}=await db.query('SELECT id,started_at,stopped_at,updated_at FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY started_at DESC LIMIT 20',[subject]);
    payload={registry:STRATEGIES.map(s=>({...s,external:needsExternal(s)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
+   }
   }else{
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
    if(raw.length>4096)throw new RangeError('Invalid request');
