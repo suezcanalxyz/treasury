@@ -1,7 +1,7 @@
 import {listDrafts} from './draft-store.js';
 import { database, parameters } from './store.js';
 import { renderDashboard } from './dashboard.js';
-import { adminSubjectForRequest } from './auth.js';
+import { workspaceSubjectForRequest } from './auth.js';
 import {getGoldReference,persistGoldReference,loadGoldReferenceHistory} from './reference-gold.js';
 import {getMacroHeadlines} from './market-headlines.js';
 
@@ -18,7 +18,7 @@ export async function studio(query, req) {
   const upstream=Promise.all([getGoldReference(),getMacroHeadlines()]);
   try {
     const db=database();
-    const subject=adminSubjectForRequest(req);
+    const subject=await workspaceSubjectForRequest(req);
     const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes},{rows:profiles},{rows:mt5Connections},{rows:feedSources}]=await Promise.all([
       db.query(`SELECT DISTINCT ON (s.strategy_id) s.*,a.evidence AS approval_evidence FROM treasury.treasury_strategy_revision s LEFT JOIN treasury.strategy_paper_approval a ON a.strategy_id=s.strategy_id AND a.revision=s.revision AND a.author_subject=s.author_subject WHERE s.author_subject=$1 ORDER BY s.strategy_id,s.revision DESC LIMIT 100`,[subject]),
       db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 AND d.market_source=\'live_quote\' ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
@@ -27,7 +27,7 @@ export async function studio(query, req) {
       db.query('SELECT id,title,category,content,created_at FROM treasury.treasury_research_note WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 50',[subject]),
       db.query('SELECT nickname FROM treasury.treasury_user_profile WHERE author_subject=$1',[subject]),
       db.query('SELECT id,broker_server,account_login,environment,status,challenge_nonce,challenge_expires_at,verified_at FROM treasury.treasury_mt5_connection WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 4',[subject]),
-      db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,broker_server,account_login,worker_version FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 3'),
+      db.query(`SELECT q.connection_id::text AS source_id,q.symbol,CASE WHEN q.tick_at>now()-interval '45 seconds' THEN 'connected' ELSE 'stale' END AS state,q.tick_at AS last_tick_at,q.received_at AS last_heartbeat_at,c.broker_server,c.account_login,'account-feed' AS worker_version FROM treasury.account_quote q JOIN treasury.treasury_mt5_connection c ON c.id=q.connection_id WHERE c.author_subject=$1 ORDER BY q.received_at DESC LIMIT 3`,[subject]),
     ]);
     const {rows:devices}=await db.query('SELECT id,paired_at,last_seen_at FROM treasury.treasury_mt5_device WHERE author_subject=$1 AND revoked_at IS NULL AND (paired_at IS NOT NULL OR pairing_expires_at>now()) ORDER BY created_at DESC LIMIT 20',[subject]);
     const drafts=await listDrafts(db);
