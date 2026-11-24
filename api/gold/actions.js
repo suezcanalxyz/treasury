@@ -1,6 +1,9 @@
+import {adminSubjectForRequest} from '../../gold/auth.js';
+import {manageMembership} from '../../gold/team-membership.js';
+import {stopSession} from '../../gold/paper-ledger.js';
 import {loadWallets} from '../../gold/wallet-view.js';
 import { randomUUID } from 'node:crypto';
-import { adminSubjectForRequest, securityHeaders } from '../../gold/auth.js';
+import { workspaceSubjectForRequest, securityHeaders } from '../../gold/auth.js';
 import { database, validateSettings } from '../../gold/store.js';
 import { selectAutoStrategy } from '../../gold/auto.js';
 import {installPreset} from '../../gold/strategy-lifecycle.js';
@@ -37,7 +40,7 @@ export default async function actions(req, res) {
     res.setHeader('Allow', 'POST');
     return res.end();
   }
-  const subject = adminSubjectForRequest(req);
+  const subject = await workspaceSubjectForRequest(req);
   if (!subject) return go(res, '/?auth=retry');
   if (req.headers.origin !== 'https://treasury.suezcanal.xyz') {
     res.statusCode = 403;
@@ -46,6 +49,10 @@ export default async function actions(req, res) {
   try {
     const form = await formData(req);
     const action = form.get('action');
+    if(action==='team-member'){
+      if(!adminSubjectForRequest(req)){res.statusCode=403;return res.end();}
+      await manageMembership(database(),subject,form.get('operation'),form.get('value'));return go(res,'/?result=team-updated#mt5-connect');
+    }
     const existing = form.get('id');
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');
     const revision = Number(form.get('revision') || 0);
@@ -139,7 +146,7 @@ export default async function actions(req, res) {
         if(count>5)throw new RangeError('Limit 5 concurrent strategies');
         let chosen=allowed.slice(0,count),selectionReason='Manual selection';
         if(mode==='auto'){
-          const {rows:recent}=await client.query('SELECT bid,ask,tick_at FROM treasury.treasury_gold_quote_history ORDER BY tick_at DESC LIMIT 60');
+          const {rows:recent}=await client.query('SELECT bid,ask,tick_at FROM treasury.account_quote_history WHERE connection_id=$1 ORDER BY tick_at DESC LIMIT 60',[walletId]);
           const ticks=recent.reverse().map(r=>({at:new Date(r.tick_at).getTime(),mid:(Number(r.bid)+Number(r.ask))/2}));
           const last=recent[recent.length-1];
           const market=last?{bid:Number(last.bid),ask:Number(last.ask),tickAt:new Date(last.tick_at).getTime(),ticks}:null;
@@ -152,8 +159,8 @@ export default async function actions(req, res) {
         }
         const primary=allowed[0],demoId=randomUUID(),capital=Number(capitalRaw);
         const {rowCount}=await client.query(
-          'INSERT INTO treasury.treasury_demo (id,strategy_id,revision,capital_usd,author_subject,mode,selection_reason,pool_ids,max_legs) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING',
-          [demoId,primary.strategy_id,primary.revision,capital,subject,mode,selectionReason,JSON.stringify(desired),count]);
+          'INSERT INTO treasury.treasury_demo (id,strategy_id,revision,capital_usd,author_subject,mode,selection_reason,pool_ids,max_legs,connection_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING',
+          [demoId,primary.strategy_id,primary.revision,capital,subject,mode,selectionReason,JSON.stringify(desired),count,walletId]);
         if(!rowCount)throw new RangeError('Another demo is active');
         const allocation=Math.floor(capital*100/Math.max(1,count))/100;
         for(let slot=0;slot<chosen.length;slot++){
@@ -168,8 +175,15 @@ export default async function actions(req, res) {
     if (action === 'stop') {
       const id = form.get('demo');
       if (!uuid.test(id || '')) throw new RangeError();
-      await database().query('UPDATE treasury.treasury_demo SET stopped_at=now() WHERE id=$1 AND author_subject=$2 AND stopped_at IS NULL', [id,subject]);
-      return go(res, '/?result=stopped');
+      const client=await database().connect();
+      try{await client.query('BEGIN');
+        const {rows:[demo]}=await client.query("SELECT * FROM treasury.treasury_demo WHERE id=$1 AND author_subject=$2 AND market_source='live_quote' AND stopped_at IS NULL FOR UPDATE",[id,subject]);
+        if(!demo)throw new RangeError('Session not found');
+        const {rows:[q]}=await client.query(`SELECT q.bid,q.ask,q.tick_at FROM treasury.account_quote q JOIN treasury.treasury_mt5_connection c ON c.id=q.connection_id JOIN treasury.treasury_mt5_device d ON d.id=c.device_id WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND q.device_id=c.device_id AND d.revoked_at IS NULL AND c.wallet_observed_at>now()-interval '45 seconds' AND q.tick_at>now()-interval '45 seconds'`,[demo.connection_id,subject]);
+        await client.query('UPDATE treasury.treasury_demo SET stop_requested_at=now() WHERE id=$1',[id]);
+        const done=await stopSession(client,demo,q?{at:new Date(q.tick_at).getTime(),bid:Number(q.bid),ask:Number(q.ask)}:null);
+        await client.query('COMMIT');return go(res,done?'/?result=stopped':'/?result=stopping');
+      }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
     }
     throw new RangeError();
   } catch (error) {

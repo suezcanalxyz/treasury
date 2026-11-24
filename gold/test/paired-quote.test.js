@@ -34,8 +34,8 @@ test('quote permissions require admin, same paired demo account, fresh wallet an
 test('readiness is scoped to paired account and freshest matching quote; fixture sessions excluded',async()=>{
  const sql=[];const db={query:async(q,p)=>{sql.push([q,p]);return {rows:[]};}};
  await loadWallets(db,'owner');await loadSession(db,'owner');
- assert.match(sql[0][0],/q.tick_at=pf.last_tick_at/);
- assert.match(sql[0][0],/pf.account_login=c.account_login/);
+ assert.match(sql[0][0],/q.device_id=c.device_id/);
+ assert.match(sql[0][0],/q.connection_id=c.id/);
  assert.match(sql[0][0],/AS feed_ready/);
  assert.match(sql[1][0],/market_source='live_quote'/);
  const actions=readFileSync(new URL('../../api/gold/actions.js',import.meta.url),'utf8');

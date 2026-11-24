@@ -1,9 +1,11 @@
+import {appendTrade,portfolioState,stopSession} from '../../gold/paper-ledger.js';
 import { authorizedFeed,validateTick,readJsonBody } from '../../gold/feed-policy.js';
 import {persistMinuteCandles} from '../../gold/minute-candles.js';
 import { securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
 import { advancePaper } from '../../gold/paper.js';
-import {pairedCredential,validatePairedTick,authorizePairedQuote,markPairedFeed} from '../../gold/paired-quote.js';
+import {pairedCredential} from '../../gold/paired-quote.js';
+import {accountTickIdentity,authorizeAccountFeed,saveAccountTick} from '../../gold/account-feed.js';
 import { selectAutoStrategy, resetForSwitch } from '../../gold/auto.js';
 import { randomUUID } from 'node:crypto';
 import { appendAnalysis,summarizeMarketQuote } from '../../gold/market-analysis.js';
@@ -20,15 +22,20 @@ export default async function ingestQuote(req, res) {
   try {
     const input=await readJsonBody(req,4096);
     const validated=validateTick(input);
-    const identity=operator?null:validatePairedTick(input,validated);
+    const identity=operator?null:accountTickIdentity(input,validated);
     const {symbol,bid,ask,tickAt:tick}=validated;
     const db = await database().connect();
     let marketCommitted=false;
     try {
       // Preserve an authentic observation before invoking strategies. Never replay duplicates.
       await db.query('BEGIN');
-      const device=identity?await authorizePairedQuote(db,credential,identity):null;
+      const device=identity?await authorizeAccountFeed(db,credential,identity):null;
       if(identity&&!device){await db.query('ROLLBACK');res.statusCode=403;return res.end();}
+      let current;
+      if(device){
+        const inserted=await saveAccountTick(db,device,validated);
+        current={rowCount:inserted?1:0};
+      }else{
       const saved=await db.query(`INSERT INTO treasury.treasury_gold_quote_history
         (symbol,bid,ask,tick_at) VALUES($1,$2,$3,$4)
         ON CONFLICT(symbol,tick_at) DO NOTHING RETURNING id`,[symbol,bid,ask,tick]);
@@ -37,28 +44,32 @@ export default async function ingestQuote(req, res) {
         res.statusCode=204;return res.end();
       }
       await persistMinuteCandles(db,[{symbol,bid,ask,tickAt:tick}]);
-      const current=await db.query(`INSERT INTO treasury.treasury_gold_quote AS quote_target
+      current=await db.query(`INSERT INTO treasury.treasury_gold_quote AS quote_target
         (singleton,symbol,bid,ask,tick_at) VALUES(true,$1,$2,$3,$4)
         ON CONFLICT(singleton) DO UPDATE SET symbol=excluded.symbol,bid=excluded.bid,
           ask=excluded.ask,tick_at=excluded.tick_at,received_at=now()
         WHERE excluded.tick_at>quote_target.tick_at RETURNING tick_at`,[symbol,bid,ask,tick]);
-      if(device&&current.rowCount)await markPairedFeed(db,device,validated);
+
+
+      }
       await db.query('COMMIT');
       marketCommitted=true;
-      if(!current.rowCount){
+      if(!current.rowCount||device?.environment==='live'){
         res.statusCode=204;return res.end(); // Out-of-order valid historical tick: record, do not trade.
       }
       // The simulation is a separate transaction: a strategy failure cannot erase an authentic quote.
       await db.query('BEGIN');
+      if(device&&!await authorizeAccountFeed(db,credential,identity)){await db.query('ROLLBACK');res.statusCode=403;return res.end();}
       const { rows: [demo] } = await db.query(
-        'SELECT id,capital_usd,paper_state,mode,pool_ids,max_legs,author_subject,started_at FROM treasury.treasury_demo WHERE stopped_at IS NULL AND started_at <= $1 AND market_source=\'live_quote\' FOR UPDATE', [tick],
+        `SELECT * FROM treasury.treasury_demo WHERE stopped_at IS NULL AND started_at <= $1 AND market_source='live_quote' AND (($2::uuid IS NOT NULL AND connection_id=$2 AND author_subject=$3) OR ($2::uuid IS NULL AND connection_id IS NULL)) FOR UPDATE`, [tick,device?.connection_id||null,device?.author_subject||null],
       );
+      if(demo?.stop_requested_at){await stopSession(db,demo,{at:tick.getTime(),bid,ask});await db.query('COMMIT');res.statusCode=204;return res.end();}
       if(demo){
         const {rows:legs}=await db.query(
           'SELECT l.*,s.title,s.settings FROM treasury.treasury_demo_leg l JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) WHERE l.demo_id=$1 ORDER BY l.slot_number FOR UPDATE OF l',[demo.id]);
         if(demo.mode==='auto'){
           const {rows:raw}=await db.query(
-            'SELECT bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at <= $1 ORDER BY tick_at DESC LIMIT 60',[tick]);
+            device?'SELECT bid,ask,tick_at FROM treasury.account_quote_history WHERE tick_at <= $1 AND connection_id=$2 ORDER BY tick_at DESC LIMIT 60':'SELECT bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at <= $1 ORDER BY tick_at DESC LIMIT 60',device?[tick,device.connection_id]:[tick]);
           const observations=raw.reverse().map(r=>({at:new Date(r.tick_at).getTime(),mid:(Number(r.bid)+Number(r.ask))/2}));
           const pool=Array.isArray(demo.pool_ids)?demo.pool_ids:[];
           const {rows:strategies}=await db.query(
@@ -125,6 +136,7 @@ export default async function ingestQuote(req, res) {
           const state=advancePaper(leg.paper_state,leg.settings,Number(leg.allocated_usd),
             {at:tick.getTime(),bid,ask,symbol});
           if(state.lastTick && state.lastTick!==leg.paper_state?.lastTick){
+            if(state.tradeCount>Number(leg.paper_state?.tradeCount||0))await appendTrade(db,demo,leg,state.trades[0]);
             await db.query('UPDATE treasury.treasury_demo_leg SET paper_state=$2 WHERE id=$1',[leg.id,JSON.stringify(state)]);
           }
           leg.paper_state=state;results.push(leg);
@@ -147,20 +159,11 @@ export default async function ingestQuote(req, res) {
           const {rows:[original]}=await db.query('SELECT settings FROM treasury.treasury_strategy_revision WHERE strategy_id=(SELECT strategy_id FROM treasury.treasury_demo WHERE id=$1) AND revision=(SELECT revision FROM treasury.treasury_demo WHERE id=$1)',[demo.id]);
           if(original){
             const state=advancePaper(demo.paper_state,original.settings,Number(demo.capital_usd),{at:tick.getTime(),bid,ask,symbol});
+            if(state.tradeCount>Number(demo.paper_state?.tradeCount||0))await appendTrade(db,demo,demo,state.trades[0]);
             await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1',[demo.id,JSON.stringify(state)]);
           }
         }else{
-          const portfolio={equity:Number(demo.capital_usd)-results.reduce((sum,l)=>sum+Number(l.allocated_usd),0),realized:0,tradeCount:0,trades:[],positions:[],mode:demo.mode};
-          for(const leg of results){
-            const st=leg.paper_state||{};
-            portfolio.equity+=Number(st.equity ?? leg.allocated_usd);
-            portfolio.realized+=Number(st.realized||0);
-            portfolio.tradeCount+=Number(st.tradeCount||0);
-            if(st.position)portfolio.positions.push({strategy_id:leg.strategy_id,revision:leg.revision,...st.position});
-            portfolio.trades.push(...(Array.isArray(st.trades)?st.trades.map(t=>({...t,strategy_id:t.strategy_id||leg.strategy_id})):[]));
-          }
-          portfolio.trades.sort((a,b)=>Number(b.closedAt)-Number(a.closedAt));
-          portfolio.trades=portfolio.trades.slice(0,100);
+          const portfolio=portfolioState(demo,results);
           await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1',[demo.id,JSON.stringify(portfolio)]);
         }
       }

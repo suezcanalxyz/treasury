@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { adminSubjectForRequest, securityHeaders } from '../../gold/auth.js';
+import { workspaceSubjectForRequest, securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
 import { analyzeScreenshot } from '../../gold/vision.js';
 import { appendAnalysis } from '../../gold/market-analysis.js';
@@ -31,7 +31,7 @@ export function proposeFromPrompt(prompt) {
 export default async function research(req,res) {
   securityHeaders(res);
   res.setHeader('X-Content-Type-Options','nosniff');
-  const subject=adminSubjectForRequest(req);
+  const subject=await workspaceSubjectForRequest(req);
   if(!subject){res.statusCode=401;return res.end('Unauthorized');}
   if(req.method==='GET'){
     const id=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams.get('image');

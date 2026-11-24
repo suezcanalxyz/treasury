@@ -1,7 +1,7 @@
 import {listDrafts} from './draft-store.js';
 import { database, parameters } from './store.js';
 import { renderDashboard } from './dashboard.js';
-import { adminSubjectForRequest } from './auth.js';
+import { workspaceSubjectForRequest,adminSubjectForRequest } from './auth.js';
 import {getGoldReference,persistGoldReference,loadGoldReferenceHistory} from './reference-gold.js';
 import {getMacroHeadlines} from './market-headlines.js';
 
@@ -14,22 +14,23 @@ function textarea(name, label, value, max = 8000) {
 }
 
 export async function studio(query, req) {
-  const notices=new Map([['feed-not-ready','Connect a demo wallet and fresh XAUUSD feed before starting'],['preset','Paper baseline installed · technical fixture only'],['approved','Strategy approved for paper testing'],['approval-pending','Approval requires completed positive paper evidence with at least 10 closed trades and no open exposure'],['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
+  const notices=new Map([['team-updated','Treasury membership updated'],['stopping','Stop requested · waiting for a fresh quote to close virtual positions'],['feed-not-ready','Connect a demo wallet and fresh XAUUSD feed before starting'],['preset','Paper baseline installed · technical fixture only'],['approved','Strategy approved for paper testing'],['approval-pending','Approval requires completed positive paper evidence with at least 10 closed trades and no open exposure'],['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
   const upstream=Promise.all([getGoldReference(),getMacroHeadlines()]);
   try {
     const db=database();
-    const subject=adminSubjectForRequest(req);
+    const subject=await workspaceSubjectForRequest(req);
     const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes},{rows:profiles},{rows:mt5Connections},{rows:feedSources}]=await Promise.all([
       db.query(`SELECT DISTINCT ON (s.strategy_id) s.*,a.evidence AS approval_evidence FROM treasury.treasury_strategy_revision s LEFT JOIN treasury.strategy_paper_approval a ON a.strategy_id=s.strategy_id AND a.revision=s.revision AND a.author_subject=s.author_subject WHERE s.author_subject=$1 ORDER BY s.strategy_id,s.revision DESC LIMIT 100`,[subject]),
       db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 AND d.market_source=\'live_quote\' ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
-      db.query('SELECT * FROM treasury.treasury_gold_quote WHERE singleton'),
-      db.query('SELECT symbol,bucket,open_mid,high_mid,low_mid,close_mid,last_bid AS bid,last_ask AS ask,last_tick_at AS tick_at FROM (SELECT symbol,bucket,open_mid,high_mid,low_mid,close_mid,last_bid,last_ask,last_tick_at FROM treasury.treasury_gold_candle_1m WHERE bucket>now()-interval \'7 days\' ORDER BY bucket DESC LIMIT 500) x ORDER BY last_tick_at ASC'),
+      db.query('SELECT q.* FROM treasury.account_quote q JOIN treasury.treasury_mt5_connection c ON c.id=q.connection_id JOIN treasury.treasury_mt5_device d ON d.id=c.device_id WHERE c.author_subject=$1 AND d.revoked_at IS NULL AND q.device_id=c.device_id ORDER BY c.wallet_observed_at DESC LIMIT 1',[subject]),
+      Promise.resolve({rows:[]}), // Account-specific candles loaded by the authenticated market endpoint.
       db.query('SELECT id,title,category,content,created_at FROM treasury.treasury_research_note WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 50',[subject]),
       db.query('SELECT nickname FROM treasury.treasury_user_profile WHERE author_subject=$1',[subject]),
       db.query('SELECT id,broker_server,account_login,environment,status,challenge_nonce,challenge_expires_at,verified_at FROM treasury.treasury_mt5_connection WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 4',[subject]),
-      db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,broker_server,account_login,worker_version FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 3'),
+      db.query(`SELECT q.connection_id::text AS source_id,q.symbol,CASE WHEN q.tick_at>now()-interval '45 seconds' THEN 'connected' ELSE 'stale' END AS state,q.tick_at AS last_tick_at,q.received_at AS last_heartbeat_at,c.broker_server,c.account_login,'account-feed' AS worker_version FROM treasury.account_quote q JOIN treasury.treasury_mt5_connection c ON c.id=q.connection_id WHERE c.author_subject=$1 ORDER BY q.received_at DESC LIMIT 3`,[subject]),
     ]);
     const {rows:devices}=await db.query('SELECT id,paired_at,last_seen_at FROM treasury.treasury_mt5_device WHERE author_subject=$1 AND revoked_at IS NULL AND (paired_at IS NOT NULL OR pairing_expires_at>now()) ORDER BY created_at DESC LIMIT 20',[subject]);
+    const team=adminSubjectForRequest(req)?{members:(await db.query('SELECT subject,enabled FROM treasury.workspace_member ORDER BY added_at')).rows,invites:(await db.query('SELECT email,expires_at,redeemed_at FROM treasury.workspace_invite ORDER BY added_at DESC LIMIT 100')).rows}:null;
     const drafts=await listDrafts(db);
     const requested=query.get('strategy');
     const selected=requested==='new'?null:(list.find(s=>s.strategy_id===requested)??list[0]??null);
@@ -51,7 +52,7 @@ export async function studio(query, req) {
     const profile=profiles[0]??{nickname:'republic'};
     const draft=requested==='new'?drafts.find(d=>d.id===query.get('draft')):null;
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile,draft);
-    return renderDashboard({strategies:list,drafts,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,devices,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
+    return renderDashboard({team,strategies:list,drafts,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,devices,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');

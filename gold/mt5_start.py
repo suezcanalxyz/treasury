@@ -1,4 +1,4 @@
-"""Single MT5 demo companion. Read-only broker access; paper execution is server-side."""
+"""Single MT5 demo/live companion. Read-only broker access; paper execution is server-side."""
 import ctypes
 from ctypes import wintypes
 from datetime import datetime, timezone
@@ -53,9 +53,10 @@ def quote_packet(tick, server, now_ms):
 
 
 def account_identity(account):
-    if int(account.trade_mode) != 0:
-        raise ValueError("Select a DEMO account in MetaTrader; live orders are not supported")
-    return {"login": str(account.login), "server": str(account.server), "tradeMode": 0}
+    mode = int(account.trade_mode)
+    if mode not in (0, 2):
+        raise ValueError("Unsupported MetaTrader account type")
+    return {"login": str(account.login), "server": str(account.server), "tradeMode": mode}
 
 
 def wallet_packet(account, identity):
@@ -64,7 +65,7 @@ def wallet_packet(account, identity):
             "wallet": dict(balance=float(account.balance), equity=float(account.equity),
                            margin=float(account.margin), freeMargin=float(account.margin_free),
                            profit=float(account.profit), currency=str(account.currency),
-                           tradeMode=0, positions=len(positions) if positions is not None else None)}
+                           tradeMode=identity["tradeMode"], positions=len(positions) if positions is not None else None)}
 
 
 def paired_credential():
@@ -82,7 +83,7 @@ def paired_credential():
 
 
 def run():
-    print("SUEZ | TREASURY CONNECT - unified DEMO feed (read-only)", flush=True)
+    print("SUEZ | TREASURY CONNECT - unified DEMO / LIVE feed (read-only)", flush=True)
     credential = paired_credential()
     last_wallet = -100.0
     last_identity = None
@@ -130,11 +131,12 @@ def run():
                 status("[WAIT] Wallet online; quote stale or clock unsupported. No synthetic quotes.")
                 time.sleep(1)
                 continue
-            key = (identity["login"], identity["server"], packet["tickAt"])
+            key = (identity["login"], identity["server"], identity["tradeMode"], packet["tickAt"])
             if key != last_quote:
                 post("/api/gold/quote", {**packet, "account": identity}, credential)
                 last_quote = key
-                status("[READY] Wallet and XAUUSD submitted. Open Treasury and click Start demo.")
+                mode = "DEMO" if identity["tradeMode"] == 0 else "LIVE"
+                status("[READY] " + mode + " wallet and XAUUSD submitted. Broker orders are not enabled by this launcher.")
                 if not browser_opened:
                     webbrowser.open(ORIGIN)
                     browser_opened = True
