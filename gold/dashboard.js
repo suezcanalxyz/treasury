@@ -112,7 +112,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
      <details class="mt5-connect-details">
        <summary><span><span class="eyebrow">BROKER CONNECTION</span><strong>⌁ MetaTrader 5</strong></span><span class="muted">${mt5Connections.some(x=>x.status==='verified_readonly')?'Verified · Read-only':mt5Connections.length?'Pairing pending':'Not connected'}</span></summary>
        <div class="mt5-connect-body">
-        <p>Connect your Windows companion once. Accounts remain linked to your Suez Identity. No broker passwords are requested.</p>
+        <p>Install Treasury Connect once. It opens your existing MetaTrader terminal and keeps your demo and live wallets linked to your Suez Identity.</p><a class="small-action" href="/treasury-connect-windows.zip" download>Download Treasury Connect · Windows</a><p class="muted">Extract the ZIP and double-click Install-Treasury-Connect.cmd. Then generate your pairing code below.</p>
         <button id="device-pair" type="button" class="full">Pair device</button><div id="device-pair-result" role="status"></div>
         <p class="muted">Copy the one-time code into the companion when prompted. Expires in 10 minutes. Real order execution is disabled.</p>
         ${devices.map(d=>`<div class="mt5-account"><strong>Windows companion</strong><small>${d.paired_at?'Paired':'Pending'} · ${d.last_seen_at?esc(new Date(d.last_seen_at).toISOString()):'Not seen yet'}</small><button type="button" data-revoke-device="${esc(d.id)}">Revoke device</button></div>`).join('')}
