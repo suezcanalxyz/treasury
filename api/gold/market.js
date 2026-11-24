@@ -20,9 +20,6 @@ export default async function market(req,res){
     CASE WHEN EXISTS(SELECT 1 FROM treasury.treasury_mt5_connection c WHERE c.author_subject=$1 AND c.account_login=f.account_login AND c.broker_server=f.broker_server AND c.environment=f.environment AND c.status='verified_readonly' AND c.device_id IS NULL) THEN to_jsonb(f)->'wallet_snapshot' END AS wallet,
     to_jsonb(f)->>'wallet_observed_at' AS wallet_at FROM treasury.treasury_feed_health f ORDER BY last_heartbeat_at DESC LIMIT 1`,[subject]),
   ]);
-  const {rows:accounts}=await db.query(`SELECT c.id,c.environment,c.broker_server,c.status,right(c.account_login,4) AS account_suffix,CASE WHEN c.device_id IS NOT NULL THEN CASE WHEN d.revoked_at IS NULL AND d.paired_at IS NOT NULL AND c.wallet_observed_at>now()-interval '45 seconds' THEN 'connected' ELSE 'disconnected' END ELSE f.state END AS state,CASE WHEN c.device_id IS NOT NULL THEN c.wallet_observed_at ELSE f.last_heartbeat_at END AS last_heartbeat_at,
-    CASE WHEN c.device_id IS NOT NULL THEN CASE WHEN d.revoked_at IS NULL AND d.paired_at IS NOT NULL AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' THEN c.wallet_snapshot END WHEN c.status='verified_readonly' AND f.state='connected' AND f.last_heartbeat_at>now()-interval '45 seconds' AND (to_jsonb(f)->>'wallet_observed_at')::timestamptz>now()-interval '45 seconds' THEN to_jsonb(f)->'wallet_snapshot' END AS wallet
-    FROM treasury.treasury_mt5_connection c LEFT JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject LEFT JOIN LATERAL (SELECT * FROM treasury.treasury_feed_health f WHERE f.account_login=c.account_login AND f.broker_server=c.broker_server AND f.environment=c.environment ORDER BY f.last_heartbeat_at DESC LIMIT 1) f ON true WHERE c.author_subject=$1 AND c.status<>'revoked' ORDER BY c.created_at DESC LIMIT 20`,[subject]);
   const quote=quotes[0];
   const freshness=quote && Date.now()-new Date(quote.tick_at).getTime()<60000;
   const feed=feeds[0]||null;
@@ -42,7 +39,7 @@ export default async function market(req,res){
   if(reference?.fresh&&Number.isFinite(Date.parse(reference.updatedAt))&&!referenceHistory.some(p=>p.t===Date.parse(reference.updatedAt)))
     referenceHistory.push({t:Date.parse(reference.updatedAt),price:reference.price});
   return res.end(JSON.stringify({ok:true,displaySource:shownSource,reference,
-    referencePoints:referenceHistory,recentTicks,accounts,partial:fast,executionEnabled:false,quote:quote?{
+    referencePoints:referenceHistory,recentTicks,partial:fast,executionEnabled:false,quote:quote?{
    symbol:quote.symbol,bid:Number(quote.bid),ask:Number(quote.ask),tickAt:new Date(quote.tick_at).toISOString(),
    fresh:Boolean(freshness),ageMs:Math.max(0,Date.now()-new Date(quote.tick_at).getTime()),
   }:null,points,feed:feed?{sourceId:feed.source_id,symbol:feed.symbol,state:feed.state,
