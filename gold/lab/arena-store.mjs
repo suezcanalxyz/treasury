@@ -1,0 +1,35 @@
+import {advanceArena,arenaSelection,arenaSummary,brokerSeed,createArena} from './arena.mjs';
+const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+export async function scopeArena(db,subject){await db.query("SELECT set_config('treasury.lab_subject',$1,true)",[subject]);}
+export async function arenaConnections(db,subject){
+ const {rows}=await db.query("SELECT c.id,c.broker_server,c.wallet_observed_at,q.tick_at FROM treasury.treasury_mt5_connection c LEFT JOIN treasury.account_quote q ON q.connection_id=c.id WHERE c.author_subject=$1 AND c.environment='demo' AND c.status='verified_readonly' ORDER BY q.tick_at DESC NULLS LAST",[subject]);return rows;
+}
+export function presentArena(row){return row?{id:row.id,connectionId:row.connection_id,startedAt:row.started_at,stoppedAt:row.stopped_at,updatedAt:row.updated_at,...arenaSummary(row.state)}:null;}
+export async function startArena(db,subject,input){
+ const {connectionId,family='ALL',desk='ALL',strategy='ALL',capital}=input;
+ if(!UUID.test(connectionId||'')||!Number.isFinite(capital)||capital<100||capital>10000||Math.round(capital*100)/100!==capital)throw new RangeError('Select a demo feed and $100–10,000 per strategy');
+ const ids=arenaSelection(family,desk,strategy).map(x=>x.id);
+ const {rows:[wallet]}=await db.query("SELECT c.id,q.tick_at FROM treasury.treasury_mt5_connection c JOIN treasury.account_quote q ON q.connection_id=c.id JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' AND q.tick_at>now()-interval '45 seconds' AND q.device_id=d.id AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL",[connectionId,subject]);
+ if(!wallet)throw new RangeError('Demo connector must be online');
+ const at=Date.parse(wallet.tick_at);
+ const {rows:history}=await db.query("SELECT resolution,bar_at,open_price,high_price,low_price,close_price FROM treasury.account_candle_archive WHERE connection_id=$1 AND bar_at<$2 AND ((resolution='M1' AND bar_at>=$2::timestamptz-interval '2 days') OR (resolution='M15' AND bar_at>=$2::timestamptz-interval '7 days') OR (resolution='H1' AND bar_at>=$2::timestamptz-interval '45 days')) ORDER BY bar_at",[connectionId,new Date(at)]);
+ const state=createArena({ids,capital,at,seed:brokerSeed(history,at)});
+ const {rows:[row]}=await db.query("INSERT INTO treasury.gold_arena(author_subject,connection_id,state,started_at) VALUES($1,$2,$3,$4) ON CONFLICT (author_subject) WHERE stopped_at IS NULL DO NOTHING RETURNING *",[subject,connectionId,JSON.stringify(state),new Date(at)]);
+ if(!row)throw new RangeError('Stop the existing arena first');return presentArena(row);
+}
+// Scope and transaction are set by caller. One checkpoint per 30 seconds; process ALL
+// stored sampled quotes after the checkpoint, not just the latest quote.
+export async function advanceActiveArena(db,subject,connectionId,tick){
+ const {rows:[row]}=await db.query("SELECT * FROM treasury.gold_arena WHERE author_subject=$1 AND connection_id=$2 AND stopped_at IS NULL AND updated_at<=now()-interval '30 seconds' FOR UPDATE SKIP LOCKED",[subject,connectionId]);
+ if(!row)return false;
+ const state=row.state;
+ const {rows}=await db.query("SELECT tick_at,bid,ask FROM treasury.account_quote_history WHERE connection_id=$1 AND symbol='XAUUSD' AND tick_at>$2 AND tick_at<=$3 ORDER BY tick_at LIMIT 2500",[connectionId,new Date(state.lastTick),tick]);
+ for(const q of rows)advanceArena(state,{at:Date.parse(q.tick_at),bid:Number(q.bid),ask:Number(q.ask)});
+ if(rows.length)await db.query('UPDATE treasury.gold_arena SET state=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify(state)]);
+ return rows.length>0;
+}
+export async function stopArena(db,subject){
+ const {rows:[row]}=await db.query("UPDATE treasury.gold_arena SET stopped_at=now(),updated_at=now() WHERE author_subject=$1 AND stopped_at IS NULL RETURNING *",[subject]);
+ // Stops observations at the last checkpoint; open positions remain explicitly marked, not filled.
+ return presentArena(row);
+}
