@@ -496,3 +496,7 @@ html,body{max-width:100vw;width:100%;margin:0;overflow:hidden!important}
 .research-candidate{display:grid;grid-template-columns:auto 1fr;column-gap:5px;padding:5px 0;border-top:1px solid #354047}
 .research-candidate small{grid-column:2;color:#9eabb1}.research-candidates a{display:block;margin-top:8px;color:#d8be86}
 .news-scroll{scroll-snap-type:none!important;scroll-behavior:auto!important}
+
+#broker-session-plan .compact-switch{flex-wrap:wrap}
+#broker-session-plan .compact-switch button{flex:1 0 40%;min-width:0}
+.research-candidates form{margin:8px 0 0}.research-candidates form button{font-size:11px;padding:6px}

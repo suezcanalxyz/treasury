@@ -1,5 +1,13 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+ "Auto requires completed paper approval; fixture and experimental strategies are excluded.":"الآلي يستحقّ تجربة مكتملة ومعتمدة؛ الاستراتيجيات التجريبية مستثناة.",
+ "Gold ×5":"الذهب ×5",
+ "Experimental paper candidates · not validated.":"استراتيجيات تجريبية · مازالت موش معتمدة.",
+ "Experimental paper":"تجربة افتراضية",
+ "Choose Gold ×5 to run all five, or install them to select a subset in Basket.":"اختار الذهب ×5 باش تجرّب الخمسة، ولا ثبّتهم واختار منهم مجموعة.",
+ "Install five candidates":"ثبّت الخمسة استراتيجيات",
+ "Five experimental strategies · 0.25% risk each":"خمسة استراتيجيات تجريبية · مخاطرة 0.25% لكل وحدة",
+ "Warm-up":"تهيئة المؤشرات",
   "DEMO SESSION":"التجربة الافتراضية",
   "Basket":"مجموعة",
   "Gold research candidates":"استراتيجيات الذهب قيد البحث",

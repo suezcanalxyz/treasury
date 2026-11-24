@@ -6,7 +6,7 @@ export function closePaper(previous,settings,capital,tick){
  const p=state.position;
  if(!tick||!Number.isFinite(tick.at)||tick.at<Number(p.openedAt)||!Number.isFinite(tick.bid)||!Number.isFinite(tick.ask)||tick.bid<=0||tick.ask<tick.bid)throw new RangeError('Fresh quote required');
  const exit=p.side==='long'?tick.bid-settings.maxSlippageUsd:tick.ask+settings.maxSlippageUsd;
- const pnl=(exit-p.entry)*(p.side==='long'?1:-1)*p.ounces;
+ const pnl=(exit-p.entry)*(p.side==='long'?1:-1)*p.ounces-(settings.engine==='gold-research-v1'?.10*p.ounces:0);
  state.realized=Number(state.realized||0)+pnl;state.equity=capital+state.realized;
  state.tradeCount=Number(state.tradeCount||0)+1;state.lastExit=tick.at;state.lastTick=tick.at;
  state.trades=[{...p,exit,closedAt:tick.at,pnl,reason:'manual_stop'},...(state.trades||[])].slice(0,100);

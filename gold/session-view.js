@@ -11,7 +11,7 @@ export async function loadSession(db,subject){
  const trades=persisted.length?persisted:(st.trades||[]).map(t=>({...t,title:titles.get(t.strategy_id)||'Strategy'}));
  const groups=legs.map(l=>{
   const st=l.paper_state||{},allocated=Number(l.allocated_usd),eq=Number(st.equity??allocated),real=Number(st.realized??0);
-  return {id:l.id||l.strategy_id+':'+l.revision,slot:l.slot_number,strategyId:l.strategy_id,revision:l.revision,title:l.title,active:Boolean(l.active),capital:Number.isFinite(allocated)?allocated:null,equity:Number.isFinite(eq)?eq:null,realized:real,pnl:Number.isFinite(eq-allocated)?eq-allocated:null,tradeCount:Number(st.tradeCount||0),halted:Boolean(st.halted),rotating:row.mode==='auto'};
+  return {id:l.id||l.strategy_id+':'+l.revision,slot:l.slot_number,strategyId:l.strategy_id,revision:l.revision,title:l.title,active:Boolean(l.active),capital:Number.isFinite(allocated)?allocated:null,equity:Number.isFinite(eq)?eq:null,realized:real,pnl:Number.isFinite(eq-allocated)?eq-allocated:null,tradeCount:Number(st.tradeCount||0),halted:Boolean(st.halted),warmup:st.warmup||null,experimental:Boolean(st.research),rotating:row.mode==='auto'};
  });
  return {groups,id:row.id,connectionId:row.connection_id,stopRequested:Boolean(row.stop_requested_at),lastTick:Number(st.lastTick||0),running:!row.stopped_at,capital,equity,realized,unrealized:equity-capital-realized,pnl:equity-capital,tradeCount:Number(st.tradeCount||0),positions,trades,startedAt:row.started_at,stoppedAt:row.stopped_at};
 }

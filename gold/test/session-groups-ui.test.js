@@ -11,7 +11,7 @@ test('strategy groups retain independent allocated funds and exact P&L from pape
 test('session summary and feed metadata are above right-hand controls, five candidates are explicitly research only',()=>{
  const html=renderDashboard({sessions:[{id:'demo',capital_usd:500,started_at:'2026-11-24T17:00:00Z',paper_state:{equity:502}}]});
  const side=html.indexOf('class="sidebar right"'),counter=html.indexOf('id="desk-equity-now"'),meta=html.indexOf('class="chart-meta"'),trades=html.indexOf('class="session-trades"');
- assert.ok(side<counter&&counter<meta&&meta<trades);assert.match(html,/id="desk-equity-now">\$502\.00/);assert.match(html,/id="desk-equity-allocated">\$500\.00/);assert.match(html,/id="session-duration"/);assert.match(html,/Backtested only · not running in this demo/);for(let i=1;i<=5;i++)assert.match(html,new RegExp('GOLD-00'+i));assert.match(html,/data-broker-mode="basket"/);
+ assert.ok(side<counter&&counter<meta&&meta<trades);assert.match(html,/id="desk-equity-now">\$502\.00/);assert.match(html,/id="desk-equity-allocated">\$500\.00/);assert.match(html,/id="session-duration"/);assert.match(html,/Experimental paper candidates · not validated/);for(let i=1;i<=5;i++)assert.match(html,new RegExp('GOLD-00'+i));assert.match(html,/data-broker-mode="basket"/);
 });
 test('news display relative time and preserves machine-readable publication date',()=>{
  const date=new Date(Date.now()-7200000).toISOString();const html=renderDashboard({headlines:{items:[{title:'Test headline',url:'https://www.federalreserve.gov/',topic:'Macro',source:'Fed',publishedAt:date}]}});
