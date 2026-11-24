@@ -1,3 +1,4 @@
+import {SESSION_IDLE,RENEW_WINDOW,createRememberedSession,verifyRememberedSession,renewRememberedSession,revokeRememberedSession} from './browser-session.js';
 import {enrollInvitedMember} from './team-membership.js';
 import {database} from './store.js';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
@@ -9,6 +10,7 @@ const issuer = 'https://sqnoevmxqwbtovvuzdxf.supabase.co/auth/v1';
 const origin = 'https://treasury.suezcanal.xyz';
 const redirectUri = origin + '/api/auth/callback';
 let discovery;
+const validatedAdminRequests=new WeakSet();
 
 function settings() {
   const { TREASURY_OIDC_CLIENT_ID: clientId, TREASURY_OIDC_CLIENT_SECRET: clientSecret,
@@ -71,7 +73,8 @@ export function isTreasuryAdmin(claims, adminSubject) {
 export function adminSubjectForRequest(req) {
   try {
     const { key, adminSubject } = settings();
-    return unseal(req, session, key)?.subject === adminSubject ? adminSubject : null;
+    const payload=unseal(req,session,key);
+    return payload?.subject===adminSubject&&(!payload.remembered||validatedAdminRequests.has(req))?adminSubject:null;
   } catch {
     return false;
   }
@@ -83,11 +86,25 @@ export async function hasWorkspaceMembership(db,subject){
  return row?.enabled===true;
 }
 
-export async function workspaceSubjectForRequest(req){
+export async function workspaceSubjectForRequest(req,res){
  try{
   const {key,adminSubject}=settings();
-  const subject=unseal(req,session,key)?.subject;
-  if(subject===adminSubject)return subject;
+  const payload=unseal(req,session,key),subject=payload?.subject;
+  if(subject===adminSubject){
+   if(payload.remembered){
+    const db=database();let stored=await verifyRememberedSession(db,subject,payload.token);
+    if(!stored)return null;
+    if(res){
+     if(new Date(stored.expires_at).getTime()-Date.now()<RENEW_WINDOW*1000&&new Date(stored.expires_at)<new Date(stored.absolute_expires_at)){
+      const renewed=await renewRememberedSession(db,subject,payload.token);if(renewed)stored={...stored,...renewed};
+     }
+     const expiry=new Date(stored.expires_at).getTime();
+     if(expiry-payload.expires>60000){const seconds=Math.floor((expiry-Date.now())/1000);if(seconds>0)res.setHeader('Set-Cookie',seal(session,{subject,remembered:true,token:payload.token},key,seconds));}
+    }
+    validatedAdminRequests.add(req);
+   }
+   return subject;
+  }
   return await hasWorkspaceMembership(database(),subject)?subject:null;
  }catch{return null;}
 }
@@ -111,7 +128,7 @@ export function begin(req, res) {
       code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
       code_challenge_method: 'S256', state, nonce,
     });
-    res.setHeader('Set-Cookie', seal(transaction, { verifier, state, nonce }, config.key, 600));
+    res.setHeader('Set-Cookie', seal(transaction, { verifier, state, nonce, remember:new URL(req.url,origin).searchParams.get('remember')==='1' }, config.key, 600));
     redirect(res, authorization.href);
   });
 }
@@ -136,21 +153,22 @@ export function callback(req, res) {
       return redirect(res, '/?auth=retry');
     }
     if (!isTreasuryAdmin(claims, config.adminSubject) && !(claims?.email_verified===true && claims.sub!==config.adminSubject && (await hasWorkspaceMembership(database(),claims.sub)||await enrollInvitedMember(database(),claims)))) return redirect(res, '/?auth=denied');
-    res.setHeader('Set-Cookie', [
-      clearTransaction,
-      seal(session, { subject: claims.sub }, config.key, 1800),
-    ]);
+    const remembered=pending.remember===true&&isTreasuryAdmin(claims,config.adminSubject);
+    const token=remembered?await createRememberedSession(database(),claims.sub):null;
+    res.setHeader('Set-Cookie', [clearTransaction,seal(session,remembered?{subject:claims.sub,remembered:true,token}:{subject:claims.sub},config.key,remembered?SESSION_IDLE:1800)]);
     redirect(res, '/');
   });
 }
 
 export function logout(req, res) {
-  return handle(req, res, 'POST', () => {
+  return handle(req, res, 'POST', async () => {
     if (req.headers.origin !== origin) {
       res.statusCode = 403;
       return res.end('Richiesta non autorizzata.');
     }
     res.setHeader('Set-Cookie', [cookie(session, '', 0), cookie(transaction, '', 0)]);
+    const payload=unseal(req,session,settings().key);
+    if(payload?.remembered)await revokeRememberedSession(database(),payload.subject,payload.token);
     redirect(res, '/');
   });
 }
