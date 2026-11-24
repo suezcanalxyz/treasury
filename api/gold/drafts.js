@@ -4,7 +4,7 @@ import {saveDraft,listDrafts,readDraft,DraftConflict} from '../../gold/draft-sto
 import {draftFromForm,renderDraftForm} from '../../gold/draft-form.js';
 const origin='https://treasury.suezcanal.xyz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const page=body=>`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Treasury Drafts</title><style>body{font:16px system-ui;background:#111719;color:#eee;max-width:850px;margin:auto;padding:24px}a{color:#e6c37c}label{display:grid;gap:6px;margin:14px 0}small{color:#bbb}input,textarea,select,button{font:inherit;padding:10px;background:#20282b;color:#eee;border:1px solid #677176;border-radius:5px;box-sizing:border-box;max-width:100%}fieldset{margin:16px 0;border:1px solid #677176}button{cursor:pointer}article{border-bottom:1px solid #677176;padding:14px 0}</style><main><nav><a href="/">Treasury</a> · <a href="/api/gold/drafts">Draft library</a> · <a href="/api/gold/drafts?new=1">New draft</a></nav>${body}</main><script src="/treasury-drafts.js" defer></script></html>`;
+const page=body=>`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Treasury Drafts</title><style>body{font:16px system-ui;background:#111719;color:#eee;max-width:850px;margin:auto;padding:24px}a{color:#e6c37c}label{display:grid;gap:6px;margin:14px 0}small{color:#bbb}input,textarea,select,button{font:inherit;padding:10px;background:#20282b;color:#eee;border:1px solid #677176;border-radius:5px;box-sizing:border-box;max-width:100%}fieldset{margin:16px 0;border:1px solid #677176}button{cursor:pointer}article{border-bottom:1px solid #677176;padding:14px 0}</style><main><nav><button type="button" data-lang="en">EN</button> <button type="button" data-lang="aeb" lang="aeb">تونسي</button> · <a href="/">Treasury</a> · <a href="/api/gold/drafts" data-text>Draft library</a> · <a href="/api/gold/drafts?new=1" data-text>New draft</a> · <a href="/privacy.html" data-text>Data &amp; privacy</a></nav>${body}</main><script defer src="/treasury-text.js"></script><script defer src="/treasury-locale.js"></script><script src="/treasury-drafts.js" defer></script></html>`;
 async function readForm(req){
  if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/x-www-form-urlencoded'))throw new RangeError('Form encoding');
  if(req.body!==undefined){const raw=typeof req.body==='string'?req.body:new URLSearchParams(req.body).toString();if(Buffer.byteLength(raw)>512000)throw new RangeError('Form too large');return new URLSearchParams(raw);}
@@ -14,9 +14,9 @@ export function makeDraftHandler({authenticate=workspaceSubjectForRequest,db=dat
  return async function drafts(req,res){
  securityHeaders(res);res.setHeader('Content-Type','text/html; charset=utf-8');
  const actor=await authenticate(req);
- if(!actor){res.statusCode=403;return res.end(page('<h1>Access denied</h1>'));}
+ if(!actor){res.statusCode=403;return res.end(page('<h1 data-text>Access denied</h1>'));}
  if(!['GET','POST'].includes(req.method)){res.statusCode=405;res.setHeader('Allow','GET, POST');return res.end();}
- if(req.method==='POST'&&req.headers.origin!==origin){res.statusCode=403;return res.end(page('<h1>Access denied</h1>'));}
+ if(req.method==='POST'&&req.headers.origin!==origin){res.statusCode=403;return res.end(page('<h1 data-text>Access denied</h1>'));}
  try{
  const pool=db();
  if(req.method==='POST'){
@@ -28,14 +28,14 @@ export function makeDraftHandler({authenticate=workspaceSubjectForRequest,db=dat
  if(query.has('new'))return res.end(page(renderDraftForm()));
  if(query.has('id')){
  const record=await readDraft(pool,query.get('id'));
- if(!record){res.statusCode=404;return res.end(page('<h1>Draft not found</h1>'));}
+ if(!record){res.statusCode=404;return res.end(page('<h1 data-text>Draft not found</h1>'));}
  const head=record.revisions[0];
  if(query.get('format')==='json'){res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="strategy-'+record.id+'-r'+head.revision+'.json"');return res.end(JSON.stringify({schemaVersion:1,id:record.id,status:'DRAFTED',revision:head.revision,createdAt:head.created_at,payload:head.payload},null,2));}
- return res.end(page('<p>Saved in database · DRAFTED · Revision '+esc(head.revision)+' · <a href="/api/gold/drafts?id='+esc(record.id)+'&amp;format=json" download>Download JSON</a></p>'+renderDraftForm(head.payload,{id:record.id,revision:head.revision})+'<h2>Revision history</h2>'+record.revisions.map(r=>'<details><summary>Revision '+esc(r.revision)+' · '+esc(r.author_subject)+' · '+esc(r.created_at)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.payload,null,2))+'</pre></details>').join('')));
+ return res.end(page('<p>Saved in database · DRAFTED · Revision '+esc(head.revision)+' · <a href="/api/gold/drafts?id='+esc(record.id)+'&amp;format=json" download data-text>Download JSON</a></p>'+renderDraftForm(head.payload,{id:record.id,revision:head.revision})+'<h2 data-text>Revision history</h2>'+record.revisions.map(r=>'<details><summary>Revision '+esc(r.revision)+' · '+esc(r.author_subject)+' · '+esc(r.created_at)+'</summary><pre style="white-space:pre-wrap">'+esc(JSON.stringify(r.payload,null,2))+'</pre></details>').join('')));
  }
  const rows=await listDrafts(pool);
- return res.end(page('<h1>Strategy drafts</h1><p>Research only. No orders or automatic development.</p>'+rows.map(r=>'<article><a href="/api/gold/drafts?id='+encodeURIComponent(r.id)+'">'+esc(r.payload.title)+'</a><p>DRAFTED · Revision '+esc(r.current_revision)+' · '+esc(r.author_subject)+'</p></article>').join('')));
- }catch(e){res.statusCode=e instanceof DraftConflict?409:e instanceof RangeError?400:503;return res.end(page('<h1>'+ (res.statusCode===409?'Draft changed. Return to the library and compare revisions before saving.':res.statusCode===400?'Invalid form or parameters.':'Draft archive unavailable.')+'</h1><p>Your browser may retain the submitted values when you go back.</p>'));}
+ return res.end(page('<h1 data-text>Strategy drafts</h1><p data-text>Research only. No orders or automatic development.</p>'+rows.map(r=>'<article><a href="/api/gold/drafts?id='+encodeURIComponent(r.id)+'">'+esc(r.payload.title)+'</a><p>DRAFTED · Revision '+esc(r.current_revision)+' · '+esc(r.author_subject)+'</p></article>').join('')));
+ }catch(e){res.statusCode=e instanceof DraftConflict?409:e instanceof RangeError?400:503;return res.end(page('<h1>'+ (res.statusCode===409?'Draft changed. Return to the library and compare revisions before saving.':res.statusCode===400?'Invalid form or parameters.':'Draft archive unavailable.')+'</h1><p data-text>Your browser may retain the submitted values when you go back.</p>'));}
  };
 }
 export default makeDraftHandler();
