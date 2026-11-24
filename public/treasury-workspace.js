@@ -233,19 +233,21 @@
       const fd=new FormData(noteForm);
       const payload=Object.fromEntries(fd.entries());payload.action='annotate';
       button.disabled=true;status.textContent='Saving…';
-      try{await postResearch(payload);status.textContent='Saved. Updating chart…';location.reload();}
+      try{const saved=await postResearch(payload);window.dispatchEvent(new CustomEvent('treasury:annotation',{detail:{id:saved.id,t:Date.parse(payload.tick_at),price:Number(payload.price),kind:payload.kind,note:payload.note}}));status.textContent='Saved to database';noteForm.elements.note.value='';document.getElementById('chart-note-dialog')?.close();button.disabled=false;}
       catch(error){status.textContent=error.message;button.disabled=false;}
     });
   }
   function openChartNote(point){
     if(!noteForm)return;
     noteForm.hidden=false;
+    document.getElementById('chart-note-dialog')?.showModal();
+    document.getElementById('annotation-status').textContent='';
     noteForm.elements.tick_at.value=new Date(point.t).toISOString();
     noteForm.elements.price.value=String(point.price);
     const label=document.getElementById('annotation-anchor');
     label.textContent=new Date(point.t).toLocaleString('en-GB',{timeZone:'UTC'})+' UTC · $'+point.price.toFixed(2);
     noteForm.elements.note.focus();
-    noteForm.scrollIntoView({behavior:'smooth',block:'nearest'});
+    
   }
   window.TreasuryOpenChartNote=openChartNote;
 
