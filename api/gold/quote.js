@@ -1,3 +1,4 @@
+import {appendTrade,portfolioState,stopSession} from '../../gold/paper-ledger.js';
 import { authorizedFeed,validateTick,readJsonBody } from '../../gold/feed-policy.js';
 import {persistMinuteCandles} from '../../gold/minute-candles.js';
 import { securityHeaders } from '../../gold/auth.js';
@@ -58,9 +59,11 @@ export default async function ingestQuote(req, res) {
       }
       // The simulation is a separate transaction: a strategy failure cannot erase an authentic quote.
       await db.query('BEGIN');
+      if(device&&!await authorizeAccountFeed(db,credential,identity)){await db.query('ROLLBACK');res.statusCode=403;return res.end();}
       const { rows: [demo] } = await db.query(
-        `SELECT id,capital_usd,paper_state,mode,pool_ids,max_legs,author_subject,started_at FROM treasury.treasury_demo WHERE stopped_at IS NULL AND started_at <= $1 AND market_source='live_quote' AND (($2::uuid IS NOT NULL AND connection_id=$2 AND author_subject=$3) OR ($2::uuid IS NULL AND connection_id IS NULL)) FOR UPDATE`, [tick,device?.connection_id||null,device?.author_subject||null],
+        `SELECT * FROM treasury.treasury_demo WHERE stopped_at IS NULL AND started_at <= $1 AND market_source='live_quote' AND (($2::uuid IS NOT NULL AND connection_id=$2 AND author_subject=$3) OR ($2::uuid IS NULL AND connection_id IS NULL)) FOR UPDATE`, [tick,device?.connection_id||null,device?.author_subject||null],
       );
+      if(demo?.stop_requested_at){await stopSession(db,demo,{at:tick.getTime(),bid,ask});await db.query('COMMIT');res.statusCode=204;return res.end();}
       if(demo){
         const {rows:legs}=await db.query(
           'SELECT l.*,s.title,s.settings FROM treasury.treasury_demo_leg l JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) WHERE l.demo_id=$1 ORDER BY l.slot_number FOR UPDATE OF l',[demo.id]);
@@ -133,6 +136,7 @@ export default async function ingestQuote(req, res) {
           const state=advancePaper(leg.paper_state,leg.settings,Number(leg.allocated_usd),
             {at:tick.getTime(),bid,ask,symbol});
           if(state.lastTick && state.lastTick!==leg.paper_state?.lastTick){
+            if(state.tradeCount>Number(leg.paper_state?.tradeCount||0))await appendTrade(db,demo,leg,state.trades[0]);
             await db.query('UPDATE treasury.treasury_demo_leg SET paper_state=$2 WHERE id=$1',[leg.id,JSON.stringify(state)]);
           }
           leg.paper_state=state;results.push(leg);
@@ -155,20 +159,11 @@ export default async function ingestQuote(req, res) {
           const {rows:[original]}=await db.query('SELECT settings FROM treasury.treasury_strategy_revision WHERE strategy_id=(SELECT strategy_id FROM treasury.treasury_demo WHERE id=$1) AND revision=(SELECT revision FROM treasury.treasury_demo WHERE id=$1)',[demo.id]);
           if(original){
             const state=advancePaper(demo.paper_state,original.settings,Number(demo.capital_usd),{at:tick.getTime(),bid,ask,symbol});
+            if(state.tradeCount>Number(demo.paper_state?.tradeCount||0))await appendTrade(db,demo,demo,state.trades[0]);
             await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1',[demo.id,JSON.stringify(state)]);
           }
         }else{
-          const portfolio={equity:Number(demo.capital_usd)-results.reduce((sum,l)=>sum+Number(l.allocated_usd),0),realized:0,tradeCount:0,trades:[],positions:[],mode:demo.mode};
-          for(const leg of results){
-            const st=leg.paper_state||{};
-            portfolio.equity+=Number(st.equity ?? leg.allocated_usd);
-            portfolio.realized+=Number(st.realized||0);
-            portfolio.tradeCount+=Number(st.tradeCount||0);
-            if(st.position)portfolio.positions.push({strategy_id:leg.strategy_id,revision:leg.revision,...st.position});
-            portfolio.trades.push(...(Array.isArray(st.trades)?st.trades.map(t=>({...t,strategy_id:t.strategy_id||leg.strategy_id})):[]));
-          }
-          portfolio.trades.sort((a,b)=>Number(b.closedAt)-Number(a.closedAt));
-          portfolio.trades=portfolio.trades.slice(0,100);
+          const portfolio=portfolioState(demo,results);
           await db.query('UPDATE treasury.treasury_demo SET paper_state=$2 WHERE id=$1',[demo.id,JSON.stringify(portfolio)]);
         }
       }
