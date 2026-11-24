@@ -23,5 +23,5 @@ test('single control center: switch in header, single start, one catalog with ed
  const html=renderDashboard({});assert.equal((html.match(/>Start demo</g)||[]).length,1);assert.equal((html.match(/>Stop demo</g)||[]).length,1);
  assert.ok(html.indexOf('data-account-mode="demo"')<html.indexOf('</header>'));
  assert.match(html,/id="observation-image" type="file"/);assert.match(html,/id="observation-note"/);assert.doesNotMatch(html,/id="prompt-form"|id="portfolio-start-form"|id="broker-strategy"|href="\/gold-arena.html"/);
- const js=readFileSync(new URL('../../public/treasury-library.js',import.meta.url),'utf8');assert.match(js,/edit.onclick=\(\)=>openStrategy\(s.id\)/);assert.match(js,/action:'save_observation'/);assert.match(js,/createImageBitmap/);assert.match(js,/mode\(\)==='demo'/);
+ const js=readFileSync(new URL('../../public/treasury-library.js',import.meta.url),'utf8');assert.match(js,/edit.onclick=\(\)=>openStrategy\(s.id\)/);assert.match(js,/action:'save_research'/);assert.match(js,/createImageBitmap/);assert.match(js,/mode\(\)==='demo'/);
 });

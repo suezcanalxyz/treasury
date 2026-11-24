@@ -20,5 +20,5 @@ test('news display relative time and preserves machine-readable publication date
 });
 test('Unified research demo and builder are available directly on dashboard',()=>{
  const html=renderDashboard({});assert.match(html,/id="research-start"/);assert.match(html,/id="research-options"/);assert.match(html,/id="library-builder"/);assert.match(html,/id="library-review-form"/);assert.match(html,/treasury-library.js/);assert.doesNotMatch(html,/href="\/gold-arena.html"/);
- const js=readFileSync(new URL('../../public/treasury-library.js',import.meta.url),'utf8');assert.match(js,/action:'start'/);assert.match(js,/ids:\[\.\.\.selected\]/);assert.match(js,/action:'save_revision'/);assert.match(js,/action:'review'/);
+ const js=readFileSync(new URL('../../public/treasury-library.js',import.meta.url),'utf8');assert.match(js,/action:'start'/);assert.match(js,/ids:\[\.\.\.selected\]/);assert.match(js,/action:'save_research'/);assert.match(js,/action:'review'/);
 });

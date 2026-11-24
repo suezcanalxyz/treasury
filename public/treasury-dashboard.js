@@ -186,7 +186,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
       if(headerPrice)headerPrice.textContent=text;
       if(chartPrice)chartPrice.textContent=text;
       if(bidAsk)bidAsk.textContent=historical?tr('Last recorded broker price · stale'):brokerFresh?`${tr('Broker bid')} ${usd(quote.bid)} · ${tr('ask')} ${usd(quote.ask)}`:tr(refFresh?'Indicative USD / troy oz · no broker bid/ask':'Price unavailable');
-      const stamp=brokerFresh?quote.tickAt:historical?new Date(last.t).toISOString():refFresh?ref.updatedAt:null;
+      const stamp=brokerFresh?quote.tickAt:historical?(quote?.tickAt||new Date(last.t).toISOString()):refFresh?ref.updatedAt:null;
       if(tick)tick.textContent=stamp?stamp.slice(0,19).replace('T',' ')+' UTC':'—';
       if(status){status.textContent=tr(historical?'BROKER HISTORY · STALE':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE');status.className='status '+(brokerFresh?'positive':refFresh?'neutral':'negative');}
       const source=document.getElementById('gold-source-label');

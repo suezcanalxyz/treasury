@@ -1,3 +1,4 @@
+import {saveResearch} from '../../gold/lab/strategy-research.mjs';
 import {loadSession} from '../../gold/session-view.js';
 import {saveObservation,listObservations,getObservation} from '../../gold/lab/observations.mjs';
 import {listDrafts,readDraft,saveDraft,DraftConflict} from '../../gold/draft-store.js';
@@ -21,10 +22,10 @@ export default async function handler(req,res){
   let payload;
   if(req.method==='GET'){
    const query=new URL(req.url||'/api/gold/arena',ORIGIN).searchParams;
-   if(query.has('observation')||query.has('image')){
-    const r=await getObservation(db,query.get('observation')||query.get('image'));await db.query('COMMIT');
+   if(query.has('observation')||query.has('image')||query.has('file')){
+    const r=await getObservation(db,query.get('observation')||query.get('image')||query.get('file'));await db.query('COMMIT');
     if(!r)return send(res,404,{ok:false,error:'Observation not found'});
-    if(query.has('image')){const x=r.payload.screenshot;if(!x)return send(res,404,{ok:false,error:'No image'});res.setHeader('Content-Type','image/jpeg');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, no-store');res.statusCode=200;return res.end(Buffer.from(x.base64,'base64'));}
+    if(query.has('image')||query.has('file')){const index=Number(query.get('index')||0),x=query.has('file')?r.payload.files?.[index]:r.payload.files?.[index]?.mime==='image/jpeg'?r.payload.files[index]:r.payload.screenshot;if(!x)return send(res,404,{ok:false,error:'No image'});res.setHeader('Content-Type',query.has('file')?'application/octet-stream':'image/jpeg');if(query.has('file'))res.setHeader('Content-Disposition','attachment');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, no-store');res.statusCode=200;return res.end(Buffer.from(x.base64,'base64'));}
     return send(res,200,{ok:true,observation:r});
    }
    if(query.has('observations')){const observations=await listObservations(db,query.get('observations')||null);await db.query('COMMIT');return send(res,200,{ok:true,observations});}
@@ -43,6 +44,7 @@ export default async function handler(req,res){
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
    else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
    else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}
+   else if(b.action==='save_research')payload={research:await saveResearch(db,subject,b)};
    else if(b.action==='save_observation')payload={observation:await saveObservation(db,subject,b.observation)};
    else if(b.action==='library_detail')payload={detail:await libraryDetail(db,b.strategyId,subject)};
    else if(b.action==='save_revision')payload={definition:await saveLibraryRevision(db,subject,b)};
