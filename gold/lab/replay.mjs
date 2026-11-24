@@ -35,7 +35,10 @@ let previous=null,first=null,last=null,n=0,inRange=0,spreadTotal=0,baseline=null
 let maxGap=0,firstAsk=null,lastBid=null;
 const reaction=events.filter(e=>e.scheduledAt>=from&&e.scheduledAt<to).map(e=>({event:e,pre:null,samples:{},max:null,min:null,maxSpread:0}));
 const activeReaction=()=>reaction.filter(r=>last>=r.event.scheduledAt-60*60000&&last<=r.event.scheduledAt+60*60000);
-const stream=createReadStream(input).pipe(createGunzip());
+const archiveHash=createHash('sha256');
+const rawTicks=createReadStream(input);
+rawTicks.on('data',chunk=>archiveHash.update(chunk));
+const stream=rawTicks.pipe(createGunzip());
 for await(const line of createInterface({input:stream,crlfDelay:Infinity})){
  const q=JSON.parse(line);
  if(![q.at,q.bid,q.ask].every(Number.isFinite)||q.bid<=0||q.ask<q.bid||(previous!=null&&q.at<previous))throw Error('Invalid or unsorted tick');
@@ -55,12 +58,15 @@ for await(const line of createInterface({input:stream,crlfDelay:Infinity})){
   for(const m of [1,5,15,30,60])if(dt>=m*60000&&dt<=m*60000+60000&&!r.samples[m])r.samples[m]={at:q.at,mid};
  }
 }
+const archiveSha256=archiveHash.digest('hex');
+if(manifest.source==='mt5'&&(!/^[a-f0-9]{64}$/.test(manifest.archiveSha256||'')||archiveSha256!==manifest.archiveSha256))throw Error('MT5 archive checksum mismatch or missing');
+if(manifest.archiveSha256&&archiveSha256!==manifest.archiveSha256)throw Error('Archive checksum mismatch');
 if(!inRange)throw Error('No ticks in requested test interval');
 const manifestCount=manifest.hours.reduce((s,h)=>s+Number(h.ticks||0),0);
 if(n!==manifestCount)throw Error('Exported tick count does not match manifest');
 const missing=manifest.hours.filter(h=>h.status!=='ok');
 const result={schema:1,source:manifest.source,symbol:'XAUUSD',from,to,
- manifestSha256:createHash('sha256').update(rawManifest).digest('hex'),coverage:{first,last,ticks:n,inRange,missingHours:missing.length,errorHours:missing.filter(h=>h.status==='error').length,maxGapMs:maxGap,avgSpread:spreadTotal/inRange},
+ archiveSha256,manifestSha256:createHash('sha256').update(rawManifest).digest('hex'),coverage:{first,last,ticks:n,inRange,missingHours:missing.length,errorHours:missing.filter(h=>h.status==='error').length,maxGapMs:maxGap,avgSpread:spreadTotal/inRange},
  calendar:{verified:Boolean(verified),eventCount:events.length},
  draft:draft?{id:draft.id||null,sha256:createHash('sha256').update(readFileSync(opt('draft'))).digest('hex')}:null,
  benchmark:{cashReturnPct:0,goldBuyHoldReturnPct:100*(lastBid-firstAsk)/firstAsk},
