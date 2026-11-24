@@ -70,7 +70,7 @@
     put('wallet-launch-status','Confirm the browser prompt. If nothing opens, expand the installation section.');
     document.getElementById('wallet-setup')?.setAttribute('open','');
   });
-  if(location.hash==='#mt5-connect')openWalletDialog();
+  if(location.hash==='#mt5-connect'){openWalletDialog();document.getElementById('wallet-pairing')?.setAttribute('open','');}
   const installerCommand = `& {
     $ErrorActionPreference = "Stop"
     $Setup = Join-Path $env:TEMP ("TreasuryConnect-" + [guid]::NewGuid() + ".ps1")
@@ -102,7 +102,7 @@
     const reconnect=document.getElementById('wallet-reconnect');if(reconnect)reconnect.textContent=w&&activeWallet?.feed_ready?'Open Treasury Connect':'Connect / open Treasury Connect';
     const connected=activeWallet?.status==='verified_readonly'&&activeWallet.state==='connected'&&Date.now()-Date.parse(activeWallet.last_heartbeat_at)<45000;
     put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':'Feed waiting'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Offline':activeWallet?.status==='awaiting_bridge'?'Pairing':'Connect wallet');
-    document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected));
+    document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected&&activeWallet?.feed_ready));
     put('wallet-total-balance',fmt(w?.balance));
     put('broker-currency',w?'('+w.currency+')':accountMode==='demo'?'(virtual USD)':'(account currency)');
     const n=Number(allocation?.value);
