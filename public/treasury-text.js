@@ -284,5 +284,15 @@ window.TreasuryTranslations = Object.freeze({
   "SHORT": "بيع",
   "stop_loss": "وقف الخسارة",
   "take_profit": "جني الربح",
-  "manual_stop": "إيقاف يدوي"
+  "manual_stop": "إيقاف يدوي",
+  "1. Copy the prompt. It installs and starts Treasury Connect automatically.": "1. انسخ أمر التثبيت. يثبّت ويشغّل Treasury Connect وحده.",
+  "Open PowerShell": "كيفاش تفتح PowerShell",
+  "On your Windows computer:": "على جهاز Windows متاعك:",
+  "Press Windows + R to open Run.": "اضغط Windows + R باش تفتح Run.",
+  "Type the following command and press Enter:": "اكتب الأمر هذا واضغط Enter:",
+  "Paste the copied setup command with Ctrl + V, then press Enter.": "حطّ أمر التثبيت اللي نسختو بـ Ctrl + V، وبعد اضغط Enter.",
+  "Use a normal PowerShell window, not administrator mode. Keep MetaTrader open and signed in. If the installer asks for permission to install Python, review and confirm the Windows prompt.": "استعمل PowerShell عادي، موش بصلاحيات المسؤول. خلّي MetaTrader محلول وحسابك متّصل. كان التثبيت يطلب موافقة لتثبيت Python، راجع رسالة Windows ووافق.",
+  "When Treasury Connect asks for a code, return here and select Pair device. Keep the terminal open while using Treasury.": "كي يطلب Treasury Connect الكود، ارجع لهنا واضغط ربط الجهاز. خلّي الطرفية محلولة وقت تستعمل Treasury.",
+  "For security, websites cannot directly start PowerShell on an unconfigured computer. The connector requires Windows x64.": "للأمان، الموقع ما ينجمش يفتح PowerShell مباشرة على جهاز موش مهيّأ. البرنامج يستحق Windows x64.",
+  "Copy the selected command with Ctrl + C, then follow the PowerShell instructions.": "انسخ الأمر المحدّد بـ Ctrl + C، وبعد اتبع تعليمات PowerShell."
 });
