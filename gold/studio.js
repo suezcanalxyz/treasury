@@ -1,7 +1,7 @@
 import {listDrafts} from './draft-store.js';
 import { database, parameters } from './store.js';
 import { renderDashboard } from './dashboard.js';
-import { workspaceSubjectForRequest } from './auth.js';
+import { workspaceSubjectForRequest,adminSubjectForRequest } from './auth.js';
 import {getGoldReference,persistGoldReference,loadGoldReferenceHistory} from './reference-gold.js';
 import {getMacroHeadlines} from './market-headlines.js';
 
@@ -14,7 +14,7 @@ function textarea(name, label, value, max = 8000) {
 }
 
 export async function studio(query, req) {
-  const notices=new Map([['feed-not-ready','Connect a demo wallet and fresh XAUUSD feed before starting'],['preset','Paper baseline installed · technical fixture only'],['approved','Strategy approved for paper testing'],['approval-pending','Approval requires completed positive paper evidence with at least 10 closed trades and no open exposure'],['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
+  const notices=new Map([['team-updated','Treasury membership updated'],['stopping','Stop requested · waiting for a fresh quote to close virtual positions'],['feed-not-ready','Connect a demo wallet and fresh XAUUSD feed before starting'],['preset','Paper baseline installed · technical fixture only'],['approved','Strategy approved for paper testing'],['approval-pending','Approval requires completed positive paper evidence with at least 10 closed trades and no open exposure'],['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
   const upstream=Promise.all([getGoldReference(),getMacroHeadlines()]);
   try {
     const db=database();
@@ -30,6 +30,7 @@ export async function studio(query, req) {
       db.query(`SELECT q.connection_id::text AS source_id,q.symbol,CASE WHEN q.tick_at>now()-interval '45 seconds' THEN 'connected' ELSE 'stale' END AS state,q.tick_at AS last_tick_at,q.received_at AS last_heartbeat_at,c.broker_server,c.account_login,'account-feed' AS worker_version FROM treasury.account_quote q JOIN treasury.treasury_mt5_connection c ON c.id=q.connection_id WHERE c.author_subject=$1 ORDER BY q.received_at DESC LIMIT 3`,[subject]),
     ]);
     const {rows:devices}=await db.query('SELECT id,paired_at,last_seen_at FROM treasury.treasury_mt5_device WHERE author_subject=$1 AND revoked_at IS NULL AND (paired_at IS NOT NULL OR pairing_expires_at>now()) ORDER BY created_at DESC LIMIT 20',[subject]);
+    const team=adminSubjectForRequest(req)?{members:(await db.query('SELECT subject,enabled FROM treasury.workspace_member ORDER BY added_at')).rows,invites:(await db.query('SELECT email,expires_at,redeemed_at FROM treasury.workspace_invite ORDER BY added_at DESC LIMIT 100')).rows}:null;
     const drafts=await listDrafts(db);
     const requested=query.get('strategy');
     const selected=requested==='new'?null:(list.find(s=>s.strategy_id===requested)??list[0]??null);
@@ -51,7 +52,7 @@ export async function studio(query, req) {
     const profile=profiles[0]??{nickname:'republic'};
     const draft=requested==='new'?drafts.find(d=>d.id===query.get('draft')):null;
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile,draft);
-    return renderDashboard({strategies:list,drafts,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,devices,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
+    return renderDashboard({team,strategies:list,drafts,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,devices,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');
