@@ -13,11 +13,13 @@
   function aggregate(){
     const buckets=new Map();
     const referenceMode=data.displaySource==='reference';
-    const observations=referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(data.points||[]).map(p=>({t:p.t,mid:(p.bid+p.ask)/2}));
+    const observations=referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(data.points||[]).map(p=>({t:p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
     for(const p of observations){
       if(!Number.isFinite(p.t)||!Number.isFinite(p.mid))continue;
       const ts=Math.floor(p.t/(timeframe*60000))*timeframe*60000;
-      buckets.set(ts,{t:ts,observedAt:p.t,mid:p.mid,low:p.mid,high:p.mid});
+      const b=buckets.get(ts); const lo=Number.isFinite(p.low)?p.low:p.mid,hi=Number.isFinite(p.high)?p.high:p.mid;
+      if(b){b.low=Math.min(b.low,lo);b.high=Math.max(b.high,hi);b.mid=p.mid;b.observedAt=p.t;}
+      else buckets.set(ts,{t:ts,observedAt:p.t,mid:p.mid,open:Number.isFinite(p.open)?p.open:p.mid,low:lo,high:hi});
     }
     return [...buckets.values()].sort((a,b)=>a.t-b.t).slice(-280);
   }
@@ -39,7 +41,7 @@
       return;
     }
     const fast=ma(bars,Math.max(2,Math.round(Number(data.fast)||10))),slow=ma(bars,Math.max(3,Math.round(Number(data.slow)||30)));
-    const vals=[...bars.map(b=>b.mid),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
+    const vals=[...bars.flatMap(b=>[b.low,b.high]),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
     let min=Math.min(...vals),max=Math.max(...vals),margin=Math.max(.2,(max-min)*.15);min-=margin;max+=margin;
     const x=i=>pad.l+pw*i/(bars.length-1),y=v=>pad.t+ph-(v-min)/(max-min)*ph;
     for(let i=0;i<=5;i++){
@@ -55,7 +57,7 @@
     const prices=bars.map(b=>b.mid);
     ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(bars.length-1),pad.t+ph);ctx.lineTo(x(0),pad.t+ph);ctx.closePath();
     const fill=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);fill.addColorStop(0,'rgba(211,172,96,.14)');fill.addColorStop(1,'rgba(211,172,96,0)');ctx.fillStyle=fill;ctx.fill();
-    plot(prices,gold,2);plot(fast,blue,1.4);plot(slow,violet,1.4);
+    if(data.displaySource==='broker'){const cw=Math.max(1,Math.min(12,pw/bars.length*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);plot(fast,blue,1.4);plot(slow,violet,1.4);
     // Show only markers supported by the currently visible quote history.
     for(const mark of data.trades||[]){
       if(!Number.isFinite(mark.t)||!Number.isFinite(mark.price))continue;
@@ -151,7 +153,7 @@
   }
   window.addEventListener('treasury:workspace-view',()=>{if(canvas.offsetParent)draw();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMarket();});
-  setInterval(refreshMarket,5000);
+  setInterval(refreshMarket,2000);
   refreshMarket();
   draw();
 })();

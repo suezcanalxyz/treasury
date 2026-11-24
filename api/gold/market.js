@@ -17,7 +17,7 @@ export default async function market(req,res){
     console.warn('Reference history write unavailable',error?.code||error?.name));
   const [{rows:quotes},{rows:history},{rows:feeds},referenceHistory]=await Promise.all([
    db.query('SELECT symbol,bid,ask,tick_at,received_at FROM treasury.treasury_gold_quote WHERE singleton=true'),
-   db.query('SELECT symbol,last_bid AS bid,last_ask AS ask,last_tick_at AS tick_at FROM (SELECT symbol,last_bid,last_ask,last_tick_at FROM treasury.treasury_gold_candle_1m WHERE bucket>now()-interval \'7 days\' ORDER BY bucket DESC LIMIT 500) AS recent ORDER BY last_tick_at ASC'),
+   db.query('SELECT symbol,last_bid AS bid,last_ask AS ask,last_tick_at AS tick_at,open_mid,high_mid,low_mid,close_mid FROM (SELECT symbol,last_bid,last_ask,last_tick_at,open_mid,high_mid,low_mid,close_mid FROM treasury.treasury_gold_candle_1m WHERE bucket>now()-interval \'7 days\' ORDER BY bucket DESC LIMIT 500) AS recent ORDER BY last_tick_at ASC'),
    db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,environment FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 1'),
    loadGoldReferenceHistory(db),
   ]);
@@ -25,7 +25,7 @@ export default async function market(req,res){
   const freshness=quote && Date.now()-new Date(quote.tick_at).getTime()<60000;
   const feed=feeds[0]||null;
   const heartbeatFresh=Boolean(feed?.last_heartbeat_at&&Date.now()-new Date(feed.last_heartbeat_at).getTime()<45000);
-  const points=history.map(x=>({t:new Date(x.tick_at).getTime(),bid:Number(x.bid),ask:Number(x.ask)}))
+  const points=history.map(x=>({t:new Date(x.tick_at).getTime(),bid:Number(x.bid),ask:Number(x.ask),open:Number(x.open_mid),high:Number(x.high_mid),low:Number(x.low_mid),close:Number(x.close_mid)}))
     .filter(x=>Number.isFinite(x.t)&&Number.isFinite(x.bid)&&Number.isFinite(x.ask)&&x.bid>0&&x.ask>=x.bid);
   const executable=Boolean(quote&&freshness&&heartbeatFresh&&feed?.state==='connected');
   const shownSource=executable?'broker':reference?.fresh?'reference':'none';
