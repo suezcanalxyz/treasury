@@ -62,8 +62,8 @@ export function advancePaper(previous, settings, capital, tick, now = Date.now()
     const riskBudget = Math.max(0, state.equity) * settings.riskPct / 100;
     const riskOunces = riskBudget / (stopDistance + settings.maxSlippageUsd);
     const affordableOunces = Math.max(0, state.equity) / (ask + settings.maxSlippageUsd);
-    const ounces = Math.floor(Math.min(riskOunces, affordableOunces, settings.maxLots * LOT_OUNCES));
-    if (ounces >= 1) {
+    const ounces = Math.floor(Math.min(riskOunces, affordableOunces, settings.maxLots * LOT_OUNCES)*1000+1e-9)/1000;
+    if (ounces >= 0.001) {
       state.position = {
         side: up ? 'long' : 'short', ounces,
         entry: up ? ask + settings.maxSlippageUsd : bid - settings.maxSlippageUsd,

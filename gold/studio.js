@@ -1,3 +1,4 @@
+import {listDrafts} from './draft-store.js';
 import { database, parameters } from './store.js';
 import { renderDashboard } from './dashboard.js';
 import { adminSubjectForRequest } from './auth.js';
@@ -13,13 +14,13 @@ function textarea(name, label, value, max = 8000) {
 }
 
 export async function studio(query, req) {
-  const notices=new Map([['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
+  const notices=new Map([['preset','Paper baseline installed · technical fixture only'],['approved','Strategy approved for paper testing'],['approval-pending','Approval requires completed positive paper evidence with at least 10 closed trades and no open exposure'],['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
   const upstream=Promise.all([getGoldReference(),getMacroHeadlines()]);
   try {
     const db=database();
     const subject=adminSubjectForRequest(req);
     const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes},{rows:profiles},{rows:mt5Connections},{rows:feedSources}]=await Promise.all([
-      db.query('SELECT DISTINCT ON (strategy_id) * FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC LIMIT 100',[subject]),
+      db.query(`SELECT DISTINCT ON (s.strategy_id) s.*,a.evidence AS approval_evidence FROM treasury.treasury_strategy_revision s LEFT JOIN treasury.strategy_paper_approval a ON a.strategy_id=s.strategy_id AND a.revision=s.revision AND a.author_subject=s.author_subject WHERE s.author_subject=$1 ORDER BY s.strategy_id,s.revision DESC LIMIT 100`,[subject]),
       db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
       db.query('SELECT * FROM treasury.treasury_gold_quote WHERE singleton'),
       db.query('SELECT symbol,bucket,open_mid,high_mid,low_mid,close_mid,last_bid AS bid,last_ask AS ask,last_tick_at AS tick_at FROM (SELECT symbol,bucket,open_mid,high_mid,low_mid,close_mid,last_bid,last_ask,last_tick_at FROM treasury.treasury_gold_candle_1m WHERE bucket>now()-interval \'7 days\' ORDER BY bucket DESC LIMIT 500) x ORDER BY last_tick_at ASC'),
@@ -29,6 +30,7 @@ export async function studio(query, req) {
       db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,broker_server,account_login,worker_version FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 3'),
     ]);
     const {rows:devices}=await db.query('SELECT id,paired_at,last_seen_at FROM treasury.treasury_mt5_device WHERE author_subject=$1 AND revoked_at IS NULL AND (paired_at IS NOT NULL OR pairing_expires_at>now()) ORDER BY created_at DESC LIMIT 20',[subject]);
+    const drafts=await listDrafts(db);
     const requested=query.get('strategy');
     const selected=requested==='new'?null:(list.find(s=>s.strategy_id===requested)??list[0]??null);
     const {rows:history}=selected?await db.query('SELECT * FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 AND author_subject=$2 ORDER BY revision DESC LIMIT 100',[selected.strategy_id,subject]):{rows:[]};
@@ -47,8 +49,9 @@ export async function studio(query, req) {
     if(reference?.fresh)await persistGoldReference(db,reference).catch(()=>{});
     const referencePoints=await loadGoldReferenceHistory(db).catch(()=>[]);
     const profile=profiles[0]??{nickname:'republic'};
-    const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile);
-    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,devices,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
+    const draft=requested==='new'?drafts.find(d=>d.id===query.get('draft')):null;
+    const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile,draft);
+    return renderDashboard({strategies:list,drafts,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,devices,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');
@@ -60,7 +63,7 @@ export async function studio(query, req) {
 
 const englishParameters={"timeframe":"Candle timeframe (minutes)","fastPeriod":"Fast moving average (candles)","slowPeriod":"Slow moving average (candles)","riskPct":"Risk per trade (%)","maxDrawdownPct":"Maximum drawdown (%)","stopUsd":"Stop distance (USD/oz)","targetUsd":"Target distance (USD/oz)","maxSpreadUsd":"Maximum spread (USD)","maxSlippageUsd":"Maximum slippage (USD)","maxLots":"Maximum lots","cooldownMinutes":"Cooldown between signals (min)","macroPauseMinutes":"Macro event pause (min)"};
 
-function render(list, selected, history, latest, quote, result, profile) {
+function render(list, selected, history, latest, quote, result, profile, draft=null) {
   const active = latest && !latest.stopped_at ? latest : null;
   const state = latest?.paper_state;
   const dollars = value => new Intl.NumberFormat('it-IT', {style:'currency',currency:'USD'}).format(value);
@@ -85,10 +88,10 @@ ${list.map(row => `<a href="/?strategy=${row.strategy_id}">${escape(row.title)}<
 <form method="post" action="/api/gold/actions">
 <input type="hidden" name="action" value="save"><input type="hidden" name="id" value="${selected?.strategy_id ?? ''}">
 <input type="hidden" name="revision" value="${selected?.revision ?? 0}">
-<label><span data-i18n="title">Strategy name</span><input name="title" dir="auto" maxlength="120" required value="${escape(selected?.title??'MA crossover · Starter')}"></label>
-${textarea('thesis', '<span data-i18n="thesis">Hypothesis & observations</span>', selected?.thesis??'Experimental moving-average crossover; no performance has been validated.')}
-<div class="grid">${textarea('entry', '<span data-i18n="entry">Entry & invalidation</span>', selected?.entry_rules??'Entry after a moving-average crossover confirmed at candle close.')}${textarea('exit', '<span data-i18n="exit">Exit & position management</span>', selected?.exit_rules??'Exit on target, stop loss, reversal or maximum drawdown.')}</div>
-${textarea('notes', '<span data-i18n="tuning">Tuning notes & results</span>', selected?.tuning_notes)}
+<label><span data-i18n="title">Strategy name</span><input name="title" dir="auto" maxlength="120" required value="${escape(selected?.title??draft?.payload?.title??'MA crossover · Starter')}"></label>
+${textarea('thesis', '<span data-i18n="thesis">Hypothesis & observations</span>', selected?.thesis??draft?.payload?.idea??'Experimental moving-average crossover; no performance has been validated.')}
+<div class="grid">${textarea('entry', '<span data-i18n="entry">Entry & invalidation</span>', selected?.entry_rules??draft?.payload?.entry??'Entry after a moving-average crossover confirmed at candle close.')}${textarea('exit', '<span data-i18n="exit">Exit & position management</span>', selected?.exit_rules??draft?.payload?.exit??'Exit on target, stop loss, reversal or maximum drawdown.')}</div>
+${textarea('notes', '<span data-i18n="tuning">Tuning notes & results</span>', selected?.tuning_notes??(draft?'Source draft '+draft.id+' · revision '+draft.current_revision+'\n'+draft.payload.notes:'') )}
 <section class="rule-builder">
 <h3>◫ Rule Builder · Demo execution</h3><p class="muted">These parameters are executed in paper mode. Extra variables below are stored for research, not executed.</p>
 <div class="grid">
