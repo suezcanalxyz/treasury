@@ -30,7 +30,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   const feedState=!feed?'NOT CONNECTED':heartbeatAge>=45000?'OFFLINE':feed?.state==='connected'?'CONNECTED':String(feed.state||'ERROR').toUpperCase();
 
   const modeLabel=stale?'Feed offline':'Feed current';
-  const points=ticks.map(t=>({t:new Date(t.tick_at).getTime(),bid:Number(t.bid),ask:Number(t.ask)})).filter(t=>Number.isFinite(t.t)&&Number.isFinite(t.bid)&&Number.isFinite(t.ask)).sort((a,b)=>a.t-b.t);
+  const points=ticks.map(t=>({t:new Date(t.tick_at).getTime(),bid:Number(t.bid),ask:Number(t.ask),bucket:t.bucket?new Date(t.bucket).getTime():undefined,open:t.open_mid==null?undefined:Number(t.open_mid),high:t.high_mid==null?undefined:Number(t.high_mid),low:t.low_mid==null?undefined:Number(t.low_mid),close:t.close_mid==null?undefined:Number(t.close_mid)})).filter(t=>Number.isFinite(t.t)&&Number.isFinite(t.bid)&&Number.isFinite(t.ask)).sort((a,b)=>a.t-b.t);
   const trades=(current?.trades||[]).map(t=>({t:Number(t.closedAt),type:'exit',price:Number(t.exit)}));
   if(current?.position) trades.push({t:Number(current.position.openedAt),type:'entry',price:Number(current.position.entry)});
   for(const position of current?.positions||[])trades.push({t:Number(position.openedAt),type:'entry',price:Number(position.entry)});
@@ -61,9 +61,9 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">◉ PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
   <section class="news-strip" aria-label="Potentially market-moving news"><div class="news-label">◉ MARKET NEWS <span id="news-source-status">${headlines?.stale?'DELAYED':'UPDATED'}</span></div><div class="news-scroll" id="market-news-list">${newsHTML}</div><button type="button" id="market-news-refresh" aria-label="Refresh headlines" title="Refresh macro headlines">↻</button></section>
   ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
-   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">MY BOTS</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New</a></div>
+   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">STRATEGY LIBRARY</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New</a></div>
    <div class="sidebar-highlight"><small data-i18n="bestStrategy">BEST VERIFIED RESULTS</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
-   <div class="sidebar-list"><small class="eyebrow">YOUR STRATEGIES</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
+   <div class="sidebar-list"><small class="eyebrow">SAVED STRATEGIES</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
 
    </aside>
    <section class="center" data-workspace-view="chart">
@@ -72,7 +72,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
    <button type="button" data-workspace="strategy" data-i18n="strategyView">▤ Strategy</button>
    </nav>
    <div class="chart-pane"><div class="chart-card"><div class="chart-head"><div><small class="eyebrow">PRECIOUS METALS / MARKET MONITOR</small><h1>Gold <span>XAU/USD</span></h1></div><div class="quote-top"><strong id="gold-chart-price">${cash(displayPrice)}</strong><small id="gold-bid-ask">${useBroker?`Broker bid ${cash(quote.bid)} · ask ${cash(quote.ask)}`:displayIsReference?'Indicative XAU/USD per troy oz · not broker executable':'Price unavailable'}</small></div></div>
-    <div class="chart-toolbar"><div class="timeframes" role="group" aria-label="Timeframe"><button data-timeframe="1" class="active" type="button">1m</button><button data-timeframe="5" type="button">5m</button><button data-timeframe="15" type="button">15m</button><button data-timeframe="60" type="button">1h</button></div><span class="legend"><i class="line-gold"></i> Mid <i class="line-blue"></i> MA fast <i class="line-violet"></i> MA slow</span></div>
+    <div class="chart-toolbar"><div class="timeframes" role="group" aria-label="Timeframe"><button data-timeframe="1" type="button">1m</button><button data-timeframe="5" type="button">5m</button><button data-timeframe="15" type="button">15m</button><button data-timeframe="60" class="active" type="button">1h</button><button data-timeframe="240" type="button">4h</button></div><span class="legend"><i class="line-gold"></i> OHLC <i class="line-blue"></i> MA fast <i class="line-violet"></i> MA slow</span></div>
     <div class="chart-wrap"><canvas id="gold-chart" role="img" aria-label="Grafico storico XAU USD basato sulle quotazioni realmente acquisite"></canvas><div id="chart-empty" class="chart-empty" hidden><strong data-i18n="noQuoteHistory">No quote history available</strong><p data-i18n="chartSoon">The chart will populate when MT5 sends real ticks to the Treasury database.</p></div></div>
     <div class="chart-meta"><span>QUOTE SOURCE <b id="gold-source-label">${quoteSourceLabel}</b></span><span>LAST TICK <b id="gold-last-tick">${quote?.tick_at?esc(new Date(quote.tick_at).toISOString().replace('T',' ').slice(0,19))+' UTC':'—'}</b></span><span>STATUS <b id="gold-status-text">${useBroker?'BROKER LIVE':displayIsReference?'REFERENCE ONLY':'OFFLINE / STALE'}</b></span></div>
    </div>
@@ -109,9 +109,11 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
     </div>
    </section>
 </div></section>
-   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">PAPER TRADING</small><h2 data-i18n="controlPanel">Simulation</h2></div></div>
+   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">PAPER TRADING</small><h2>Wallet &amp; trading</h2></div></div>
 
-   ${renderPortfolio({strategies,selected,active,legs,rotations})}
+   <section class="portfolio-controls" id="mt5-wallet"><small class="eyebrow">MT5 WALLET / READ ONLY</small><h2 id="mt5-wallet-balance">—</h2><p id="mt5-wallet-state" role="status">Waiting for verified account telemetry</p><div class="overview-grid"><div><small>Equity</small><p id="mt5-wallet-equity">—</p></div><div><small>Free margin</small><p id="mt5-wallet-freeMargin">—</p></div><div><small>Floating P&amp;L</small><p id="mt5-wallet-profit">—</p></div><div><small>Positions</small><p id="mt5-wallet-positions">—</p></div></div><p class="muted">Broker orders are not enabled.</p></section>
+   <section class="portfolio-controls"><small class="eyebrow">SELECTED STRATEGY</small><h3>${esc(selected?.title||'No strategy selected')}</h3><div class="overview-grid"><div><small>Revision</small><p>${esc(selected?.revision??'—')}</p></div><div><small>Risk / trade</small><p>${selected?.settings?.riskPct==null?'—':esc(selected.settings.riskPct)+'%'}</p></div><div><small>Timeframe</small><p>${selected?.settings?.timeframe==null?'—':esc(selected.settings.timeframe)+'m'}</p></div><div><small>Max drawdown</small><p>${selected?.settings?.maxDrawdownPct==null?'—':esc(selected.settings.maxDrawdownPct)+'%'}</p></div></div><button class="full" disabled>Start MT5 bot · unavailable</button><p class="muted">Broker execution bridge not installed. Paper simulation is available below.</p></section>
+   <details class="portfolio-controls" ${active?'open':''}><summary>Paper simulation · separate virtual account</summary>${renderPortfolio({strategies,selected,active,legs,rotations})}</details>
    <section class="mt5-gateway" id="mt5-connect">
      <details class="mt5-connect-details">
        <summary><span><span class="eyebrow">BROKER CONNECTION</span><strong>⌁ MetaTrader 5</strong></span><span class="muted">${mt5Connections.some(x=>x.status==='verified_readonly')?'Verified · Read-only':mt5Connections.length?'Pairing pending':'Not connected'}</span></summary>
@@ -156,7 +158,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
        </div>
      </details>
    </section>
-   <div class="right-section"><small class="eyebrow">SYSTEM HEALTH</small><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>MT5 terminal</span><b>${esc(feedState)}</b></div><div class="health-row"><span>Broker quotes</span><b>${stale?'Stale / unavailable':'Fresh'}</b></div><div class="health-row"><span>Heartbeat</span><b>${feed?Math.max(0,Math.round(heartbeatAge/1000))+'s ago':'Never received'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</div>
+   <details class="right-section"><summary class="eyebrow">SYSTEM HEALTH</summary><div class="health-row"><span>Identity</span><b>Authenticated</b></div><div class="health-row"><span>Database</span><b>${error?'Unavailable':'Connected'}</b></div><div class="health-row"><span>MT5 terminal</span><b>${esc(feedState)}</b></div><div class="health-row"><span>Broker quotes</span><b>${stale?'Stale / unavailable':'Fresh'}</b></div><div class="health-row"><span>Heartbeat</span><b>${feed?Math.max(0,Math.round(heartbeatAge/1000))+'s ago':'Never received'}</b></div><div class="health-row"><span>Execution</span><b>Demo only</b></div>${error?`<div class="error-box">${esc(error)}</div>`:''}</details>
    </aside>
   </main></div>
   <script type="application/json" id="chart-dataset">${chartJson}</script><script defer src="/treasury-dashboard.js"></script><script defer src="/treasury-workspace.js"></script><script defer src="/treasury-locale.js"></script><script defer src="/treasury-upload.js"></script><script defer src="/treasury-news.js"></script></body></html>`;

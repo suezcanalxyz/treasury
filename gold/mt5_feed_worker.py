@@ -23,7 +23,7 @@ from urllib.request import Request, urlopen
 
 import MetaTrader5 as mt5
 
-VERSION = "mt5-feed/2.0"
+VERSION = "mt5-feed/2.2"
 BASE = os.environ.get("TREASURY_ENDPOINT", "https://treasury.suezcanal.xyz").rstrip("/")
 if not BASE.startswith("https://"):
     raise RuntimeError("TREASURY_ENDPOINT must use HTTPS")
@@ -40,7 +40,7 @@ if OFFSET_SECONDS not in (0, 3600, 7200, 10800):
     raise RuntimeError("Timestamp offset must be 0, 3600, 7200 or 10800 seconds")
 if OFFSET_SECONDS and os.environ.get("TREASURY_MT5_BROKER_SERVER") != "MetaQuotes-Demo":
     raise RuntimeError("Timestamp correction enabled only with verified MetaQuotes-Demo server")
-INTERVAL = max(1.0, min(float(os.environ.get("TREASURY_POLL_SECONDS", "2")), 30.0))
+INTERVAL = max(0.25, min(float(os.environ.get("TREASURY_POLL_SECONDS", "0.5")), 30.0))
 BACKFILL_MINUTES = max(1, min(int(os.environ.get("TREASURY_RECOVERY_MINUTES", "30")), 360))
 SPOOL_PATH = Path(os.environ.get("TREASURY_SPOOL_PATH", "treasury-mt5-feed.sqlite3"))
 ENVIRONMENT = os.environ.get("TREASURY_MT5_ENVIRONMENT", "demo").lower()
@@ -125,6 +125,7 @@ def heartbeat(state, error=""):
     global LAST_HEARTBEAT
     if time.monotonic() - LAST_HEARTBEAT < 15:
         return
+    account = verify_account(quiet=True) if state == "connected" else None
     payload = dict(
       sourceId=SOURCE_ID or "mt5-unavailable-gold",
       brokerServer=re.sub(r"[^A-Za-z0-9._:-]", "_", BROKER_SERVER),
@@ -137,6 +138,12 @@ def heartbeat(state, error=""):
       lastTickAt=utc(LAST_OBSERVED) if LAST_OBSERVED else None,
     )
     try:
+        if state == "connected":
+            positions = mt5.positions_get()
+            payload["wallet"] = dict(balance=float(account.balance), equity=float(account.equity),
+                margin=float(account.margin), freeMargin=float(account.margin_free),
+                profit=float(account.profit), currency=str(account.currency),
+                tradeMode=int(account.trade_mode), positions=len(positions) if positions is not None else None)
         json_post("/api/gold/feed-health", payload)
         LAST_HEARTBEAT = time.monotonic()
     except (HTTPError, URLError, TimeoutError) as exc:
@@ -147,7 +154,7 @@ def tick_packet(t, symbol=SYMBOL):
     return dict(symbol=symbol, bid=float(t.bid), ask=float(t.ask),
                 tickAt=utc(ms), sourceId=SOURCE_ID)
 
-def verify_account():
+def verify_account(quiet=False):
     global CLIENT_LOGIN, BROKER_SERVER, SOURCE_ID
     terminal = mt5.terminal_info()
     account = mt5.account_info()
@@ -157,12 +164,15 @@ def verify_account():
         raise RuntimeError("MT5 account does not match TREASURY_MT5_ACCOUNT_LOGIN")
     if EXPECTED_SERVER and EXPECTED_SERVER != str(account.server):
         raise RuntimeError("MT5 broker server does not match TREASURY_MT5_BROKER_SERVER")
+    expected_mode = 0 if ENVIRONMENT == "demo" else 2
+    if int(account.trade_mode) != expected_mode:
+        raise RuntimeError("MT5 account mode does not match configured environment")
     CLIENT_LOGIN = str(account.login)
     BROKER_SERVER = str(account.server)
     SOURCE_ID = source_id(CLIENT_LOGIN)
     if OFFSET_SECONDS and BROKER_SERVER != "MetaQuotes-Demo":
         raise RuntimeError("Timestamp correction not authorized for this broker server")
-    print(f"[MT5] broker time correction: -{OFFSET_SECONDS}s (raw timestamp retained in source stream)", flush=True)
+    if not quiet: print(f"[MT5] broker time correction: -{OFFSET_SECONDS}s (raw timestamp retained in source stream)", flush=True)
     if not mt5.symbol_select(SYMBOL, True):
         raise RuntimeError("Gold symbol unavailable in Market Watch: " + SYMBOL)
     info = mt5.symbol_info(SYMBOL)

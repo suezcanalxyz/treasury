@@ -257,3 +257,7 @@ CREATE TABLE IF NOT EXISTS treasury.treasury_gold_reference_history (
 CREATE INDEX IF NOT EXISTS treasury_gold_reference_recent ON treasury.treasury_gold_reference_history(observed_at DESC);
 REVOKE ALL ON treasury.treasury_gold_reference_history FROM PUBLIC,anon,authenticated;
 GRANT SELECT,INSERT ON treasury.treasury_gold_reference_history TO treasury_app;
+
+-- Additive account telemetry; existing read-only workers remain compatible.
+ALTER TABLE treasury.treasury_feed_health ADD COLUMN IF NOT EXISTS wallet_snapshot jsonb;
+ALTER TABLE treasury.treasury_feed_health ADD COLUMN IF NOT EXISTS wallet_observed_at timestamptz;
