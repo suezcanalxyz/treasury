@@ -266,17 +266,17 @@ def run():
             try:
                 packet = quote_packet(tick, identity["server"], int(time.time() * 1000))
             except ValueError:
+                packet = None
                 status("[WAIT] Wallet online; quote stale or clock unsupported. No synthetic quotes.")
-                time.sleep(1)
-                continue
-            key = (identity["login"], identity["server"], identity["tradeMode"], packet["tickAt"])
-            if key != last_quote:
-                post("/api/gold/quote", {**packet, "account": identity}, credential)
-                last_quote = key
-                mode = "DEMO" if identity["tradeMode"] == 0 else "LIVE"
-                status("[READY] " + mode + " wallet and XAUUSD submitted. Broker orders are not enabled by this launcher.")
-                if not browser_opened:
-                    browser_opened = True
+            if packet is not None:
+                key = (identity["login"], identity["server"], identity["tradeMode"], packet["tickAt"])
+                if key != last_quote:
+                    post("/api/gold/quote", {**packet, "account": identity}, credential)
+                    last_quote = key
+                    mode = "DEMO" if identity["tradeMode"] == 0 else "LIVE"
+                    status("[READY] " + mode + " wallet and XAUUSD submitted. Broker orders are not enabled by this launcher.")
+                    if not browser_opened:
+                        browser_opened = True
             # Bounded historical upload, interleaved with fresh wallet and quote traffic.
             if time.monotonic() >= next_history:
                 next_history = time.monotonic() + 5
