@@ -176,12 +176,21 @@ def history_batches(identity):
     # MT5 provides historical OHLC (bid), not historical executable bid/ask pairs.
     # Do not apply today's clock offset retrospectively across daylight-saving changes.
     end = datetime.now(timezone.utc)
-    for resolution, frame, days, step in (("H1", mt5.TIMEFRAME_H1, 93, 3600), ("M1", mt5.TIMEFRAME_M1, 1, 60)):
-        rates = mt5.copy_rates_range(SYMBOL, frame, end-timedelta(days=days), end)
-        if rates is None:
+    # Latest data first: enough H1 for the H4 warm-up, then extend the archive.
+    # Position-based retrieval avoids silent failure of a large date-range request.
+    for resolution, frame, count, step in (("M1", mt5.TIMEFRAME_M1, 1440, 60),
+                                          ("H1", mt5.TIMEFRAME_H1, 600, 3600),
+                                          ("H1", mt5.TIMEFRAME_H1, 2232, 3600)):
+        rates = mt5.copy_rates_from_pos(SYMBOL, frame, 1, count)
+        if rates is None or len(rates) == 0:
+            say("[HISTORY] " + resolution + " unavailable: MT5 " + str(mt5.last_error()[0]), flush=True)
             continue
         rows = [[int(r["time"])*1000, float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])]
                 for r in rates if int(r["time"])+step <= int(end.timestamp())]
+        if not rows:
+            say("[HISTORY] " + resolution + " no closed UTC bars; check broker clock", flush=True)
+            continue
+        say("[HISTORY] " + resolution + " retrieved " + str(len(rows)) + " closed candles", flush=True)
         for start in range(0, len(rows), 250):
             yield {"account": identity, "resolution": resolution, "bars": rows[start:start+250]}
 
@@ -278,8 +287,9 @@ def run():
                                 history_queue = None
                             else:
                                 result = post("/api/gold/history", batch, credential)
-                                say("[HISTORY] " + batch["resolution"] + " / " + str(result.get("count", 0)) + " candles", flush=True)
-                except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+                                say("[HISTORY] " + batch["resolution"] + " / " + str(result.get("count", 0)) + " candles; initialized bots: " + str(result.get("warmed", 0)), flush=True)
+                except (HTTPError, URLError, TimeoutError, OSError, ValueError) as error:
+                    say("[HISTORY] Sync error: " + type(error).__name__ + (" HTTP " + str(error.code) if isinstance(error, HTTPError) else ""), flush=True)
                     history_queue = None
                     history_refresh = time.monotonic() + 60
                     say("[HISTORY] Archive sync deferred; live feed continues", flush=True)

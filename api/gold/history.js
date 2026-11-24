@@ -3,6 +3,7 @@ import {database} from '../../gold/store.js';
 import {readJsonBody} from '../../gold/feed-policy.js';
 import {accountIdentity,isToken} from '../../gold/device-pairing.js';
 import {authorizeAccountFeed} from '../../gold/account-feed.js';
+import {warmRunningDemo} from '../../gold/lab/paper-basket.js';
 import {validateBars,storeBars} from '../../gold/history-archive.js';
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export default async function history(req,res){
@@ -16,7 +17,15 @@ export default async function history(req,res){
   const db=await database().connect();
   try{await db.query('BEGIN');const account=await authorizeAccountFeed(db,credential,identity);
   if(!account){await db.query('ROLLBACK');return reply(403,{ok:false});}
-  await storeBars(db,account.connection_id,input.resolution,bars);await db.query('COMMIT');return reply(200,{ok:true,count:bars.length});
+  await storeBars(db,account.connection_id,input.resolution,bars);await db.query('COMMIT');
+  let warmed=0;
+  // History stays durable even if the running demo cannot be initialized.
+  if(account.environment==='demo')try{
+   await db.query('BEGIN');
+   if(await authorizeAccountFeed(db,credential,identity))warmed=await warmRunningDemo(db,account.connection_id,account.author_subject);
+   await db.query('COMMIT');
+  }catch(e){await db.query('ROLLBACK').catch(()=>{});console.warn('Treasury history warmup deferred',e?.code||e?.name);}
+  return reply(200,{ok:true,count:bars.length,warmed});
   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
  }
  if(req.method!=='GET')return reply(405,{ok:false});
