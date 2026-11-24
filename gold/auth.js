@@ -1,3 +1,4 @@
+import {database} from './store.js';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
 
@@ -75,6 +76,21 @@ export function adminSubjectForRequest(req) {
   }
 }
 
+export async function hasWorkspaceMembership(db,subject){
+ if(typeof subject!=='string'||!subject||subject.length>200)return false;
+ const {rows:[row]}=await db.query('SELECT enabled FROM treasury.workspace_member WHERE subject=$1 AND enabled=true',[subject]);
+ return row?.enabled===true;
+}
+
+export async function workspaceSubjectForRequest(req){
+ try{
+  const {key,adminSubject}=settings();
+  const subject=unseal(req,session,key)?.subject;
+  if(subject===adminSubject)return subject;
+  return await hasWorkspaceMembership(database(),subject)?subject:null;
+ }catch{return null;}
+}
+
 export function securityHeaders(res) {
   res.setHeader('Cache-Control', 'no-store');
   // Preserve Origin on same-origin browser form POSTs; never send referrers cross-origin.
@@ -118,7 +134,7 @@ export function callback(req, res) {
     } catch {
       return redirect(res, '/?auth=retry');
     }
-    if (!isTreasuryAdmin(claims, config.adminSubject)) return redirect(res, '/?auth=denied');
+    if (!isTreasuryAdmin(claims, config.adminSubject) && !(claims?.email_verified===true && claims.sub!==config.adminSubject && await hasWorkspaceMembership(database(),claims.sub))) return redirect(res, '/?auth=denied');
     res.setHeader('Set-Cookie', [
       clearTransaction,
       seal(session, { subject: claims.sub }, config.key, 1800),
