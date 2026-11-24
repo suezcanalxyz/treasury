@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceResearchPaper,candidateConfig,installGoldCandidates,GOLD_CANDIDATES,loadBrokerWarmup,seedResearchPaper} from '../lab/paper-basket.js';
+import {advanceResearchPaper,candidateConfig,installGoldCandidates,GOLD_CANDIDATES,loadBrokerWarmup,seedResearchPaper,canWarmRunningLeg,warmRunningDemo} from '../lab/paper-basket.js';
 import {GoldResearch} from '../lab/research-momentum.mjs';
 import {portfolioState,closePaper,appendTrade} from '../paper-ledger.js';
 import {loadAutoPool,selectAutoStrategy} from '../auto.js';
@@ -77,4 +77,18 @@ test('simple selector counts fixed five, single candidate and Auto separately; s
  const api=readFileSync(new URL('../../api/gold/actions.js',import.meta.url),'utf8');
  assert.ok(api.includes('Math.round(Number(capitalRaw)*100)!==Math.round(Number(perRaw)*100)*count'));
  assert.ok(api.includes('s.settings.candidateId===goldCandidate'));
+});
+
+test('running research warmup never changes traded, halted, or funded differently legs',()=>{
+ const leg={active:true,settings:settings('GOLD-001'),allocated_usd:100,paper_state:{equity:100,realized:0,tradeCount:0,warmup:{ready:false}}};
+ assert.equal(canWarmRunningLeg(leg),true);
+ for(const patch of [{position:{}},{tradeCount:1},{halted:true},{equity:99},{realized:1},{warmup:{ready:true}}])assert.equal(canWarmRunningLeg({...leg,paper_state:{...leg.paper_state,...patch}}),false);
+});
+test('incoming authentic history initializes only untouched active legs without creating trades',async()=>{
+ const now=Date.UTC(2026,10,24,12),rows=[];
+ for(const [res,step,n] of [['H1',3600000,240],['M1',60000,1440]])for(let i=n;i>0;i--){const t=now-i*step;rows.push({resolution:res,bar_at:new Date(t).toISOString(),open_price:3500,high_price:3501,low_price:3499,close_price:3500});}
+ const leg={id:'leg',active:true,settings:settings('GOLD-001'),allocated_usd:100,paper_state:{equity:100,realized:0,tradeCount:0,lastTick:now,warmup:{ready:false},decisions:{warmup:1}}};
+ const writes=[];const db={query:async(sql,args)=>{if(sql.startsWith('SELECT id FROM'))return {rows:[{id:'demo'}]};if(sql.startsWith('SELECT l.*'))return {rows:[leg,{...leg,id:'traded',paper_state:{...leg.paper_state,tradeCount:1}}]};if(sql.includes('account_candle_archive'))return {rows};writes.push(args);return {rows:[]};}};
+ assert.equal(await warmRunningDemo(db,'account','owner'),1);assert.equal(writes.length,1);
+ const st=JSON.parse(writes[0][1]);assert.equal(st.equity,100);assert.equal(st.tradeCount,0);assert.equal(st.lastTick,now);assert.equal(st.warmup.ready,true);assert.equal(st.decisions.warmup,1);
 });

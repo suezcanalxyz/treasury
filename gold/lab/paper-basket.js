@@ -99,3 +99,27 @@ export function advanceResearchPaper(previous,settings,capital,tick,now=Date.now
  if(position){position.mark=position.side==='long'?bid-engine.c.slippageUsd:ask+engine.c.slippageUsd;position.pnl=engine.equity-capital-engine.realized;position.markedAt=at;}
  return {research,symbol,lastTick:at,position,realized:engine.realized,equity:engine.equity,peak:engine.peak,halted:engine.halted,tradeCount:Number(old.tradeCount||0)+closed.length,trades:[...closed,...(old.trades||[])].slice(0,100),warmup:{h4:engine.b4.n,h1:engine.b1.n,m15:engine.b15.n,ready:engine.b4.n>=50&&engine.b1.n>=50&&engine.b15.n>=28,source:research.warmupSource},decisions:engine.decisions};
 }
+
+export function canWarmRunningLeg(leg){
+ const st=leg.paper_state||{},cap=Number(leg.allocated_usd);
+ return leg.active&&isExperimental(leg.settings)&&!st.warmup?.ready&&!st.halted&&!st.position&&!st.tradeCount&&
+   Number(st.realized||0)===0&&Number(st.equity??cap)===cap&&!(st.trades||[]).length;
+}
+// Called only after authentic broker history is stored. Never creates historical fills.
+export async function warmRunningDemo(db,connection,subject){
+ const {rows:[demo]}=await db.query("SELECT id FROM treasury.treasury_demo WHERE connection_id=$1 AND author_subject=$2 AND stopped_at IS NULL AND stop_requested_at IS NULL AND mode='manual' AND market_source='live_quote' FOR UPDATE",[connection,subject]);
+ if(!demo)return 0;
+ const {rows:legs}=await db.query('SELECT l.*,s.settings FROM treasury.treasury_demo_leg l JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) WHERE l.demo_id=$1 FOR UPDATE OF l',[demo.id]);
+ const eligible=legs.filter(canWarmRunningLeg);if(!eligible.length)return 0;
+ const cutoff=Math.min(...eligible.map(l=>Number(l.paper_state?.lastTick||Date.now())));
+ const seed=await loadBrokerWarmup(db,connection,subject,cutoff);if(!seed)return 0;
+ for(const leg of eligible){
+  const old=leg.paper_state||{},next=seedResearchPaper(leg.settings,Number(leg.allocated_usd),seed);
+  next.lastTick=Number(old.lastTick||0);next.decisions=old.decisions||{};next.research.decisions=next.decisions;
+  next.research.last=old.research?.last||null;
+  // Preserve observed partial bar only if it is strictly after the seeded closed bars.
+  for(const k of bars){const current=old.research?.[k]?.current;if(current&&current.t>next.research[k].closed.at(-1).t)next.research[k].current=current;}
+  await db.query('UPDATE treasury.treasury_demo_leg SET paper_state=$2 WHERE id=$1',[leg.id,JSON.stringify(next)]);
+ }
+ return eligible.length;
+}
