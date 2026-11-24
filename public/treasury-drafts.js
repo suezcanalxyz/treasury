@@ -1,0 +1,1 @@
+document.getElementById('add-draft-variable')?.addEventListener('click',()=>{const next=document.querySelector('[data-variable-row][hidden]');if(next){next.hidden=false;next.querySelector('input')?.focus();}if(!document.querySelector('[data-variable-row][hidden]'))document.getElementById('add-draft-variable').disabled=true;});
