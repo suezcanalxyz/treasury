@@ -47,11 +47,13 @@ export default async function lab(req,res){
    if(id){if(!uuid.test(id))throw new RangeError('invalid id');
     const {rows}=await db.query('SELECT id,kind,title,payload,shared,created_at FROM treasury.gold_lab_record WHERE id=$1 AND (author_subject=$2 OR shared)',[id,subject]);
     return send(res,rows.length?200:404,{ok:!!rows.length,record:rows[0]||null});}
-   const [{rows:records},{rows:coverage}]=await Promise.all([
+   const [{rows:records},{rows:coverage},{rows:archive},{rows:verifiedRuns}]=await Promise.all([
     db.query('SELECT id,kind,title,shared,created_at FROM treasury.gold_lab_record WHERE author_subject=$1 OR shared ORDER BY created_at DESC LIMIT 100',[subject]),
-    db.query("SELECT count(*)::int ticks,min(h.tick_at) oldest,max(h.tick_at) newest FROM treasury.account_quote_history h JOIN treasury.treasury_mt5_connection c ON c.id=h.connection_id WHERE c.author_subject=$1 AND h.symbol='XAUUSD'",[subject])
+    db.query("SELECT count(*)::int ticks,min(h.tick_at) oldest,max(h.tick_at) newest FROM treasury.account_quote_history h JOIN treasury.treasury_mt5_connection c ON c.id=h.connection_id WHERE c.author_subject=$1 AND h.symbol='XAUUSD'",[subject]),
+    db.query("SELECT title,payload,created_at FROM treasury.gold_lab_record WHERE kind='dataset' AND payload->>'validation'='local_file_integrity_verified' AND (author_subject=$1 OR shared) ORDER BY created_at DESC LIMIT 1",[subject]),
+    db.query("SELECT title,payload,created_at FROM treasury.gold_lab_record WHERE kind='run' AND payload->>'validation'='internal_replay_verified' AND (author_subject=$1 OR shared) ORDER BY created_at DESC LIMIT 1",[subject])
    ]);
-   return send(res,200,{ok:true,records,coverage:coverage[0],config:GOLD001,executionEnabled:false});
+   return send(res,200,{ok:true,records,coverage:coverage[0],archive:archive[0]||null,verifiedRun:verifiedRuns[0]||null,config:GOLD001,executionEnabled:false});
   }
   if(req.method!=='POST')return send(res,405,{ok:false,error:'Method not allowed'});
   if(req.headers.origin!==ORIGIN)return send(res,403,{ok:false,error:'Invalid origin'});
