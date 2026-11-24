@@ -26,6 +26,6 @@ header{color:#d5b36e;letter-spacing:.12em}h1{font-size:clamp(2.5rem,8vw,5rem);ma
 p{line-height:1.6;color:#d0cdc3}a,button{display:inline-block;border:0;border-radius:.4rem;padding:.8rem 1.1rem;background:#d5b36e;color:#16140f;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
 </style>
 <main><header>SUEZ CANAL</header><h1>Treasury Gold</h1>
-<p>Workspace privato su invito.</p>${message ? `<p role="alert">${message}</p>` : ''}<a href="/api/auth/login?remember=1">Accedi e ricorda questo browser</a> <a href="/api/auth/login">Accesso temporaneo</a><p>La sessione persistente è disponibile per l’amministratore verificato. Usala solo su un dispositivo personale.</p>
+<p>Workspace privato su invito.</p>${message ? `<p role="alert">${message}</p>` : ''}<a href="/api/auth/login?remember=1">Accedi e ricorda questo browser</a> <a href="/api/auth/login?remember=0">Accesso temporaneo</a><p>Tutti i membri autorizzati possono ricordare il browser personale. Su dispositivi condivisi scegli l’accesso temporaneo.</p>
 </main></html>`);
 }
