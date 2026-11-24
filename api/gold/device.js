@@ -1,3 +1,4 @@
+import {brokerDeviceAction,listBrokerSessions} from '../../gold/broker-execution.js';
 import {randomUUID} from 'node:crypto';
 import {workspaceSubjectForRequest,securityHeaders} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
@@ -11,7 +12,7 @@ export default async function device(req,res){
  const respond=(status,value)=>{res.statusCode=status;return res.end(JSON.stringify(value));};
  if(req.method==='GET'){
   const subject=await workspaceSubjectForRequest(req);if(!subject)return respond(401,{ok:false});
-  try{const db=database();const [accounts,session]=await Promise.all([loadWallets(db,subject),loadSession(db,subject)]);return respond(200,{ok:true,accounts,session});}catch{return respond(503,{ok:false,error:'wallet_unavailable'});}
+  try{const db=database();const [accounts,session,brokerSessions]=await Promise.all([loadWallets(db,subject),loadSession(db,subject),process.env.TREASURY_BROKER_EXECUTION_ENABLED==='true'?listBrokerSessions(db,subject):[]]);return respond(200,{ok:true,accounts,session,brokerSessions});}catch{return respond(503,{ok:false,error:'wallet_unavailable'});}
  }
  if(req.method!=='POST')return respond(405,{ok:false});
  try{
@@ -33,9 +34,10 @@ export default async function device(req,res){
    const {rowCount}=await database().query('UPDATE treasury.treasury_mt5_device SET pairing_digest=NULL,credential_digest=$2,paired_at=now(),last_seen_at=now() WHERE pairing_digest=$1 AND pairing_expires_at>now() AND paired_at IS NULL AND revoked_at IS NULL AND (author_subject=$3 OR EXISTS(SELECT 1 FROM treasury.workspace_member m WHERE m.subject=author_subject AND m.enabled))',[digest(input.code),digest(credential),process.env.TREASURY_ADMIN_SUBJECT||null]);
    return rowCount?respond(200,{ok:true,credential}):respond(403,{ok:false,error:'code_expired_or_used'});
   }
-  if(input.action!=='wallet')return respond(400,{ok:false});
   const credential=String(req.headers.authorization||'').replace(/^Bearer /,'');
   if(!isToken(credential))return respond(401,{ok:false,error:'pair_device'});
+  if(['execution-poll','execution-arm','execution-ack'].includes(input.action)){const result=await brokerDeviceAction(database(),credential,input);return respond(200,{ok:true,...result});}
+  if(input.action!=='wallet')return respond(400,{ok:false});
   const identity=accountIdentity(input.account),wallet=validateWallet(input.wallet,identity.environment);
   if(!wallet||wallet.tradeMode!==input.account.tradeMode)throw new RangeError('Invalid wallet');
   const {rowCount}=await database().query(`WITH device AS (UPDATE treasury.treasury_mt5_device SET last_seen_at=now() WHERE credential_digest=$1 AND revoked_at IS NULL AND (author_subject=$8 OR EXISTS(SELECT 1 FROM treasury.workspace_member m WHERE m.subject=author_subject AND m.enabled)) RETURNING id,author_subject),

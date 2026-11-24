@@ -1,3 +1,4 @@
+import {startBrokerSession,stopBrokerSession} from '../../gold/broker-execution.js';
 import {adminSubjectForRequest} from '../../gold/auth.js';
 import {manageMembership} from '../../gold/team-membership.js';
 import {stopSession} from '../../gold/paper-ledger.js';
@@ -49,6 +50,12 @@ export default async function actions(req, res) {
   try {
     const form = await formData(req);
     const action = form.get('action');
+    if(action==='broker-start'){
+      await startBrokerSession(database(),subject,{connectionId:form.get('connection_id'),environment:form.get('environment'),strategyId:form.get('strategy_id'),revision:form.get('strategy_revision'),capital:form.get('capital'),confirmation:form.get('confirmation')});return go(res,'/?result=broker-requested');
+    }
+    if(action==='broker-stop'){
+      await stopBrokerSession(database(),subject,form.get('session_id'));return go(res,'/?result=broker-stopping');
+    }
     if(action==='team-member'){
       if(!adminSubjectForRequest(req)){res.statusCode=403;return res.end();}
       await manageMembership(database(),subject,form.get('operation'),form.get('value'));return go(res,'/?result=team-updated#mt5-connect');
