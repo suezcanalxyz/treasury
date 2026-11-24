@@ -22,7 +22,7 @@ function warm(g){
  const start=at('2026-11-02T00:00:00Z');
  for(let n=0;n<15*24*60;n++){
   const t=start+n*60000;
-  const p=3500+n*.006;
+  const p=3500+n*.05;
   g.tick({at:t,bid:p-.025,ask:p+.025});
  }
 }
