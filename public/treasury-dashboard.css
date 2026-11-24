@@ -433,3 +433,38 @@ html,body{max-width:100vw;width:100%;margin:0;overflow:hidden!important}
 .trade-compact-detail small{color:#9ba7ac}
 .trade-compact-detail span{text-align:right}
 @media(max-width:850px){.account-top .wallet-status{gap:3px;flex-direction:column;line-height:1.1}.top-session-pnl #session-top-pnl{font-size:13px}.top-session-pnl>small:first-child{font-size:8px}.top-session-pnl{margin-left:0}}
+
+/* Unified desktop header. Fixed metric widths avoid jumps when the quote changes. */
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;--top-height:62px}
+.topbar{display:grid!important;grid-template-columns:36px minmax(110px,1fr) minmax(0,260px) 122px auto;align-items:center;gap:12px!important;padding:0 16px!important;box-sizing:border-box;min-width:0;overflow:visible}
+.topbar .primary-actions{display:flex;align-items:center;gap:5px;min-width:0}
+.topbar .primary-actions button{font:500 12px/1.2 inherit;white-space:nowrap;padding:8px 10px;border:1px solid transparent;border-radius:5px}
+.topbar .primary-actions button[aria-pressed=true]{background:#20282d;border-color:#37434a;color:#f2e8d4}
+.topbar .account-top{display:grid;grid-template-columns:80px minmax(0,1fr);gap:5px;min-width:0;width:100%!important;margin:0!important}
+.topbar .account-top select{width:100%;height:38px;max-width:none;font-size:11px}
+.topbar .wallet-status{height:38px;box-sizing:border-box;display:flex;flex-direction:row;align-items:center;gap:7px;padding:5px 8px;text-align:left;min-width:0}
+.wallet-dot{width:7px;height:7px;border-radius:50%;background:#85929b;flex:none}
+.wallet-status.connected .wallet-dot{background:#69b899}
+.wallet-text{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.topbar #wallet-total-balance{font-size:13px!important;font-weight:650;letter-spacing:0;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wallet-connect-status{font-size:10px;line-height:1.1;color:#aab5bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wallet-status.connected #wallet-connect-status{color:#8bd5b0}
+.wallet-chevron{font-size:13px;color:#aab5bd;flex:none}
+.top-session-pnl{margin:0!important;width:122px;min-width:0;padding-left:10px;border-left:1px solid #303b42;box-sizing:border-box;text-align:right}
+.topbar .top-actions{justify-content:flex-end;gap:6px;min-width:0;flex-wrap:nowrap}
+.top-actions .user-chip{max-width:92px;overflow:hidden;text-overflow:ellipsis}
+.topbar button,.topbar select{font-family:inherit}
+.sidebar.right label,.sidebar.right .portfolio-capital{font-size:12px;font-weight:500;line-height:1.4}
+.sidebar.right input,.sidebar.right select,.sidebar.right button{font-family:inherit;font-size:12px}
+.sidebar.right .eyebrow,.session-metrics small{font-size:10px;letter-spacing:.07em;font-weight:600}
+.sidebar.right .trade-compact-row{font-size:11px;line-height:1.45}
+.sidebar.right .trade-compact-head{font-size:10px}
+.wallet-dialog{max-width:min(440px,calc(100vw - 32px));padding:20px}
+.wallet-dialog #wallet-dialog-state{margin:4px 0 12px}
+.wallet-flow{display:grid;gap:8px;margin:10px 0}
+.wallet-flow details,.wallet-dialog>.mt5-connect-details{border:1px solid #37434a;border-radius:6px;padding:10px;background:#151d22}
+.wallet-flow summary,.wallet-dialog>.mt5-connect-details>summary{cursor:pointer;font-size:12px;font-weight:600;line-height:1.4}
+.wallet-flow .setup-primary{display:block;margin:0;text-decoration:none}
+.wallet-flow p{font-size:12px;margin:6px 0}
+@media(max-width:1050px){.topbar{grid-template-columns:32px minmax(95px,1fr) minmax(0,220px) 106px auto;gap:7px!important;padding:0 10px!important}.top-session-pnl{width:106px}.topbar .top-actions .user-chip{display:none}.topbar .primary-actions button{padding:6px}}
+@media(max-width:680px){:root{--top-height:100px}.topbar{grid-template-columns:28px minmax(0,1fr) auto;grid-template-rows:40px 44px;gap:3px 8px!important;padding:5px 9px!important}.topbar .suez-brand{grid-area:1/1}.topbar .primary-actions{grid-area:1/2}.topbar .top-actions{grid-area:1/3}.topbar .account-top{grid-area:2/1/3/3;grid-template-columns:70px minmax(0,1fr)}.topbar .top-session-pnl{grid-area:2/3;width:106px;align-self:center}.topbar .top-actions .logout{display:block!important}.topbar .primary-actions button{font-size:11px;padding:5px}.topbar .account-top select{max-width:none}}
