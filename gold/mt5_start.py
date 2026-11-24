@@ -1,4 +1,4 @@
-"""Single MT5 demo/live companion. Read-only broker access; paper execution is server-side."""
+"""Single MT5 demo/live companion. Broker orders require server feature gates and explicit local consent."""
 import ctypes
 from ctypes import wintypes
 from datetime import datetime, timezone
@@ -9,6 +9,8 @@ import time
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 import webbrowser
+from pathlib import Path
+from mt5_execution import ExecutionAdapter
 
 import MetaTrader5 as mt5
 import keyring
@@ -82,9 +84,71 @@ def paired_credential():
     return credential
 
 
+class BrokerController:
+    def __init__(self, credential):
+        self.credential = credential
+        self.session = None
+        self.lease = None
+        self.pending_ack = None
+        self.declined = set()
+        self.adapter = ExecutionAdapter(mt5, str(Path(__file__).resolve().parent / "broker-orders.sqlite3"))
+
+    def poll(self, identity):
+        def call(action, **fields):
+            return post("/api/gold/device", {"action": action, "account": identity, **fields}, self.credential)
+
+        if self.session and self.session["account"] != identity:
+            # Never transfer an authorization across accounts.
+            self.session = None
+            self.lease = None
+            self.pending_ack = None
+        if self.pending_ack:
+            command_id, session_id, result = self.pending_ack
+            call("execution-ack", sessionId=session_id, commandId=command_id, result=result)
+            self.pending_ack = None
+        now = int(time.time()*1000)
+        ready = self.lease is not None and self.lease["expiresAt"] > now
+        payload = {"sessionId": self.session["id"], "snapshot": self.adapter.snapshot(self.session), "localReady": ready} if self.session else {}
+        response = call("execution-poll", **payload)
+        self.session = response.get("session")
+        if not self.session:
+            self.lease = None
+            return
+        session = self.session
+        if session["status"] == "requested" and session["id"] not in self.declined:
+            mode = session["environment"].upper()
+            print("\nBROKER EXECUTION REQUEST: " + mode + " / " + session["title"] + " / allocation USD " + str(session["capital"]), flush=True)
+            print("This may send actual MT5 orders. Live mode uses real money. Stop-loss is not a guaranteed loss cap.", flush=True)
+            confirmation = input("Type ARM " + mode + " to authorize for up to 8 hours, or press Enter to decline: ").strip()
+            if confirmation != "ARM " + mode:
+                self.declined.add(session["id"])
+                self.lease = None
+                return
+            account = mt5.account_info()
+            if not account or account_identity(account) != identity:
+                self.declined.add(session["id"])
+                return
+            post("/api/gold/device", wallet_packet(account, identity), self.credential)
+            armed = call("execution-arm", sessionId=session["id"], confirmation=confirmation).get("session")
+            if armed and armed["status"] == "running" and armed.get("armedUntil"):
+                self.session = armed
+                self.lease = {"sessionId": armed["id"], "environment": armed["environment"], "expiresAt": int(armed["armedUntil"])}
+            return
+        command = response.get("command")
+        if command:
+            result = self.adapter.execute(session, command, self.lease)
+            self.pending_ack = (command["id"], session["id"], result)
+            call("execution-ack", sessionId=session["id"], commandId=command["id"], result=result)
+            self.pending_ack = None
+            print("[BROKER] " + result["status"] + " / " + command["action"], flush=True)
+        if session["status"] in ("stopped", "attention"):
+            self.lease = None
+
+
 def run():
-    print("SUEZ | TREASURY CONNECT - unified DEMO / LIVE feed (read-only)", flush=True)
+    print("SUEZ | TREASURY CONNECT - unified DEMO / LIVE feed; broker execution requires explicit authorization", flush=True)
     credential = paired_credential()
+    broker = BrokerController(credential)
     last_wallet = -100.0
     last_identity = None
     last_quote = None
@@ -116,6 +180,8 @@ def run():
                 if changed:
                     last_quote = None
                     print("[OK] Wallet: " + identity["server"] + " / ending " + identity["login"][-4:], flush=True)
+            # Poll even without a new tick so a stop/acknowledgement is not lost.
+            broker.poll(identity)
             if not mt5.symbol_select(SYMBOL, True):
                 status("[WAIT] Wallet online; XAUUSD unavailable in MT5")
                 time.sleep(2)
@@ -136,7 +202,7 @@ def run():
                 post("/api/gold/quote", {**packet, "account": identity}, credential)
                 last_quote = key
                 mode = "DEMO" if identity["tradeMode"] == 0 else "LIVE"
-                status("[READY] " + mode + " wallet and XAUUSD submitted. Broker orders are not enabled by this launcher.")
+                status("[READY] " + mode + " wallet and XAUUSD submitted. Broker sessions require a separate local authorization.")
                 if not browser_opened:
                     webbrowser.open(ORIGIN)
                     browser_opened = True
@@ -163,7 +229,7 @@ def main():
     try:
         run()
     except KeyboardInterrupt:
-        print("\nCompanion stopped. No broker orders were sent.")
+        print("\nCompanion stopped. Check MT5 for any still-open broker positions.")
     finally:
         mt5.shutdown()
         kernel.CloseHandle(mutex)
