@@ -1,3 +1,4 @@
+import {knownClosureBetween} from './history-continuity.mjs';
 // Research-only strategy registry. No execution or broker order capability.
 const M=60000;
 const desk=(zone,start,end)=>({zone,start,end});
@@ -51,11 +52,11 @@ const local=(at,zone)=>{
 function inDesk(at,d){
  if(!d)return true;const t=local(at,d.zone);return t.weekday!=='Sat'&&t.weekday!=='Sun'&&t.minute>=d.start&&t.minute<d.end;
 }
-function validBars(bars,tf,at,min=60){
+export function validBars(bars,tf,at,min=60,calendar=false){
  if(!Array.isArray(bars)||bars.length<min)return false;
  const step=tf*M;
  return bars.every((b,i)=>[b.t,b.o,b.h,b.l,b.c].every(Number.isFinite)&&b.t%step===0&&b.t+step<=at&&b.l>0&&b.h>=Math.max(b.o,b.c,b.l)&&b.l<=Math.min(b.o,b.c)&&(!i||b.t>bars[i-1].t))&&
- at-(bars.at(-1).t+step)<=step&&bars.slice(-21).every((b,i,a)=>!i||b.t-a[i-1].t===step);
+ (at-(bars.at(-1).t+step)<=step||calendar&&knownClosureBetween(bars.at(-1).t+step,Math.floor(at/step)*step,step))&&bars.slice(-21).every((b,i,a)=>!i||b.t-a[i-1].t===step||calendar&&knownClosureBetween(a[i-1].t+step,b.t,step));
 }
 export function features(bars){
  const c=bars.map(b=>b.c),p=bars.at(-1),prior=bars.slice(-21,-1),tr=bars.slice(1).map((b,i)=>Math.max(b.h-b.l,Math.abs(b.h-bars[i].c),Math.abs(b.l-bars[i].c)));
@@ -87,7 +88,8 @@ function evaluateCore(id,input,priceOnly,definition=null){
  }
  if(!inDesk(at,DESKS[s.desk]))return no('outside_desk');
  if(riskState.allowed!==true)return no('portfolio_risk_unverified_or_blocked');
- if(!validBars(bars,s.tf,at))return no('warmup_or_bar_gap');
+ const continuity=priceOnly&&context.historyCalendar===true;
+ if(!validBars(bars,s.tf,at,60,continuity))return no('warmup_or_bar_gap');
  const x=features(bars);if(x.regime==='shock'||x.regime==='invalid')return no('volatility_shock',{regime:x.regime});
  const stop=Math.max(.5,s.risk.stopATR*x.atr),target=stop*s.risk.targetR;
  const slippage=context.costs?.slippagePerSide,commission=context.costs?.commissionPerSide;
@@ -98,7 +100,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
  switch(s.signal){
  case 'pullback':side=pull(x);break;
  case 'mtf':{
-  const tf=s.tf===60?240:60;if(!validBars(context.higherBars,tf,at))return no('higher_timeframe_unavailable');
+  const tf=s.tf===60?240:60;if(!validBars(context.higherBars,tf,at,60,continuity))return no('higher_timeframe_unavailable');
   const h=features(context.higherBars);side=pull(x);if(side!==trendSide(h))side=0;break;}
  case 'bollinger':if(x.regime==='range'&&x.std>0){side=p.l<x.avg-2*x.std&&p.c>x.avg-2*x.std&&p.c<x.avg?1:p.h>x.avg+2*x.std&&p.c<x.avg+2*x.std&&p.c>x.avg?-1:0;}break;
  case 'rsi':if(x.regime==='range'){const prev=features(bars.slice(0,-1));side=prev.rsi<s.params.low&&x.rsi>=s.params.low?1:prev.rsi>s.params.high&&x.rsi<=s.params.high?-1:0;}break;

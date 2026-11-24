@@ -35,7 +35,7 @@ test('actual quote exit and gap cost update trade metrics, never fill at hypothe
 test('checkpoint batch reads only owner/connection cursor; stops retain last mark',async()=>{
  const state=createArena({ids:['TR-01'],capital:100,at}),calls=[];
  const db={query:async(sql,args)=>{calls.push({sql,args});if(sql.startsWith('SELECT * FROM treasury.gold_arena'))return {rows:[{id:'arena',state}]};if(sql.startsWith('SELECT tick_at'))return {rows:[{tick_at:new Date(at+1000),bid:3500,ask:3500.15}]};return {rows:[]};}};
- assert.equal(await advanceActiveArena(db,'owner','wallet',new Date(at+1000)),true);assert.match(calls[0].sql,/author_subject=\$1 AND connection_id=\$2/);assert.match(calls[0].sql,/FOR UPDATE SKIP LOCKED/);assert.deepEqual(calls[1].args,['wallet',new Date(at),new Date(at+1000)]);assert.equal(JSON.parse(calls[2].args[1]).quotes,1);
+ assert.equal(await advanceActiveArena(db,'owner','wallet',new Date(at+1000)),true);assert.match(calls[0].sql,/author_subject=\$1 AND connection_id=\$2/);assert.match(calls[0].sql,/FOR UPDATE SKIP LOCKED/);assert.deepEqual(calls[1].args,['wallet',new Date(at),new Date(at+1000)]);assert.equal(JSON.parse(calls.find(c=>c.sql.startsWith('UPDATE treasury.gold_arena')).args[1]).quotes,1);
  assert.equal(await stopArena(db,'owner'),null);assert.match(calls.at(-1).sql,/author_subject=\$1/);
 });
 
