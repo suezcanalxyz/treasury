@@ -49,23 +49,17 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
   const statusLine=error?`<span class="status negative">${esc(error)}</span>`:`<span class="status ${stale?'neutral':'positive'}">${modeLabel}</span>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e1215"><title>Treasury / Gold Desk</title><link rel="stylesheet" href="/treasury-dashboard.css"></head><body>
   <div class="app">
-  <header class="topbar"><div class="brand"><span class="monogram">S/C</span><span><strong>TREASURY</strong><small>BOT BUILDER · XAU/USD</small></span></div>
+  <header class="topbar"><a class="brand suez-brand" href="/" aria-label="Suez"><img src="/suez-logo.png" alt="Suez"></a>
 
   <nav class="primary-actions" aria-label="Primary navigation">
   <button type="button" data-nav-workspace="chart" title="Gold market chart"><span aria-hidden="true">◈</span> Chart</button>
   <button type="button" data-nav-workspace="strategy" title="Edit strategies"><span aria-hidden="true">▤</span> Strategy</button>
-  <button type="button" data-nav-target="demo-control" title="Demo simulation"><span aria-hidden="true">◉</span> Demo</button>
-  <button type="button" data-nav-target="mt5-connect" title="Connect MetaTrader 5"><span aria-hidden="true">⌁</span> Connect</button>
+  <a class="nav-drafts" href="/api/gold/drafts">Drafts</a>
  </nav>
- <div class="top-market"><span class="kicker">XAU / USD</span><strong id="gold-current-price">${cash(displayPrice)}</strong><span id="gold-feed-status" class="status ${useBroker?'positive':displayIsReference?'neutral':'negative'}">${quoteSourceLabel}</span></div>
+ <div class="top-market account-top"><label for="wallet-select" class="sr-only">Wallet</label><select id="wallet-select" aria-label="Select wallet"><option value="">Select wallet</option>${mt5Connections.filter(c=>c.status!=='revoked').map(c=>`<option value="${esc(c.id)}" data-environment="${esc(c.environment)}">${esc(c.environment.toUpperCase())} · ${esc(c.broker_server)} · ${esc(String(c.account_login).slice(-4))}</option>`).join('')}</select><button id="wallet-connect" type="button" data-nav-target="mt5-connect" class="wallet-status">Not connected</button></div>
   <div class="top-actions"><div class="language-picker" role="group" aria-label="Language"><button type="button" data-lang="en" class="active">EN</button><button type="button" data-lang="aeb" lang="aeb" dir="rtl">تونسي</button></div><span class="mode-pill" title="All simulations are virtual">◉ PAPER MODE</span><span class="user-chip" title="Signed in via Suez Identity">◉ ${esc(profile.nickname)}</span><form method="post" action="/api/auth/logout"><button class="logout" data-i18n="logout">Log out</button></form></div></header>
   <section class="news-strip" aria-label="Potentially market-moving news"><div class="news-label">◉ MARKET NEWS <span id="news-source-status">${headlines?.stale?'DELAYED':'UPDATED'}</span></div><div class="news-scroll" id="market-news-list">${newsHTML}</div><button type="button" id="market-news-refresh" aria-label="Refresh headlines" title="Refresh macro headlines">↻</button></section>
   ${notice?`<div class="global-notice">${esc(notice)}</div>`:''}<main class="dashboard">
-   <aside class="sidebar left"><div class="section-header"><div><small class="eyebrow">STRATEGY LIBRARY</small><h2 data-i18n="strategies">Strategies</h2></div><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New</a></div>
-   <div class="sidebar-highlight"><small data-i18n="bestStrategy">BEST VERIFIED RESULTS</small><strong>${esc(ranked.find(r=>r.eligible)?.s.title||'Not validated yet')}</strong><p>${ranked.some(r=>r.eligible)?'Score based on completed demo sessions.':'Scoring requires 10 closed trades and a completed demo session.'}</p></div>
-   <div class="sidebar-list"><small class="eyebrow">SAVED STRATEGIES</small>${scoreList||'<p class="empty">No saved strategies. Create one using the starter preset.</p>'}</div>
-
-   </aside>
    <section class="center" data-workspace-view="chart">
    <nav class="workspace-switch" aria-label="Workspace views">
    <button type="button" class="active" data-workspace="chart" data-i18n="chart">◈ Chart</button>
@@ -78,7 +72,7 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
    </div>
    <div class="metrics"><div><small>DEMO EQUITY</small><strong>${cash(current?.equity)}</strong></div><div><small>REALIZED P&L</small><strong>${cash(current?.realized)}</strong></div><div><small>CLOSED TRADES</small><strong>${Number(current?.tradeCount||0)}</strong></div><div><small>POSITION</small><strong>${esc(current?.positions?.length ? current.positions.length+' OPEN' : current?.position?.side?.toUpperCase()||'FLAT')}</strong></div></div>
    <div class="annotation-panel">${renderChartAnnotations({selected,annotations})}</div></div>
-   <div class="strategy-pane">
+   <div class="strategy-pane"><div class="strategy-picker"><label>Strategy <select id="editor-strategy-select"><option value="">Select strategy</option>${ranked.map(r=>`<option value="${esc(r.s.strategy_id)}" ${selected?.strategy_id===r.s.strategy_id?'selected':''}>${esc(r.s.title)} · r${esc(r.s.revision)}</option>`).join('')}</select></label><a class="small-action" href="/?strategy=new#strategy-lab" data-show-editor data-i18n="newStrategy">+ New strategy</a><a class="small-action" href="/api/gold/drafts">Draft library</a><span class="muted">${ranked.some(r=>r.eligible)?'Completed demo results':'Not validated yet · scoring requires 10 closed trades'}</span></div>
    <div class="prompt-composer" id="bot-prompt">
      <div class="prompt-title"><span class="eyebrow">◈ BOT BUILDER</span><span class="muted">Text → validated rules → save</span></div>
      <form id="prompt-form"><label class="sr-only" for="bot-instructions">Bot instructions</label>
@@ -109,11 +103,11 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
     </div>
    </section>
 </div></section>
-   <aside class="sidebar right"><div class="section-header"><div><small class="eyebrow">PAPER TRADING</small><h2>Wallet &amp; trading</h2></div></div>
-
-   <section class="portfolio-controls" id="mt5-wallet"><small class="eyebrow">MT5 WALLET / READ ONLY</small><h2 id="mt5-wallet-balance">—</h2><p id="mt5-wallet-state" role="status">Waiting for verified account telemetry</p><div class="overview-grid"><div><small>Equity</small><p id="mt5-wallet-equity">—</p></div><div><small>Free margin</small><p id="mt5-wallet-freeMargin">—</p></div><div><small>Floating P&amp;L</small><p id="mt5-wallet-profit">—</p></div><div><small>Positions</small><p id="mt5-wallet-positions">—</p></div></div><p class="muted">Broker orders are not enabled.</p></section>
-   <section class="portfolio-controls"><small class="eyebrow">SELECTED STRATEGY</small><h3>${esc(selected?.title||'No strategy selected')}</h3><div class="overview-grid"><div><small>Revision</small><p>${esc(selected?.revision??'—')}</p></div><div><small>Risk / trade</small><p>${selected?.settings?.riskPct==null?'—':esc(selected.settings.riskPct)+'%'}</p></div><div><small>Timeframe</small><p>${selected?.settings?.timeframe==null?'—':esc(selected.settings.timeframe)+'m'}</p></div><div><small>Max drawdown</small><p>${selected?.settings?.maxDrawdownPct==null?'—':esc(selected.settings.maxDrawdownPct)+'%'}</p></div></div><button class="full" disabled>Start MT5 bot · unavailable</button><p class="muted">Broker execution bridge not installed. Paper simulation is available below.</p></section>
-   <details class="portfolio-controls" ${active?'open':''}><summary>Paper simulation · separate virtual account</summary>${renderPortfolio({strategies,selected,active,legs,rotations})}</details>
+   <aside class="sidebar right"><div class="section-header"><h2>Control panel</h2></div>
+   <div class="compact-switch" role="group" aria-label="Account environment"><button type="button" data-account-mode="demo" aria-pressed="true">Demo</button><button type="button" data-account-mode="live" aria-pressed="false">Live</button></div>
+   <section class="portfolio-controls compact-wallet" id="mt5-wallet"><small class="eyebrow">BROKER BALANCE</small><h2 id="mt5-wallet-balance">—</h2><p id="mt5-wallet-state" role="status">Select a paired wallet</p><div class="wallet-mini"><div><small>Equity</small><b id="mt5-wallet-equity">—</b></div><div><small>Free margin</small><b id="mt5-wallet-freeMargin">—</b></div><div><small>Floating P&amp;L</small><b id="mt5-wallet-profit">—</b></div><div><small>Positions</small><b id="mt5-wallet-positions">—</b></div></div></section>
+   <div id="broker-session-plan" class="portfolio-controls"><div class="compact-switch" role="group" aria-label="Strategy selection mode"><button type="button" data-broker-mode="manual" aria-pressed="true">Manual</button><button type="button" data-broker-mode="auto" aria-pressed="false">Auto</button></div><label class="portfolio-capital">Strategy<select id="broker-strategy"><option value="">Select strategy</option>${strategies.map(s=>`<option value="${esc(s.strategy_id+':'+s.revision)}" data-risk="${esc(s.settings?.riskPct??'')}" ${s.strategy_id===selected?.strategy_id?'selected':''}>${esc(s.title)} · r${esc(s.revision)}</option>`).join('')}</select></label><label class="portfolio-capital">Broker session allocation <span id="broker-currency">(account currency)</span><input id="broker-allocation" type="number" min="1" step="0.01" value="200"></label><p class="muted" id="broker-allocation-summary">Budget preview only · no broker execution.</p><p class="muted" id="broker-risk-summary">Risk per trade —</p><button class="full" disabled>Start MT5 bot</button></div>
+   <details id="paper-session-panel" ${active?'open':''}><summary class="paper-summary">Paper simulator · separate virtual account</summary>${renderPortfolio({strategies,selected,active,legs,rotations})}</details>
    <section class="mt5-gateway" id="mt5-connect">
      <details class="mt5-connect-details">
        <summary><span><span class="eyebrow">BROKER CONNECTION</span><strong>⌁ MetaTrader 5</strong></span><span class="muted">${mt5Connections.some(x=>x.status==='verified_readonly')?'Verified · Read-only':mt5Connections.length?'Pairing pending':'Not connected'}</span></summary>

@@ -20,7 +20,7 @@ export function renderPortfolio({strategies=[],selected=null,active=null,legs=[]
  const log=rotations.slice(0,6).map(r=>`<li>${escape(new Date(r.created_at).toISOString().slice(11,16))} UTC ·
  ${escape(r.reason)} · slot ${escape(r.slot_number)}</li>`).join('');
  return `<div class="portfolio-controls" id="demo-control">
- <small class="eyebrow">SIMULATION PORTFOLIO / NO REAL ORDERS</small>
+ <small class="eyebrow">PAPER SESSION · NO BROKER ORDERS</small>
  ${running?`<div class="portfolio-active"><div class="portfolio-heading"><strong>${escape(active.mode==='auto'?'AUTO · Dynamic selection':'MANUAL · Strategy basket')}</strong><span class="mode-pill">${legs.length} strategies</span></div>
  <p>Total demo capital ${currency(active.capital_usd)}. ${active.mode==='auto'?'Auto reviews eligible strategies on every market tick, but does not rotate open positions.':'Selected strategies run independently with dedicated virtual allocations.'}</p>
  ${cards||'<p>Waiting for eligible strategies and a current feed. No fictitious orders are generated.</p>'}
@@ -29,14 +29,14 @@ export function renderPortfolio({strategies=[],selected=null,active=null,legs=[]
  </div>`:`<form action="/api/gold/actions" method="post" id="portfolio-start-form">
  <input type="hidden" name="action" value="start">
  <div class="portfolio-modes" role="radiogroup" aria-label="Demo selection mode">
- <label class="chosen"><input type="radio" name="demo_mode" value="manual" checked><span><strong data-i18n="manualMode">☷ Manual</strong><small data-i18n="manualModeDesc">1–5 simultaneous strategies</small></span></label>
- <label><input type="radio" name="demo_mode" value="auto"><span><strong data-i18n="autoMode">✧ Auto</strong><small data-i18n="autoModeDesc">Market-aware selection</small></span></label></div>
- <p id="portfolio-mode-description" class="muted">Choose one or several saved strategies. Each one has independent paper P&L and a share of the total budget.</p>
- <div class="portfolio-choice-list">${choices||'<p class="muted">Save a strategy first to create a portfolio.</p>'}</div>
- <label class="portfolio-capital">Total virtual capital (USD)<input type="number" name="capital" value="10000" min="100" max="9999999999" step="0.01" required></label>
+ <label class="chosen"><input type="radio" name="demo_mode" value="manual" checked><span><strong>Manual</strong></span></label>
+ <label><input type="radio" name="demo_mode" value="auto"><span><strong>Auto</strong></span></label></div>
+ <p id="portfolio-mode-description" class="muted">Select strategies for this virtual allocation.</p>
+ <details class="strategy-choice-details" open><summary>Strategies</summary><div class="portfolio-choice-list">${choices||'<p class="muted">Save a strategy first to create a portfolio.</p>'}</div></details>
+ <label class="portfolio-capital">Session allocation (USD)<input type="number" name="capital" value="200" min="100" max="9999999999" step="0.01" required></label>
  <label class="portfolio-max" hidden>Max simultaneous strategies<select name="max_legs"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
  <div class="portfolio-selection" role="status">1 selected · capital split equally</div>
- <button class="full" type="submit" ${!strategies.length?'disabled':''} data-i18n="startPortfolio">Start demo portfolio</button>
+ <button class="full" type="submit" ${!strategies.length?'disabled':''} data-i18n="startPortfolio">Start paper session</button>
  <p class="muted">Auto is deterministic and explainable, not a predictive AI. It requires current real quotes and enough observations. No eligible strategy means no trade.</p>
  </form>`}
  </div>`;
