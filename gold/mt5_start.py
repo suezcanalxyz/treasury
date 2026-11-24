@@ -74,12 +74,24 @@ def paired_credential():
     if credential:
         print("[OK] Existing pairing recovered from Windows Credential Manager", flush=True)
         return credential
-    webbrowser.open(ORIGIN)
-    code = getpass.getpass("Generate a pairing code in Treasury, then paste it here: ").strip()
-    credential = post("/api/gold/device", {"action": "redeem", "code": code})["credential"]
-    keyring.set_password(SERVICE, USER, credential)
-    print("[OK] Pairing saved", flush=True)
-    return credential
+    webbrowser.open(ORIGIN + "/#mt5-connect")
+    print("[PAIR] Open Wallet in Treasury, generate the one-time code, and paste it here.", flush=True)
+    while True:
+        code = getpass.getpass("Pairing code (hidden): ").strip()
+        if not code:
+            print("[WAIT] Generate a code in your signed-in browser.", flush=True)
+            continue
+        try:
+            credential = post("/api/gold/device", {"action": "redeem", "code": code})["credential"]
+            keyring.set_password(SERVICE, USER, credential)
+            print("[OK] Pairing saved in Windows Credential Manager", flush=True)
+            return credential
+        except HTTPError as error:
+            if error.code not in (400, 401, 403, 409, 422):
+                raise
+            print("[WAIT] Code invalid or expired. Generate a new one.", flush=True)
+        except (URLError, TimeoutError):
+            print("[WAIT] Network unavailable. Retry when connected.", flush=True)
 
 
 def history_batches(identity):
@@ -98,6 +110,19 @@ def history_batches(identity):
 
 def run():
     print("SUEZ | TREASURY CONNECT - unified DEMO / LIVE feed (read-only)", flush=True)
+    print("[CHECK] Looking for your existing MetaTrader 5 terminal...", flush=True)
+    while True:
+        if mt5.initialize(timeout=5000):
+            account, terminal = mt5.account_info(), mt5.terminal_info()
+            if account and terminal and terminal.connected:
+                try:
+                    identity = account_identity(account)
+                    print("[OK] MetaTrader detected: " + identity["server"] + " / ending " + identity["login"][-4:], flush=True)
+                    break
+                except ValueError as error:
+                    print("[WAIT] " + str(error), flush=True)
+        print("[WAIT] Install MT5 from your broker if missing, then open it and sign in. Press Enter to retry.", flush=True)
+        input()
     credential = paired_credential()
     last_wallet = -100.0
     last_identity = None
@@ -157,7 +182,6 @@ def run():
                 mode = "DEMO" if identity["tradeMode"] == 0 else "LIVE"
                 status("[READY] " + mode + " wallet and XAUUSD submitted. Broker orders are not enabled by this launcher.")
                 if not browser_opened:
-                    webbrowser.open(ORIGIN)
                     browser_opened = True
             # Bounded historical upload, interleaved with fresh wallet and quote traffic.
             if time.monotonic() >= next_history:
@@ -199,7 +223,7 @@ def main():
     if not mutex or ctypes.get_last_error() == 183:
         if mutex:
             kernel.CloseHandle(mutex)
-        print("Treasury Connect is already running. Close the old app before starting this version.")
+        print("Treasury Connect is already running. No second feed started.")
         return
     try:
         run()
