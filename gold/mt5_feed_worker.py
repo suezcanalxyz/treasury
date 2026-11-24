@@ -23,7 +23,7 @@ from urllib.request import Request, urlopen
 
 import MetaTrader5 as mt5
 
-VERSION = "mt5-feed/2.1"
+VERSION = "mt5-feed/2.2"
 BASE = os.environ.get("TREASURY_ENDPOINT", "https://treasury.suezcanal.xyz").rstrip("/")
 if not BASE.startswith("https://"):
     raise RuntimeError("TREASURY_ENDPOINT must use HTTPS")
@@ -40,7 +40,7 @@ if OFFSET_SECONDS not in (0, 3600, 7200, 10800):
     raise RuntimeError("Timestamp offset must be 0, 3600, 7200 or 10800 seconds")
 if OFFSET_SECONDS and os.environ.get("TREASURY_MT5_BROKER_SERVER") != "MetaQuotes-Demo":
     raise RuntimeError("Timestamp correction enabled only with verified MetaQuotes-Demo server")
-INTERVAL = max(1.0, min(float(os.environ.get("TREASURY_POLL_SECONDS", "2")), 30.0))
+INTERVAL = max(0.25, min(float(os.environ.get("TREASURY_POLL_SECONDS", "0.5")), 30.0))
 BACKFILL_MINUTES = max(1, min(int(os.environ.get("TREASURY_RECOVERY_MINUTES", "30")), 360))
 SPOOL_PATH = Path(os.environ.get("TREASURY_SPOOL_PATH", "treasury-mt5-feed.sqlite3"))
 ENVIRONMENT = os.environ.get("TREASURY_MT5_ENVIRONMENT", "demo").lower()
