@@ -178,19 +178,26 @@ def history_batches(identity):
     end = datetime.now(timezone.utc)
     # Latest data first: enough H1 for the H4 warm-up, then extend the archive.
     # Position-based retrieval avoids silent failure of a large date-range request.
-    for resolution, frame, count, step in (("M1", mt5.TIMEFRAME_M1, 1440, 60),
+    for resolution, frame, count, step in (("M15", mt5.TIMEFRAME_M15, 320, 900),
                                           ("H1", mt5.TIMEFRAME_H1, 600, 3600),
+                                          ("M1", mt5.TIMEFRAME_M1, 1440, 60),
                                           ("H1", mt5.TIMEFRAME_H1, 2232, 3600)):
         rates = mt5.copy_rates_from_pos(SYMBOL, frame, 1, count)
+        # Prefer the most recent verified closed candles. Some MT5 chart caches
+        # return stale position-based data until a date-range request refreshes them.
+        if resolution in ("M1", "M15"):
+            recent = mt5.copy_rates_range(SYMBOL, frame, end-timedelta(days=7 if resolution == "M15" else 1), end)
+            if recent is not None and len(recent) and (rates is None or not len(rates) or int(recent[-1]["time"]) >= int(rates[-1]["time"])):
+                rates = recent
         if rates is None or len(rates) == 0:
             say("[HISTORY] " + resolution + " unavailable: MT5 " + str(mt5.last_error()[0]), flush=True)
             continue
         rows = [[int(r["time"])*1000, float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])]
-                for r in rates if int(r["time"])+step <= int(end.timestamp())]
+                for r in rates if int(end.timestamp())-94*86400 <= int(r["time"]) and int(r["time"])+step <= int(end.timestamp())]
         if not rows:
             say("[HISTORY] " + resolution + " no closed UTC bars; check broker clock", flush=True)
             continue
-        say("[HISTORY] " + resolution + " retrieved " + str(len(rows)) + " closed candles", flush=True)
+        say("[HISTORY] " + resolution + " retrieved " + str(len(rows)) + " closed candles; latest " + utc(rows[-1][0]), flush=True)
         for start in range(0, len(rows), 250):
             yield {"account": identity, "resolution": resolution, "bars": rows[start:start+250]}
 

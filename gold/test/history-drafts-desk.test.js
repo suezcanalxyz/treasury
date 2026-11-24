@@ -37,3 +37,8 @@ test('trade ledger is in right sidebar; chart note button and modal are present'
  const sidebar=html.indexOf('class="sidebar right"'),ledger=html.indexOf('class="session-trades"');
  assert.ok(sidebar>=0&&ledger>sidebar);
 });
+
+test('native M15 archive validates closed aligned candles and rejects future or off-grid timestamps',()=>{
+ assert.equal(validateBars({resolution:'M15',bars:[[now-900000,3500,3505,3498,3501]]},now).length,1);
+ assert.throws(()=>validateBars({resolution:'M15',bars:[[now-60000,3500,3505,3498,3501]]},now));
+});

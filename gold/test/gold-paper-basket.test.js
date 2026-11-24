@@ -92,3 +92,10 @@ test('incoming authentic history initializes only untouched active legs without 
  assert.equal(await warmRunningDemo(db,'account','owner'),1);assert.equal(writes.length,1);
  const st=JSON.parse(writes[0][1]);assert.equal(st.equity,100);assert.equal(st.tradeCount,0);assert.equal(st.lastTick,now);assert.equal(st.warmup.ready,true);assert.equal(st.decisions.warmup,1);
 });
+
+test('native M15 candles seed warmup even if broker M1 cache is stale, but stale native M15 is rejected',async()=>{
+ const now=Date.UTC(2026,10,24,20),rows=[];
+ for(const [res,step,n,lag] of [['H1',3600000,240,0],['M15',900000,80,0],['M1',60000,1440,18*3600000]])for(let i=n;i>0;i--){const t=now-lag-i*step;rows.push({resolution:res,bar_at:new Date(t).toISOString(),open_price:3500,high_price:3501,low_price:3499,close_price:3500});}
+ const db={query:async()=>({rows})};const seed=await loadBrokerWarmup(db,'wallet','owner',now);assert.ok(seed);assert.equal(seed.b15.at(-1).t,now-900000);
+ const stale={query:async()=>({rows:rows.filter(r=>r.resolution!=='M15'||Date.parse(r.bar_at)<now-3600000)})};assert.equal(await loadBrokerWarmup(stale,'wallet','owner',now),null);
+});
