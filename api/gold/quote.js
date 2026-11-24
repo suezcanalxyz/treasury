@@ -3,6 +3,7 @@ import {persistMinuteCandles} from '../../gold/minute-candles.js';
 import { securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
 import { advancePaper } from '../../gold/paper.js';
+import {pairedCredential,validatePairedTick,authorizePairedQuote,markPairedFeed} from '../../gold/paired-quote.js';
 import { selectAutoStrategy, resetForSwitch } from '../../gold/auto.js';
 import { randomUUID } from 'node:crypto';
 import { appendAnalysis,summarizeMarketQuote } from '../../gold/market-analysis.js';
@@ -14,15 +15,20 @@ export default async function ingestQuote(req, res) {
     res.setHeader('Allow', 'POST');
     return res.end();
   }
-  if(!authorizedFeed(req)){res.statusCode=403;return res.end();}
+  const operator=authorizedFeed(req),credential=operator?null:pairedCredential(req);
+  if(!operator&&!credential){res.statusCode=403;return res.end();}
   try {
-    const validated=validateTick(await readJsonBody(req,4096));
+    const input=await readJsonBody(req,4096);
+    const validated=validateTick(input);
+    const identity=operator?null:validatePairedTick(input,validated);
     const {symbol,bid,ask,tickAt:tick}=validated;
     const db = await database().connect();
     let marketCommitted=false;
     try {
       // Preserve an authentic observation before invoking strategies. Never replay duplicates.
       await db.query('BEGIN');
+      const device=identity?await authorizePairedQuote(db,credential,identity):null;
+      if(identity&&!device){await db.query('ROLLBACK');res.statusCode=403;return res.end();}
       const saved=await db.query(`INSERT INTO treasury.treasury_gold_quote_history
         (symbol,bid,ask,tick_at) VALUES($1,$2,$3,$4)
         ON CONFLICT(symbol,tick_at) DO NOTHING RETURNING id`,[symbol,bid,ask,tick]);
@@ -36,6 +42,7 @@ export default async function ingestQuote(req, res) {
         ON CONFLICT(singleton) DO UPDATE SET symbol=excluded.symbol,bid=excluded.bid,
           ask=excluded.ask,tick_at=excluded.tick_at,received_at=now()
         WHERE excluded.tick_at>quote_target.tick_at RETURNING tick_at`,[symbol,bid,ask,tick]);
+      if(device&&current.rowCount)await markPairedFeed(db,device,validated);
       await db.query('COMMIT');
       marketCommitted=true;
       if(!current.rowCount){
@@ -44,7 +51,7 @@ export default async function ingestQuote(req, res) {
       // The simulation is a separate transaction: a strategy failure cannot erase an authentic quote.
       await db.query('BEGIN');
       const { rows: [demo] } = await db.query(
-        'SELECT id,capital_usd,paper_state,mode,pool_ids,max_legs,author_subject,started_at FROM treasury.treasury_demo WHERE stopped_at IS NULL AND started_at <= $1 FOR UPDATE', [tick],
+        'SELECT id,capital_usd,paper_state,mode,pool_ids,max_legs,author_subject,started_at FROM treasury.treasury_demo WHERE stopped_at IS NULL AND started_at <= $1 AND market_source=\'live_quote\' FOR UPDATE', [tick],
       );
       if(demo){
         const {rows:legs}=await db.query(
