@@ -15,6 +15,22 @@ async function body(req){
  const chunks=[];let size=0;for await(const x of req){size+=x.length;if(size>MAX)throw new RangeError('payload too large');chunks.push(Buffer.from(x));}
  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
+// A transaction-local subject prevents cross-request leakage in the connection pool.
+function scopedDatabase(pool,subject){
+ return {async query(sql,params){
+  const client=await pool.connect();
+  try{await client.query('BEGIN');await client.query("SELECT set_config('treasury.lab_subject',$1,true)",[subject]);const result=await client.query(sql,params);await client.query('COMMIT');return result;}
+  catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
+  finally{client.release();}
+ }};
+}
+export function validDataset(p){
+ if(!p||p.symbol!=='XAUUSD'||!Number.isFinite(Date.parse(p.fromUtc))||!Number.isFinite(Date.parse(p.toUtc))||Date.parse(p.toUtc)<=Date.parse(p.fromUtc))return false;
+ const statuses=['ok','empty','missing','error'];
+ if(p.schema===1)return ['mt5','dukascopy'].includes(p.source)&&Array.isArray(p.hours)&&p.hours.length>0&&p.hours.length<=9000&&p.hours.every(x=>x&&statuses.includes(x.status)&&Number.isInteger(x.ticks)&&x.ticks>=0);
+ if(p.schema!==2||p.source!=='dukascopy_third_party_archive'||!/^[a-f0-9]{40}$/.test(p.sourceCommit||'')||!Array.isArray(p.files)||!p.files.length||p.files.length>1000)return false;
+ return p.files.every((x,i)=>x&&['ok','error'].includes(x.status)&&/^XAUUSD_\d{4}_w\d{2}\.csv\.gz$/.test(x.file||'')&&Number.isInteger(x.rows)&&x.rows>0&&Number.isInteger(x.compressed_bytes)&&x.compressed_bytes>0&&Number.isFinite(Date.parse(x.date_from))&&Date.parse(x.date_to_exclusive)>Date.parse(x.date_from)&&(i===0||p.files[i-1].date_to_exclusive===x.date_from)&&(x.status==='error'||(x.path===x.file&&/^[a-f0-9]{64}$/.test(x.sha256||''))))&&Date.parse(p.files[0].date_from)===Date.parse(p.fromUtc)&&Date.parse(p.files.at(-1).date_to_exclusive)===Date.parse(p.toUtc);
+}
 async function insert(db,subject,kind,title,payload,shared=false,identity=null){
  const hash=sha(identity||JSON.stringify(payload));
  const {rows}=await db.query('INSERT INTO treasury.gold_lab_record(author_subject,kind,title,payload,content_sha256,shared) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id',[subject,kind,title.slice(0,200),payload,hash,shared]);
@@ -40,7 +56,7 @@ export default async function lab(req,res){
  securityHeaders(res);res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');
  const subject=await workspaceSubjectForRequest(req,res);
  if(!subject)return send(res,401,{ok:false,error:'Unauthorized'});
- const db=database();
+ const db=scopedDatabase(database(),subject);
  try{
   if(req.method==='GET'){
    const id=new URL(req.url,ORIGIN).searchParams.get('id');
@@ -91,12 +107,9 @@ export default async function lab(req,res){
   }
   if(b.action==='import_dataset'){
    const p=b.manifest;
-   if(!p||p.schema!==1||p.symbol!=='XAUUSD'||!['mt5','dukascopy'].includes(p.source)||
-      !Array.isArray(p.hours)||p.hours.length>9000||!Number.isFinite(Date.parse(p.fromUtc))||!Number.isFinite(Date.parse(p.toUtc))||
-      Date.parse(p.toUtc)<=Date.parse(p.fromUtc)||p.hours.some(x=>!['ok','empty','missing','error'].includes(x.status)||!Number.isInteger(x.ticks)||x.ticks<0))
-      throw new RangeError('Invalid dataset manifest');
-   // Only public-provider manifests may be shared. Never expose MT5 broker metadata.
-   const id=await insert(db,subject,'dataset','Imported dataset · '+p.source,{...p,validation:'user_supplied_unverified'},b.shared===true&&p.source==='dukascopy');
+   if(!validDataset(p))throw new RangeError('Invalid dataset manifest');
+   // User-imported evidence stays private and unverified, even for public sources.
+   const id=await insert(db,subject,'dataset','Imported dataset · '+p.source,{...p,gate:null,validation:'user_supplied_unverified'},false);
    return send(res,200,{ok:true,id});
   }
   return send(res,400,{ok:false,error:'Unknown action'});
