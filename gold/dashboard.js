@@ -1,5 +1,5 @@
 import { renderPortfolio, renderChartAnnotations, renderStrategyAnnotations, renderEvidence } from './workspace.js';
-export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],feedSources=[],reference=null,referencePoints=[],headlines={items:[]},error='',notice=''}={}) {
+export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],selected=null,editor='',notes=[],annotations=[],evidence=[],legs=[],rotations=[],performanceLegs=[],profile={nickname:'republic'},mt5Connections=[],devices=[],feedSources=[],reference=null,referencePoints=[],headlines={items:[]},error='',notice=''}={}) {
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const cash = v => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(v)) : '—';
   const pct = v => Number.isFinite(v) ? `${v.toFixed(2)}%` : '—';
@@ -112,43 +112,12 @@ export function renderDashboard({strategies=[],sessions=[],quote=null,ticks=[],s
      <details class="mt5-connect-details">
        <summary><span><span class="eyebrow">BROKER CONNECTION</span><strong>⌁ MetaTrader 5</strong></span><span class="muted">${mt5Connections.some(x=>x.status==='verified_readonly')?'Verified · Read-only':mt5Connections.length?'Pairing pending':'Not connected'}</span></summary>
        <div class="mt5-connect-body">
-        <div class="mt5-source-tabs" role="group" aria-label="MetaTrader installation">
-         <button type="button" data-mt5-path="existing" class="active" aria-pressed="true">Already using MT5</button>
-         <button type="button" data-mt5-path="new" aria-pressed="false">Install MT5</button>
-         <button type="button" data-mt5-path="server" aria-pressed="false">Always-on server</button>
-        </div>
-        <section class="mt5-path" data-mt5-content="existing">
-          <p><strong>Use your existing MetaTrader 5 account.</strong> Keep the desktop terminal open and signed in. Treasury reads market data through a companion process on your own machine.</p>
-          <div class="mt5-steps"><span>01</span><div><b>Open MetaTrader 5</b><small>Confirm the account is online and your broker's gold symbol has fresh prices (e.g. XAUUSD or XAUUSDm).</small></div></div>
-          <div class="mt5-steps"><span>02</span><div><b>Pair your account below</b><small>Enter the broker's server name and account number only. Never enter your broker password or wallet seed here.</small></div></div>
-          <div class="mt5-steps"><span>03</span><div><b>Start the Treasury companion on Windows</b><small>It runs locally alongside MT5. The desktop terminal must remain open for streaming.</small>
-          <a href="https://github.com/suezcanalxyz/treasury/blob/master/gold/mt5_feed_worker.py" target="_blank" rel="noopener noreferrer" class="mt5-resource-link">View companion script</a></div></div>
-        </section>
-        <section class="mt5-path" data-mt5-content="new" hidden>
-          <p>Install the official <strong>MetaTrader 5 desktop terminal</strong>, sign in using your broker's account and return to <b>Already using MT5</b> to pair it.</p>
-          <a class="mt5-resource-link" href="https://www.metatrader5.com/en/download" target="_blank" rel="noopener noreferrer">Official MT5 download</a>
-        </section>
-        <section class="mt5-path" data-mt5-content="server" hidden>
-          <p><strong>Optional:</strong> use a dedicated Windows computer or VPS with MetaTrader 5 running continuously. It uses the same pairing process as your local installation. No VPS is required to start.</p>
-          <p class="muted">The website itself runs on Vercel, but MT5's terminal integration requires a continuously running companion, locally or on your chosen host.</p>
-        </section>
-        <form method="post" action="/api/gold/actions" class="broker-form" id="mt5-pair-form">
-         <input type="hidden" name="action" value="register-mt5">
-         <div class="mt5-form-grid">
-          <label>Broker server<input name="broker_server" placeholder="e.g. Broker-Demo" maxlength="128" autocomplete="off" required></label>
-          <label>Account number<input name="account_login" inputmode="numeric" pattern="[0-9]{4,20}" maxlength="20" placeholder="MT5 login" required></label>
-         </div>
-         <label>Account environment<select name="account_environment"><option value="demo">Broker Demo</option><option value="live">Existing Live account · read-only pairing</option></select></label>
-         <button type="submit" class="full">Generate pairing request</button>
-        </form>
-        <p class="muted">This registers a connection request, not a completed login. Treasury verifies your MT5 installation only after the companion proves which account is signed in. Real order execution is disabled.</p>
-        ${mt5Connections.map(c=>`<div class="mt5-account">
-          <div class="mt5-account-top"><strong>${esc(c.account_login)} · ${esc(c.broker_server)}</strong><span>${esc(c.status)}</span></div>
-          <small>${esc(c.environment)} · Read-only</small>
-          <div class="mt5-pair-values"><label>Connection ID<code>${esc(c.id)}</code></label><label>One-time pairing challenge<code>${esc(c.challenge_nonce)}</code></label></div>
-          <small>Expires ${esc(new Date(c.challenge_expires_at).toISOString().slice(0,16))} UTC</small>
-          <p class="muted">To finish pairing, the companion also needs server-side feed authorization, which Treasury's operator must configure. Neither of these identifiers is a broker password.</p>
-         </div>`).join('')}
+        <p>Connect your Windows companion once. Accounts remain linked to your Suez Identity. No broker passwords are requested.</p>
+        <button id="device-pair" type="button" class="full">Pair device</button><div id="device-pair-result" role="status"></div>
+        <p class="muted">Copy the one-time code into the companion when prompted. Expires in 10 minutes. Real order execution is disabled.</p>
+        ${devices.map(d=>`<div class="mt5-account"><strong>Windows companion</strong><small>${d.paired_at?'Paired':'Pending'} · ${d.last_seen_at?esc(new Date(d.last_seen_at).toISOString()):'Not seen yet'}</small><button type="button" data-revoke-device="${esc(d.id)}">Revoke device</button></div>`).join('')}
+        ${mt5Connections.map(c=>`<div class="mt5-account"><div class="mt5-account-top"><strong>${esc(c.account_login)} · ${esc(c.broker_server)}</strong><span>${c.status==='verified_readonly'?'Linked':c.status==='revoked'?'Revoked':'Awaiting device'}</span></div><small>${esc(c.environment)} · Read-only</small></div>`).join('')}
+        <p><a href="https://github.com/suezcanalxyz/treasury/blob/master/gold/mt5_wallet_companion.py" target="_blank" rel="noopener noreferrer">Windows companion</a></p>
        </div>
      </details>
    </section>

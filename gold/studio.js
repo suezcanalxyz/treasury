@@ -28,6 +28,7 @@ export async function studio(query, req) {
       db.query('SELECT id,broker_server,account_login,environment,status,challenge_nonce,challenge_expires_at,verified_at FROM treasury.treasury_mt5_connection WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 4',[subject]),
       db.query('SELECT source_id,symbol,state,last_tick_at,last_heartbeat_at,broker_server,account_login,worker_version FROM treasury.treasury_feed_health ORDER BY last_heartbeat_at DESC LIMIT 3'),
     ]);
+    const {rows:devices}=await db.query('SELECT id,paired_at,last_seen_at FROM treasury.treasury_mt5_device WHERE author_subject=$1 AND revoked_at IS NULL AND (paired_at IS NOT NULL OR pairing_expires_at>now()) ORDER BY created_at DESC LIMIT 20',[subject]);
     const requested=query.get('strategy');
     const selected=requested==='new'?null:(list.find(s=>s.strategy_id===requested)??list[0]??null);
     const {rows:history}=selected?await db.query('SELECT * FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 AND author_subject=$2 ORDER BY revision DESC LIMIT 100',[selected.strategy_id,subject]):{rows:[]};
@@ -47,7 +48,7 @@ export async function studio(query, req) {
     const referencePoints=await loadGoldReferenceHistory(db).catch(()=>[]);
     const profile=profiles[0]??{nickname:'republic'};
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile);
-    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
+    return renderDashboard({strategies:list,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,devices,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
   } catch (error) {
     const known=new Map([['28P01','DB-CREDENTIALS'],['28000','DB-ROLE'],['42P01','DB-SCHEMA'],['42501','DB-PERMISSIONS'],['ENOTFOUND','DB-HOST'],['SELF_SIGNED_CERT_IN_CHAIN','DB-TLS'],['UNABLE_TO_VERIFY_LEAF_SIGNATURE','DB-TLS'],['DEPTH_ZERO_SELF_SIGNED_CERT','DB-TLS'],['ECONNREFUSED','DB-NETWORK']]);
     const reason=!process.env.TREASURY_DATABASE_URL?'DB-CONFIG':known.get(error?.code)??(String(error?.message).includes('timeout')?'DB-TIMEOUT':'DB-UNKNOWN');

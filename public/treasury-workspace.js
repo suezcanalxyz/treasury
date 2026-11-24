@@ -61,6 +61,10 @@
   if(strategyHashes.includes(location.hash)||new URLSearchParams(location.search).get('strategy')==='new')selectWorkspace('strategy');
   window.addEventListener('hashchange',()=>selectWorkspace(strategyHashes.includes(location.hash)?'strategy':'chart'));
 
+  const pairButton=document.getElementById('device-pair');
+  async function deviceAction(body){const response=await fetch('/api/gold/device',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const result=await response.json();if(!response.ok||!result.ok)throw new Error('Device request failed');return result;}
+  pairButton?.addEventListener('click',async()=>{pairButton.disabled=true;const output=document.getElementById('device-pair-result');try{const {code}=await deviceAction({action:'create'});const field=document.createElement('input');field.value=code;field.readOnly=true;field.setAttribute('aria-label','One-time pairing code');const copy=document.createElement('button');copy.type='button';copy.textContent='Copy code';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(code);copy.textContent='Copied';}catch{field.select();}});output.replaceChildren(field,copy);field.select();}catch{output.textContent='Pairing unavailable. Refresh and sign in again.';}finally{pairButton.disabled=false;}});
+  document.querySelectorAll('[data-revoke-device]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Revoke this companion?'))return;try{await deviceAction({action:'revoke',id:b.dataset.revokeDevice});location.reload();}catch{alert('Unable to revoke device');}}));
   const walletSelect=document.getElementById('wallet-select');
   const accountModes=[...document.querySelectorAll('[data-account-mode]')];
   const allocation=document.getElementById('broker-allocation');

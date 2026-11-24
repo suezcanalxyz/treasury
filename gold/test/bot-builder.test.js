@@ -35,7 +35,7 @@ test('MetaTrader bridge proof uses canonical HMAC data and no trading flag',()=>
 test('compact bot workspace includes prompt and MT5 pending linkage but no live orders',()=>{
  const page=renderDashboard({profile:{nickname:'republic'},mt5Connections:[]});
  assert.match(page,/id="prompt-form"/);
- assert.match(page,/name="broker_server"/);
+ assert.match(page,/id="device-pair"/);
  assert.match(page,/PAPER MODE/);
  assert.match(page,/MetaTrader 5/);
  assert.doesNotMatch(page,/class="tool-nav"/);
