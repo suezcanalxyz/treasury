@@ -13,7 +13,7 @@ export function sessionPositions(state,capital,legs=[]){
   let marked=p;
   if(!Number.isFinite(p.pnl)||!Number.isFinite(p.mark)){
    // Legacy snapshots: never mix a later leg tick with an older session total.
-   const leg=legs.find(l=>l.strategy_id===p.strategy_id&&l.paper_state?.position?.openedAt===p.openedAt&&l.paper_state.position.side===p.side&&Number(l.paper_state.lastTick)===Number(state.lastTick));
+   const leg=legs.find(l=>l.strategy_id===p.strategy_id&&l.paper_state?.position!=null&&l.paper_state.position.openedAt===p.openedAt&&l.paper_state.position.side===p.side&&Number(l.paper_state.lastTick)===Number(state.lastTick));
    if(leg)marked=markedPosition(p,leg.paper_state.equity,leg.allocated_usd,leg.paper_state.realized,leg.paper_state.lastTick);
    else if(positions.length===1)marked=markedPosition(p,state.equity,capital,state.realized??0,state.lastTick);
    else marked={...p,pnl:null,mark:null,markedAt:null};
