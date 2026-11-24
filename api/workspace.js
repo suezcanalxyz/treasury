@@ -1,4 +1,4 @@
-import { currentAdmin, securityHeaders } from '../gold/auth.js';
+import { workspaceSubjectForRequest, securityHeaders } from '../gold/auth.js';
 
 import { studio } from '../gold/studio.js';
 
@@ -9,7 +9,7 @@ export default async function workspace(req, res) {
     res.setHeader('Allow', 'GET');
     return res.end();
   }
-  const admin = currentAdmin(req);
+  const admin = await workspaceSubjectForRequest(req);
   const query = new URL(req.url, 'https://treasury.suezcanal.xyz').searchParams;
   const status = query.get('auth');
   const message = status === 'denied' ? 'Questo account non ha accesso a Treasury.'
