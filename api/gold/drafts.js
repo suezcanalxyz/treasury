@@ -1,4 +1,4 @@
-import {adminSubjectForRequest,securityHeaders} from '../../gold/auth.js';
+import {workspaceSubjectForRequest,securityHeaders} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
 import {saveDraft,listDrafts,readDraft,DraftConflict} from '../../gold/draft-store.js';
 import {draftFromForm,renderDraftForm} from '../../gold/draft-form.js';
@@ -10,7 +10,7 @@ async function readForm(req){
  if(req.body!==undefined){const raw=typeof req.body==='string'?req.body:new URLSearchParams(req.body).toString();if(Buffer.byteLength(raw)>512000)throw new RangeError('Form too large');return new URLSearchParams(raw);}
  const chunks=[];let size=0;for await(const chunk of req){const b=Buffer.from(chunk);size+=b.length;if(size>512000)throw new RangeError('Form too large');chunks.push(b);}return new URLSearchParams(Buffer.concat(chunks).toString());
 }
-export function makeDraftHandler({authenticate=adminSubjectForRequest,db=database}={}){
+export function makeDraftHandler({authenticate=workspaceSubjectForRequest,db=database}={}){
  return async function drafts(req,res){
  securityHeaders(res);res.setHeader('Content-Type','text/html; charset=utf-8');
  const actor=await authenticate(req);
