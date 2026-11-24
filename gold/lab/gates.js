@@ -17,5 +17,6 @@ export function researchGate(report,{independent=false,brokerVerified=false,cale
  add('independent',independent===true,'Chronologically independent validation and multiple testing review.');
  add('forward',forwardPaper===true,'Prospective paper results reviewed.');
  const researchReady=gates.slice(0,3).every(g=>g.pass);
- return {status:'research_only',researchReady,paperPromotionEligible:gates.every(g=>g.pass),liveEnabled:false,gates};
+ const paperTrialEligible=gates.filter(g=>g.id!=='forward').every(g=>g.pass);
+ return {status:paperTrialEligible?'paper_trial_candidate':'research_only',researchReady,paperTrialEligible,paperValidated:paperTrialEligible&&gates.find(g=>g.id==='forward').pass,liveEnabled:false,gates};
 }
