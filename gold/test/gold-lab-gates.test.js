@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {researchGate} from '../lab/gates.js';
+import {advancePaper} from '../paper.js';
+const report=()=>({coverage:{allFilesVerified:true,ticks:100000,warmupReady:true,sessionCoverageVerified:true},candidate:{tradeCount:110,returnPct:3,profitFactor:1.5,maxDrawdownPct:2},baseline:{returnPct:1},stress:{returnPct:1,profitFactor:1.1},calendar:{verified:true},brokerSizing:'reported_contract'});
+test('fails closed on missing evidence and never enables live',()=>{const x=researchGate({});assert.equal(x.paperTrialEligible,false);assert.equal(x.liveEnabled,false);});
+test('positive research alone cannot qualify for paper promotion',()=>{const x=researchGate(report());assert.equal(x.paperTrialEligible,false);assert.equal(x.gates.find(g=>g.id==='independent').pass,false);});
+test('eligible paper trial does not require future forward-paper evidence',()=>{const x=researchGate(report(),{independent:true,brokerVerified:true,calendarVerified:true});assert.equal(x.paperTrialEligible,true);assert.equal(x.paperValidated,false);assert.equal(x.liveEnabled,false);});
+test('negative stress, low sample, or bad drawdown each block a trial',()=>{for(const patch of [{stress:{returnPct:-1,profitFactor:.8}},{candidate:{...report().candidate,tradeCount:99}},{candidate:{...report().candidate,maxDrawdownPct:3.1}}]){const x=researchGate({...report(),...patch},{independent:true,brokerVerified:true,calendarVerified:true,forwardPaper:true});assert.equal(x.paperTrialEligible,false);}});
+test('mutable replay is identical to default production engine for fixture',()=>{const settings={timeframe:1,fastPeriod:3,slowPeriod:8,riskPct:.5,maxDrawdownPct:3,stopUsd:5,targetUsd:10,maxSpreadUsd:.5,maxSlippageUsd:.1,maxLots:.01,cooldownMinutes:5};let a=null,b=null;for(let n=0;n<200;n++){const at=Date.UTC(2026,6,1)+n*60000,p=3500+12*Math.sin(n/6);const q={at,bid:p-.075,ask:p+.075,symbol:'XAUUSD'};a=advancePaper(a,settings,100,q,at);b=advancePaper(b,settings,100,q,at,{mutable:true});assert.deepEqual(a,b);}});
