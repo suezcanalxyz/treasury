@@ -65,15 +65,15 @@ export function renderStrategyAnnotations({annotations=[]}={}) {
 }
 export function renderEvidence({selected=null,evidence=[]}={}) {
  return `<section class="evidence-workspace" id="strategy-evidence">
- <div class="evidence-top"><div><small class="eyebrow">SCREENSHOT ARCHIVE / PROMPT REVIEW</small><h2 data-i18n="strategyEvidence">Strategy evidence</h2></div><span class="muted">PNG / JPEG · 2 MiB maximum</span></div>
- <p class="muted">Images are stored privately with the selected revision. Typed prompts can suggest numeric parameters. Optional, consent-based visual analysis is available only if configured; review every proposed rule. Suggestions are never saved as trading rules until reviewed and confirmed.</p>
+ <div class="evidence-top"><div><small class="eyebrow" data-text>SCREENSHOT ARCHIVE / PROMPT REVIEW</small><h2 data-i18n="strategyEvidence">Strategy evidence</h2></div><span class="muted">PNG / JPEG · 2 MiB maximum</span></div>
+ <p class="muted" data-text>Images are stored privately with the selected revision. Typed prompts can suggest numeric parameters. Optional, consent-based visual analysis is available only if configured; review every proposed rule. Suggestions are never saved as trading rules until reviewed and confirmed.</p>
  ${selected?`<form id="evidence-form" class="evidence-form">
  <input type="hidden" name="strategy_id" value="${escape(selected.strategy_id)}"><input type="hidden" name="revision" value="${escape(selected.revision)}">
- <label>Screenshot<input name="image" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" required></label>
- <label>Interpretation prompt<textarea name="prompt" rows="3" maxlength="5000" placeholder="What should be checked? Example: stop loss 8; take profit 16; entry at 14:30 UTC" required></textarea></label>
- <label class="vision-consent"><input type="checkbox" name="allow_vision"> Analyze screenshot pixels with AI (external OpenAI API; only if configured). This sends this screenshot and prompt to the provider. Otherwise only your written prompt is parsed locally.</label>
+ <label><span data-text>Screenshot</span><input name="image" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" required></label>
+ <label><span data-text>Interpretation prompt</span><textarea name="prompt" rows="3" maxlength="5000" placeholder="What should be checked? Example: stop loss 8; take profit 16; entry at 14:30 UTC" required></textarea></label>
+ <label class="vision-consent"><input type="checkbox" name="allow_vision"> <span data-text>Analyze screenshot pixels with AI (external OpenAI API; only if configured). This sends this screenshot and prompt to the provider. Otherwise only your written prompt is parsed locally.</span></label><p class="muted" data-text>Screenshot and prompt may be sent to OpenAI if optional image analysis is enabled. Remove private data before uploading.</p><a href="/privacy.html" target="_blank" rel="noopener" data-text>Data &amp; privacy</a>
  <button type="submit" data-i18n="saveScreenshot">Save screenshot & review suggestions</button><span id="evidence-status" role="status"></span>
- </form>`:'<p class="muted">Create and save a strategy before attaching screenshots.</p>'}
+ </form>`:'<p class="muted" data-text>Create and save a strategy before attaching screenshots.</p>'}
  <div class="evidence-grid">${evidence.map(e=>{
  let suggestion={},provenance='Prompt text only',explanation='';try{const info=JSON.parse(e.analysis_prompt||'{}');suggestion=info.suggestion||{};provenance=info.source==='vision_assisted'?'Vision-assisted (review needed)':'Prompt text only';explanation=String(info.explanation||'').slice(0,1200)}catch{}
  const safe=Object.fromEntries(Object.entries(suggestion).filter(([key,val])=>
@@ -81,6 +81,6 @@ export function renderEvidence({selected=null,evidence=[]}={}) {
  return `<article class="evidence-card"><img loading="lazy" src="/api/gold/research?image=${encodeURIComponent(e.id)}" alt="Private archived strategy screenshot">
  <div><small>${escape(e.filename)} · Rev ${escape(e.revision)}</small><p dir="auto">${escape(e.prompt)}</p>
  <div class="muted">${escape(provenance)} · ${escape(new Date(e.created_at).toISOString().slice(0,16))} UTC</div>${explanation?`<p class="muted">${escape(explanation)}</p>`:''}
- ${Object.keys(safe).length?`<div class="proposal"><small>Proposal — not applied</small><p>${Object.entries(safe).map(([key,v])=>escape(key+': '+v)).join(' · ')}</p>
- <button type="button" class="apply-proposal" data-proposal="${escape(JSON.stringify(safe))}">Copy to editor for review</button></div>`:''}</div></article>`}).join('')}</div></section>`;
+ ${Object.keys(safe).length?`<div class="proposal"><small data-text>Proposal — not applied</small><p>${Object.entries(safe).map(([key,v])=>escape(key+': '+v)).join(' · ')}</p>
+ <button type="button" class="apply-proposal" data-proposal="${escape(JSON.stringify(safe))}" data-text>Copy to editor for review</button></div>`:''}</div></article>`}).join('')}</div></section>`;
 }
