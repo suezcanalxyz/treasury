@@ -1,4 +1,5 @@
 import {chartWindow} from './treasury-chart-window.js';
+const tr=text=>window.TreasuryText?.(text)||text;
 (function bootTreasuryDashboard(){
   const dataset=document.getElementById('chart-dataset');
   const canvas=document.getElementById('gold-chart');
@@ -15,7 +16,7 @@ import {chartWindow} from './treasury-chart-window.js';
   let hover=-1, noteMode=false, historyPoints=[], historyKey='', historyBusy=false, historyRequest=0, historyFetched=0;
   const archived=()=>rangeMinutes>=1440;
   const noteButton=document.getElementById('chart-note-mode');
-  function setNoteMode(on){noteMode=on;noteButton?.setAttribute('aria-pressed',String(on));if(noteButton)noteButton.textContent=on?'Cancel note':'+ Note';canvas.style.cursor=on?'crosshair':'';}
+  function setNoteMode(on){noteMode=on;noteButton?.setAttribute('aria-pressed',String(on));if(noteButton)noteButton.textContent=tr(on?'Cancel note':'+ Note');canvas.style.cursor=on?'crosshair':'';}
   noteButton?.addEventListener('click',()=>setNoteMode(!noteMode));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')setNoteMode(false);});
   window.addEventListener('treasury:annotation',e=>{data.annotations=[...(data.annotations||[]),e.detail];draw();});
@@ -26,7 +27,7 @@ import {chartWindow} from './treasury-chart-window.js';
     if(!wallet||historyBusy||Date.now()-historyFetched<60000)return;
     historyBusy=true;const request=++historyRequest;
     try{const response=await fetch('/api/gold/history?'+new URLSearchParams({wallet,days:String(days),resolution:days===1?'M1':'H1'}),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok||!result.ok||!Array.isArray(result.points))throw Error('History unavailable');if(request===historyRequest&&historyKey===key&&archived()){historyPoints=result.points;historyFetched=Date.now();draw();}}
-    catch{const label=document.getElementById('gold-chart-coverage');if(label&&historyKey===key)label.textContent='Historical archive unavailable · retrying';}finally{historyBusy=false;}
+    catch{const label=document.getElementById('gold-chart-coverage');if(label&&historyKey===key)label.textContent=tr('Historical archive unavailable · retrying');}finally{historyBusy=false;}
   }
   const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
   const chartInterval=()=>archived()?(rangeMinutes===1440?60000:3600000):rangeMinutes<=5&&recentTicks.length?5000:60000;
@@ -58,7 +59,7 @@ import {chartWindow} from './treasury-chart-window.js';
     const referenceOnly=!archived()&&!(data.points||[]).length&&data.displaySource==='reference';
     const candles=archived()||Boolean((data.points||[]).length);
     const resolution=interval===5000?'5s':interval===3600000?'H1':'M1';
-    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+(referenceOnly?' reference observations · ':archived()?' MT5 bid '+resolution+' candles · ':' observed '+resolution+' candles · ')+(archived()?((coverage.end-bars[0].t+interval)/86400000).toFixed(1)+' days':Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s')+' coverage'+(coverage.span<rangeMinutes*60000?' · Auto-fit':''):archived()?'Waiting for MT5 history import':'Waiting for observed candles';
+    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+' '+(referenceOnly?tr('reference observations'):archived()?'MT5 bid '+resolution+' '+tr('candles'):tr('observed')+' '+resolution+' '+tr('candles'))+' · '+(archived()?((coverage.end-bars[0].t+interval)/86400000).toFixed(1)+' '+tr('days'):Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s')+' '+tr('coverage')+(coverage.span<rangeMinutes*60000?' · '+tr('Auto-fit'):''):tr(archived()?'Waiting for MT5 history import':'Waiting for observed candles');
     const pad={l:18,r:75,t:25,b:40},pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b);
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='11px ui-monospace,monospace';
@@ -133,6 +134,7 @@ import {chartWindow} from './treasury-chart-window.js';
   document.querySelectorAll('[data-show-editor]').forEach(link=>link.addEventListener('click',()=>openPanel('editor')));
   if(new URLSearchParams(location.search).get('strategy')==='new' || (location.hash==='#strategy-lab' && !new URLSearchParams(location.search).get('strategy'))) openPanel('editor');
   window.addEventListener('resize',draw);
+  window.addEventListener('treasury:language',()=>{setNoteMode(noteMode);draw();});
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>draw()).observe(canvas.parentElement);
   let snapshotRequest=false;
   let authExpired=false;
@@ -183,17 +185,17 @@ import {chartWindow} from './treasury-chart-window.js';
       const text=usd(mid);
       if(headerPrice)headerPrice.textContent=text;
       if(chartPrice)chartPrice.textContent=text;
-      if(bidAsk)bidAsk.textContent=historical?'Last recorded broker price · stale':brokerFresh?`Broker bid ${usd(quote.bid)} · ask ${usd(quote.ask)}`:refFresh?'Indicative USD / troy oz · no broker bid/ask':'Price unavailable';
+      if(bidAsk)bidAsk.textContent=historical?tr('Last recorded broker price · stale'):brokerFresh?`${tr('Broker bid')} ${usd(quote.bid)} · ${tr('ask')} ${usd(quote.ask)}`:tr(refFresh?'Indicative USD / troy oz · no broker bid/ask':'Price unavailable');
       const stamp=brokerFresh?quote.tickAt:historical?new Date(last.t).toISOString():refFresh?ref.updatedAt:null;
       if(tick)tick.textContent=stamp?stamp.slice(0,19).replace('T',' ')+' UTC':'—';
-      if(status){status.textContent=historical?'BROKER HISTORY · STALE':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';status.className='status '+(brokerFresh?'positive':refFresh?'neutral':'negative');}
+      if(status){status.textContent=tr(historical?'BROKER HISTORY · STALE':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE');status.className='status '+(brokerFresh?'positive':refFresh?'neutral':'negative');}
       const source=document.getElementById('gold-source-label');
-      if(source)source.textContent=!brokerFresh&&(data.points||[]).length?'BROKER HISTORY':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';
-      if(detail)detail.textContent=!brokerFresh&&(data.points||[]).length?'HISTORICAL BROKER CANDLES · FEED STALE':brokerFresh?`${Math.round((quote.ageMs||0)/100)/10}s quote age`:refFresh?'REFERENCE ONLY · NOT EXECUTABLE':'OFFLINE / STALE';
+      if(source)source.textContent=tr(!brokerFresh&&(data.points||[]).length?'BROKER HISTORY':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE');
+      if(detail)detail.textContent=!brokerFresh&&(data.points||[]).length?tr('HISTORICAL BROKER CANDLES · FEED STALE'):brokerFresh?`${Math.round((quote.ageMs||0)/100)/10}s ${tr('quote age')}`:tr(refFresh?'REFERENCE ONLY · NOT EXECUTABLE':'OFFLINE / STALE');
       if(canvas.offsetParent)draw();
     }catch(error){
       const status=document.getElementById('gold-feed-status');
-      if(status){status.textContent=authExpired?'SIGN IN AGAIN':'FEED UNAVAILABLE';status.className='status neutral';}
+      if(status){status.textContent=tr(authExpired?'SIGN IN AGAIN':'FEED UNAVAILABLE');status.className='status neutral';}
     }finally{snapshotRequest=false;}
   }
   window.addEventListener('treasury:session',e=>{const s=e.detail;const wallet=document.getElementById('wallet-select')?.value||'';data.trades=s&&s.connectionId===wallet?[...(s.positions||[]).map(p=>({t:Number(p.openedAt),type:'entry',price:Number(p.entry)})),...(s.trades||[]).flatMap(t=>[{t:Number(t.openedAt),type:'entry',price:Number(t.entry)},{t:Number(t.closedAt),type:'exit',price:Number(t.exit)}])]:[];if(canvas.offsetParent)draw();});
