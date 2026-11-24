@@ -3,10 +3,15 @@ import {adminSubjectForRequest,securityHeaders} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
 import {readJsonBody,validateWallet} from '../../gold/feed-policy.js';
 import {token,isToken,digest,accountIdentity} from '../../gold/device-pairing.js';
+import {loadWallets} from '../../gold/wallet-view.js';
 const origin='https://treasury.suezcanal.xyz';
 export default async function device(req,res){
  securityHeaders(res);res.setHeader('Content-Type','application/json');
  const respond=(status,value)=>{res.statusCode=status;return res.end(JSON.stringify(value));};
+ if(req.method==='GET'){
+  const subject=adminSubjectForRequest(req);if(!subject)return respond(401,{ok:false});
+  try{return respond(200,{ok:true,accounts:await loadWallets(database(),subject)});}catch{return respond(503,{ok:false,error:'wallet_unavailable'});}
+ }
  if(req.method!=='POST')return respond(405,{ok:false});
  try{
   const input=await readJsonBody(req,4096);
@@ -17,9 +22,9 @@ export default async function device(req,res){
     const {rowCount}=await database().query('UPDATE treasury.treasury_mt5_device SET revoked_at=now(),credential_digest=NULL,pairing_digest=NULL WHERE id=$1 AND author_subject=$2 AND revoked_at IS NULL',[input.id,subject]);
     return respond(rowCount?200:404,{ok:Boolean(rowCount)});
    }
-   const code=token();
-   await database().query('INSERT INTO treasury.treasury_mt5_device(id,author_subject,pairing_digest,pairing_expires_at) VALUES($1,$2,$3,now()+interval \'10 minutes\')',[randomUUID(),subject,digest(code)]);
-   return respond(200,{ok:true,code});
+   const code=token(),deviceId=randomUUID();
+   await database().query('INSERT INTO treasury.treasury_mt5_device(id,author_subject,pairing_digest,pairing_expires_at) VALUES($1,$2,$3,now()+interval \'10 minutes\')',[deviceId,subject,digest(code)]);
+   return respond(200,{ok:true,code,deviceId});
   }
   if(input.action==='redeem'){
    if(!isToken(input.code))return respond(400,{ok:false,error:'invalid_code'});
