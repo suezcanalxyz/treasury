@@ -1,5 +1,5 @@
 export async function loadSession(db,subject){
- const {rows:[row]}=await db.query(`SELECT id,capital_usd,started_at,stopped_at,paper_state,mode FROM treasury.treasury_demo WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1`,[subject]);
+ const {rows:[row]}=await db.query(`SELECT id,capital_usd,started_at,stopped_at,paper_state,mode FROM treasury.treasury_demo WHERE author_subject=$1 AND market_source='live_quote' ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1`,[subject]);
  if(!row)return null;
  const {rows:legs}=await db.query(`SELECT l.strategy_id,s.title,l.allocated_usd,l.paper_state FROM treasury.treasury_demo_leg l JOIN treasury.treasury_strategy_revision s USING(strategy_id,revision) WHERE l.demo_id=$1 ORDER BY l.slot_number`,[row.id]);
  const st=row.paper_state||{},capital=Number(row.capital_usd),equity=Number(st.equity??capital),realized=Number(st.realized??0);
