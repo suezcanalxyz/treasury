@@ -118,7 +118,7 @@ def quote_packet(tick, server, now_ms):
     offset = 0
     # Only the previously observed MetaQuotes-Demo UTC+2 clock is supported.
     # Never turn an old cached quote into a current quote.
-    if server == "MetaQuotes-Demo" and abs(raw - now_ms - 7200000) <= 5000:
+    if server == "MetaQuotes-Demo" and -5000 <= now_ms - (raw - 7200000) <= 30000:
         offset = 7200
     stamp = raw - offset * 1000
     bid, ask = float(tick.bid), float(tick.ask)
@@ -172,21 +172,23 @@ def paired_credential():
             say("[WAIT] Network unavailable. Retry when connected.", flush=True)
 
 
-def history_batches(identity):
+def history_batches(identity, deep=False, offset=0):
     # MT5 provides historical OHLC (bid), not historical executable bid/ask pairs.
     # Do not apply today's clock offset retrospectively across daylight-saving changes.
-    end = datetime.now(timezone.utc)
+    end = datetime.now(timezone.utc) + timedelta(seconds=offset)
     # Latest data first: enough H1 for the H4 warm-up, then extend the archive.
     # Position-based retrieval avoids silent failure of a large date-range request.
-    for resolution, frame, count, step in (("M15", mt5.TIMEFRAME_M15, 320, 900),
-                                          ("H1", mt5.TIMEFRAME_H1, 600, 3600),
-                                          ("M1", mt5.TIMEFRAME_M1, 1440, 60),
-                                          ("H1", mt5.TIMEFRAME_H1, 2232, 3600)):
+    requests = [("M1", mt5.TIMEFRAME_M1, 120, 60), ("M15", mt5.TIMEFRAME_M15, 16, 900), ("H1", mt5.TIMEFRAME_H1, 4, 3600)]
+    if deep:
+        requests += [("M1", mt5.TIMEFRAME_M1, 10080, 60), ("M15", mt5.TIMEFRAME_M15, 2880, 900), ("H1", mt5.TIMEFRAME_H1, 2232, 3600)]
+    for resolution, frame, count, step in requests:
         rates = mt5.copy_rates_from_pos(SYMBOL, frame, 1, count)
         # Prefer the most recent verified closed candles. Some MT5 chart caches
         # return stale position-based data until a date-range request refreshes them.
         if resolution in ("M1", "M15"):
-            recent = mt5.copy_rates_range(SYMBOL, frame, end-timedelta(days=7 if resolution == "M15" else 1), end)
+            span = (30 if resolution == "M15" else 7) if deep and count>1000 else (2 if resolution == "M15" else 1)/24
+
+            recent = mt5.copy_rates_range(SYMBOL, frame, end-timedelta(days=span), end)
             if recent is not None and len(recent) and (rates is None or not len(rates) or int(recent[-1]["time"]) >= int(rates[-1]["time"])):
                 rates = recent
         if rates is None or len(rates) == 0:
@@ -215,8 +217,8 @@ def run():
                     break
                 except ValueError as error:
                     say("[WAIT] " + str(error), flush=True)
-        say("[WAIT] Install MT5 from your broker if missing, then open it and sign in. Press Enter to retry.", flush=True)
-        input()
+        say("[WAIT] MT5 connection: " + str(mt5.last_error()) + ". Open your broker terminal and sign in; retrying in 5 seconds.", flush=True)
+        time.sleep(5)
     credential = paired_credential()
     last_wallet = -100.0
     last_identity = None
@@ -226,6 +228,7 @@ def run():
     history_queue = None
     next_history = 0.0
     history_refresh = 0.0
+    deep_refresh = 0.0
 
     def status(message):
         nonlocal last_status
@@ -253,6 +256,7 @@ def run():
                     last_quote = None
                     history_queue = None
                     history_refresh = 0.0
+                    deep_refresh = 0.0
                     say("[OK] Wallet: " + identity["server"] + " / ending " + identity["login"][-4:], flush=True)
             if not mt5.symbol_select(SYMBOL, True):
                 status("[WAIT] Wallet online; XAUUSD unavailable in MT5")
@@ -282,17 +286,28 @@ def run():
                 next_history = time.monotonic() + 5
                 try:
                     if history_queue is None and time.monotonic() >= history_refresh:
-                        history_queue = history_batches(identity)
+                        deep = time.monotonic() >= deep_refresh
+                        history_queue = history_batches(identity, deep, packet["timestampOffset"] if packet else 0)
+                        if deep: deep_refresh = time.monotonic() + 21600
                     if history_queue is not None:
                         batch = next(history_queue, None)
                         if batch is None:
                             history_queue = None
-                            history_refresh = time.monotonic() + 3600
+                            history_refresh = time.monotonic() + 60
                         else:
                             current = mt5.account_info()
                             if not current or account_identity(current) != identity:
                                 history_queue = None
                             else:
+                                proof = packet if packet and packet["timestampOffset"] == 7200 else None
+                                if proof:
+                                    batch["clockProof"] = proof
+                                # Raw timestamps are preserved; only allow raw-future bars with a fresh, already submitted tick proof.
+                                step = {"M1": 60, "M15": 900, "H1": 3600}[batch["resolution"]]
+                                cutoff = int(time.time()*1000) + (7200000 if proof else 0)
+                                batch["bars"] = [b for b in batch["bars"] if b[0]+step*1000<=cutoff]
+                                if not batch["bars"]:
+                                    continue
                                 result = post("/api/gold/history", batch, credential)
                                 say("[HISTORY] " + batch["resolution"] + " / " + str(result.get("count", 0)) + " candles; initialized bots: " + str(result.get("warmed", 0)), flush=True)
                 except (HTTPError, URLError, TimeoutError, OSError, ValueError) as error:

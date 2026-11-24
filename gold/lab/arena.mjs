@@ -1,3 +1,4 @@
+import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
 import {STRATEGIES,evaluatePriceOnly,evaluateExit,features} from './strategy-library.mjs';
 import {LIBRARY} from './library-review.mjs';
 import {advanceResearchPaper,seedResearchPaper} from './paper-basket.js';
@@ -26,7 +27,7 @@ function updateBars(state,q){
    // A sampled bar is usable only if its first/last observations cover the bucket
    // and no gap exceeded 30s. An incomplete bar is omitted, never fabricated.
    if(old.first-old.t<=15000&&old.t+width-old.last<=15000&&old.maxGap<=30000){
-    const {t,o,h,l,c}=old;b.closed.push({t,o,h,l,c});if(b.closed.length>120)b.closed.shift();boundaries.add(tf);
+    const {t,o,h,l,c}=old;if(!b.closed.some(x=>x.t===t)){b.closed.push({t,o,h,l,c});if(b.closed.length>120)b.closed.shift();}boundaries.add(tf);
    }
    b.current=null;
   }
@@ -46,6 +47,8 @@ function close(l,q,result){
 export function advanceArena(state,q){
  if(state.version!==ARENA_VERSION||!valid(q)||q.at<=state.lastTick)return state;
  const gap=q.at-state.lastTick,boundaries=updateBars(state,q),day=utcDay(q.at);
+ for(const tf of state.pendingHistoryFrames||[])boundaries.add(tf);
+ state.pendingHistoryFrames=[];
  for(const l of state.legs){
   const s=l.definition||BY_ID.get(l.id);if(!s)throw new Error('Unknown persisted variant');
   l.capital=state.capital;
@@ -76,9 +79,11 @@ export function advanceArena(state,q){
   if(needsExternal(s)){l.reason='external_evidence_unavailable';continue;}
   if(l.halted||dailyBlocked||l.dailyCount>=5){l.reason='risk_limit';continue;}
   if(!boundaries.has(s.tf))continue;
+  const closedAt=state.bars[s.tf].closed.at(-1)?.t;if(!Number.isFinite(closedAt)||closedAt===l.lastEvaluatedBar)continue;
+  l.lastEvaluatedBar=closedAt;
   if(gap>30000){reject(l,"quote_gap");continue;}
   const higher=s.tf===60?240:60;
-  const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs:COSTS,higherBars:state.bars[higher].closed},riskState:{allowed:true}},s);
+  const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs:COSTS,higherBars:state.bars[higher].closed,historyCalendar:state.historyPolicy?.calendar===true},riskState:{allowed:true}},s);
   if(!signal.side){reject(l,signal.reason);continue;}
   const entry=signal.side===1?q.ask+COSTS.slippagePerSide:q.bid-COSTS.slippagePerSide;
   const budget=l.equity*s.risk.riskPct/100;
@@ -92,20 +97,23 @@ export function advanceArena(state,q){
 export function analyticalOpen(at){const d=new Date(at),h=d.getUTCHours();return d.getUTCDay()>0&&d.getUTCDay()<6&&!(h>=21&&h<23);}
 export function arenaSummary(state){
  const rows=state.legs.map(l=>{const s=l.definition||BY_ID.get(l.id);return {...l,title:s.title,family:s.family,desk:s.desk,tf:s.tf,version:s.version,external:needsExternal(s),returnPct:100*(l.equity-state.capital)/state.capital,profitFactor:l.grossLoss>0?l.grossWin/l.grossLoss:null,winRate:l.trades?l.wins/l.trades:null,expectancy:l.trades?l.realized/l.trades:null,autoEligible:false};});
- return {version:state.version,capitalPerStrategy:state.capital,allocated:state.capital*rows.length,equity:rows.reduce((s,l)=>s+l.equity,0),realized:rows.reduce((s,l)=>s+l.realized,0),open:rows.filter(l=>l.position).length,trades:rows.reduce((s,l)=>s+l.trades,0),quotes:state.quotes,lastTick:state.lastTick,startedAt:state.startedAt,mode:state.mode,barBasis:state.barBasis,warmup:Object.fromEntries(FRAMES.map(tf=>[tf,state.bars[tf].closed.length])),costs:COSTS,rows};
+ return {version:state.version,capitalPerStrategy:state.capital,allocated:state.capital*rows.length,equity:rows.reduce((s,l)=>s+l.equity,0),realized:rows.reduce((s,l)=>s+l.realized,0),open:rows.filter(l=>l.position).length,trades:rows.reduce((s,l)=>s+l.trades,0),quotes:state.quotes,lastTick:state.lastTick,startedAt:state.startedAt,mode:state.mode,barBasis:state.barBasis,warmup:Object.fromEntries(FRAMES.map(tf=>[tf,state.bars[tf].closed.length])),costs:COSTS,historyPolicy:state.historyPolicy??null,historyCoverage:Object.fromEntries(FRAMES.map(tf=>{const bars=state.bars[tf].closed;let count=bars.length?1:0;for(let i=bars.length-1;i>0;i--){if(bars[i].t-bars[i-1].t===tf*MIN||state.historyPolicy?.calendar===true&&knownClosureBetween(bars[i-1].t+tf*MIN,bars[i].t,tf*MIN))count++;else break;}return [tf,{count:bars.length,contiguous:count,lastClosed:bars.at(-1)?.t??null}];})),rows};
 }
 // Seed only complete closed broker bid bars. M5 from M1; H4 from H1.
-export function brokerSeed(rows,at){
- const result={};for(const tf of FRAMES){
+export function brokerSeed(rows,at,calendar=false){
+ const result={};const source=[...rows],nativeH1=new Set(source.filter(r=>r.resolution==='H1').map(r=>Date.parse(r.bar_at))),groupsH1=new Map();
+ for(const r of source.filter(r=>r.resolution==='M1')){const t=Date.parse(r.bar_at),bucket=Math.floor(t/3600000)*3600000;if(nativeH1.has(bucket)||bucket+3600000>at)continue;const g=groupsH1.get(bucket)||[];g.push(r);groupsH1.set(bucket,g);}
+ for(const [t,g] of groupsH1){g.sort((a,b)=>Date.parse(a.bar_at)-Date.parse(b.bar_at));if(g.length===60&&g.every((r,i)=>Date.parse(r.bar_at)===t+i*MIN)){const h=g.map(r=>Number(r.high_price)),l=g.map(r=>Number(r.low_price));source.push({resolution:'H1',bar_at:new Date(t),open_price:g[0].open_price,high_price:Math.max(...h),low_price:Math.min(...l),close_price:g.at(-1).close_price});}}
+ for(const tf of FRAMES){
   const res=tf===240||tf===60?'H1':tf===15?'M15':'M1',step=res==='H1'?60:res==='M15'?15:1,groups=new Map();
-  for(const r of rows.filter(r=>r.resolution===res)){
+  for(const r of source.filter(r=>r.resolution===res)){
    const t=Date.parse(r.bar_at),o=Number(r.open_price),h=Number(r.high_price),l=Number(r.low_price),c=Number(r.close_price);
    if(![t,o,h,l,c].every(Number.isFinite)||t%(step*MIN)||t+step*MIN>at||l<=0||h<Math.max(o,l,c)||l>Math.min(o,c))continue;
    const bucket=Math.floor(t/(tf*MIN))*tf*MIN;if(bucket+tf*MIN>at)continue;
    const g=groups.get(bucket)||[];g.push({t,o,h,l,c});groups.set(bucket,g);
   }
   result[tf]=[...groups.entries()].sort((a,b)=>a[0]-b[0]).flatMap(([t,g])=>{
-   g.sort((a,b)=>a.t-b.t);if(g.length!==tf/step||g.some((b,i)=>b.t!==t+i*step*MIN))return [];
+   g.sort((a,b)=>a.t-b.t);const expected=Array.from({length:tf/step},(_,i)=>t+i*step*MIN);const actual=new Set(g.map(b=>b.t));if(actual.size!==g.length||expected.some(x=>!actual.has(x)&&!(calendar&&tf===240&&closedBucket(x,step*MIN))))return [];
    return [{t,o:g[0].o,h:Math.max(...g.map(b=>b.h)),l:Math.min(...g.map(b=>b.l)),c:g.at(-1).c}];
   }).slice(-120);
   if(tf===15){
@@ -113,13 +121,33 @@ export function brokerSeed(rows,at){
    for(const r of rows.filter(r=>r.resolution==='M1')){
     const t=Date.parse(r.bar_at),o=Number(r.open_price),h=Number(r.high_price),l=Number(r.low_price),c=Number(r.close_price);
     if(![t,o,h,l,c].every(Number.isFinite)||t%MIN||t+MIN>at||l<=0||h<Math.max(o,l,c)||l>Math.min(o,c))continue;
-    const bucket=Math.floor(t/(15*MIN))*15*MIN;if(bucket+15*MIN>at)continue;
+    const bucket=Math.floor(t/(tf*MIN))*tf*MIN;if(bucket+tf*MIN>at)continue;
     const a=g.get(bucket)||[];a.push({t,o,h,l,c});g.set(bucket,a);
    }
    const m=new Map();
-   for(const [t,a] of g){a.sort((x,y)=>x.t-y.t);if(a.length===15&&a.every((b,i)=>b.t===t+i*MIN))m.set(t,{t,o:a[0].o,h:Math.max(...a.map(b=>b.h)),l:Math.min(...a.map(b=>b.l)),c:a.at(-1).c});}
+   for(const [t,a] of g){a.sort((x,y)=>x.t-y.t);if(a.length===tf&&a.every((b,i)=>b.t===t+i*MIN))m.set(t,{t,o:a[0].o,h:Math.max(...a.map(b=>b.h)),l:Math.min(...a.map(b=>b.l)),c:a.at(-1).c});}
    for(const b of result[tf])m.set(b.t,b);
    result[tf]=[...m.values()].sort((a,b)=>a.t-b.t).slice(-120);
   }
  }return result;
+}
+
+export function refreshArenaHistory(state,history,at){
+ if(!history.clock){
+  if(!state.historyPolicy){for(const tf of FRAMES)state.bars[tf].closed=state.bars[tf].closed.filter(b=>b.t>=state.startedAt);state.historyPolicy={version:2,calendar:false,clock:null,refreshedAt:at};}
+  else state.historyPolicy={...state.historyPolicy,calendar:false,refreshedAt:at};
+  return;
+ }
+ const seed=brokerSeed(history.rows,at,history.calendar);
+ const prior=state.historyPolicy?.clock;
+ const pending=new Set(state.pendingHistoryFrames||[]);
+ const same=prior&&prior.offsetSeconds===history.clock.offsetSeconds&&prior.regimeFrom===history.clock.regimeFrom;
+ for(const tf of FRAMES){
+  const previous=state.bars[tf].closed.at(-1)?.t??-Infinity;
+  const m=new Map(state.bars[tf].closed.filter(b=>b.t+tf*MIN<=at&&(same||b.t>=state.startedAt)).map(b=>[b.t,b]));
+  for(const b of seed[tf])m.set(b.t,b);
+  state.bars[tf].closed=[...m.values()].sort((a,b)=>a.t-b.t).slice(-120);
+  const last=state.bars[tf].closed.at(-1);if(last&&last.t>previous&&last.t+tf*MIN>state.startedAt&&at-last.t-tf*MIN<=tf*MIN)pending.add(tf);
+ }
+ state.pendingHistoryFrames=[...pending];state.historyPolicy={version:2,calendar:history.calendar,clock:history.clock,refreshedAt:at};
 }

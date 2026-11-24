@@ -74,7 +74,7 @@
     $ErrorActionPreference = "Stop"
     $Setup = Join-Path $env:TEMP ("TreasuryConnect-" + [guid]::NewGuid() + ".ps1")
     Invoke-WebRequest -Uri "https://treasury.suezcanal.xyz/treasury-connect-v3.4.ps1" -OutFile $Setup -UseBasicParsing
-    if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "92bc28827a11f0b2a93bb3f8c9888fdb1c9aeb1d242bb2f12b2e3d29f5ea85bb") { throw "Installer integrity check failed." }
+    if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "e5a99413bf7c2695fda11ed8c03131798283fac0c93c8b033530fd4da36a4e8d") { throw "Installer integrity check failed." }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup
   }`;
   document.getElementById('copy-install-command')?.addEventListener('click',async()=>{const status=document.getElementById('copy-install-status');try{await navigator.clipboard.writeText(installerCommand);localized(status,'Copied. Paste into Windows PowerShell and press Enter. Setup installs and starts the connector.');}catch{const area=document.createElement('textarea');area.readOnly=true;area.value=installerCommand;delete status.dataset.text;status.replaceChildren(area);area.select();}});

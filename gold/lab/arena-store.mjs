@@ -1,5 +1,6 @@
+import {loadCalibratedHistory} from './history-continuity.mjs';
 import {resolveSelection} from './library-review.mjs';
-import {advanceArena,arenaSelection,arenaSummary,brokerSeed,createArena} from './arena.mjs';
+import {advanceArena,arenaSelection,arenaSummary,brokerSeed,createArena,refreshArenaHistory} from './arena.mjs';
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export async function scopeArena(db,subject){await db.query("SELECT set_config('treasury.lab_subject',$1,true)",[subject]);}
 export async function arenaConnections(db,subject){
@@ -12,12 +13,12 @@ export async function startArena(db,subject,input){
  const ids=input.ids??arenaSelection(family,desk,strategy).map(x=>x.id);
  const definitions=await resolveSelection(db,ids);
  if(definitions.some(s=>s.family==="GOLD"))throw new RangeError("Original GOLD strategies are archived; select current research strategies");
- const {rows:[wallet]}=await db.query("SELECT c.id,q.tick_at,now() AS start_at FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject LEFT JOIN treasury.account_quote q ON q.connection_id=c.id AND q.device_id=d.id WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL",[connectionId,subject]);
+ const {rows:[wallet]}=await db.query("SELECT c.id,q.tick_at,c.broker_server,now() AS start_at FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject LEFT JOIN treasury.account_quote q ON q.connection_id=c.id AND q.device_id=d.id WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL",[connectionId,subject]);
  if(!wallet)throw new RangeError('Demo connector must be online');
  const {rows:classic}=await db.query('SELECT id FROM treasury.treasury_demo WHERE author_subject=$1 AND stopped_at IS NULL LIMIT 1',[subject]);if(classic.length)throw new RangeError('Stop the existing classic demo first');
  const at=Date.parse(wallet.start_at);
- const {rows:history}=await db.query("SELECT resolution,bar_at,open_price,high_price,low_price,close_price FROM treasury.account_candle_archive WHERE connection_id=$1 AND bar_at<$2 AND ((resolution='M1' AND bar_at>=$2::timestamptz-interval '2 days') OR (resolution='M15' AND bar_at>=$2::timestamptz-interval '7 days') OR (resolution='H1' AND bar_at>=$2::timestamptz-interval '45 days')) ORDER BY bar_at",[connectionId,new Date(at)]);
- const state=createArena({ids,capital,at,seed:brokerSeed(history,at),definitions});
+ const history=await loadCalibratedHistory(db,connectionId,at,wallet.broker_server);
+ const state=createArena({ids,capital,at,definitions});refreshArenaHistory(state,history,at);
  const {rows:[row]}=await db.query("INSERT INTO treasury.gold_arena(author_subject,connection_id,state,started_at) VALUES($1,$2,$3,$4) ON CONFLICT (author_subject) WHERE stopped_at IS NULL DO NOTHING RETURNING *",[subject,connectionId,JSON.stringify(state),new Date(at)]);
  if(!row)throw new RangeError('Stop the existing arena first');return presentArena(row);
 }
@@ -28,6 +29,12 @@ export async function advanceActiveArena(db,subject,connectionId,tick){
  if(!row)return false;
  const state=row.state;
  const {rows}=await db.query("SELECT tick_at,bid,ask FROM treasury.account_quote_history WHERE connection_id=$1 AND symbol='XAUUSD' AND tick_at>$2 AND tick_at<=$3 ORDER BY tick_at LIMIT 2500",[connectionId,new Date(state.lastTick),tick]);
+ if(rows.length&&(!state.historyPolicy||Date.parse(rows[0].tick_at)-state.historyPolicy.refreshedAt>=60000)){
+  const cursor=state.lastTick;
+  const {rows:[conn]}=await db.query('SELECT broker_server FROM treasury.treasury_mt5_connection WHERE id=$1 AND author_subject=$2',[connectionId,subject]);
+  const history=await loadCalibratedHistory(db,connectionId,cursor,conn?.broker_server);
+  refreshArenaHistory(state,history,cursor);
+ }
  for(const q of rows)advanceArena(state,{at:Date.parse(q.tick_at),bid:Number(q.bid),ask:Number(q.ask)});
  if(rows.length)await db.query('UPDATE treasury.gold_arena SET state=$2,updated_at=now() WHERE id=$1',[row.id,JSON.stringify(state)]);
  return rows.length>0;
