@@ -27,6 +27,10 @@ copy /y "%~dp0mt5_wallet_companion.py" "%APP%\mt5_wallet_companion.py" >nul || g
 copy /y "%~dp0connect_gui.py" "%APP%\connect_gui.py" >nul || goto failed
 copy /y "%~dp0Open-Treasury-Connect.cmd" "%APP%\Open-Treasury-Connect.cmd" >nul || goto failed
 powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Desktop'),'Treasury Connect.lnk')); $s.TargetPath=[IO.Path]::Combine($env:APP,'venv','Scripts','pythonw.exe'); $s.Arguments=[char]34+[IO.Path]::Combine($env:APP,'connect_gui.py')+[char]34; $s.WorkingDirectory=$env:APP; $s.Save()" || echo Desktop shortcut could not be created. Use Open-Treasury-Connect.cmd in the install folder.
+choice /C YN /N /M "Allow the Treasury website to open the installed companion? [Y/N] "
+if errorlevel 2 goto startup_option
+powershell -NoProfile -Command "$k='HKCU:\Software\Classes\treasury-connect'; New-Item -Path $k -Force | Out-Null; Set-Item -Path $k -Value 'URL: Treasury Connect'; New-ItemProperty -Path $k -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null; New-Item -Path ($k+'\shell\open\command') -Force | Out-Null; $exe=[IO.Path]::Combine($env:APP,'venv','Scripts','pythonw.exe'); $script=[IO.Path]::Combine($env:APP,'connect_gui.py'); $fixed=('{0}{1}{0} {0}{2}{0}' -f [char]34,$exe,$script); Set-Item -Path ($k+'\shell\open\command') -Value $fixed" || echo Browser launch setup failed. Use the desktop shortcut instead.
+:startup_option
 choice /C YN /N /M "Start Treasury Connect automatically when you sign in to Windows? [Y/N] "
 if errorlevel 2 goto launch
 powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Startup'),'Treasury Connect.lnk')); $s.TargetPath=[IO.Path]::Combine($env:APP,'venv','Scripts','pythonw.exe'); $s.Arguments=[char]34+[IO.Path]::Combine($env:APP,'connect_gui.py')+[char]34; $s.WorkingDirectory=$env:APP; $s.Save()" || echo Automatic startup could not be configured.
