@@ -14,11 +14,12 @@ import {chartWindow} from './treasury-chart-window.js';
   let recentTicks=[];
   let hover=-1;
   const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
+  const chartInterval=()=>rangeMinutes<=5&&recentTicks.length?5000:60000;
   function aggregate(){
     const buckets=new Map();
     const referenceMode=data.displaySource==='reference'&&!(data.points||[]).length;
     const shortRange=rangeMinutes<=5;
-    const interval=shortRange?5000:60000;
+    const interval=chartInterval();
     const observations=referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
     for(const p of observations){
       if(!Number.isFinite(p.t)||!Number.isFinite(p.mid))continue;
@@ -36,10 +37,11 @@ import {chartWindow} from './treasury-chart-window.js';
     const ratio=Math.min(2,window.devicePixelRatio||1),bw=Math.round(w*ratio),bh=Math.round(h*ratio);if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
     ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
     const bars=aggregate();empty.hidden=bars.length>=1;
-    const interval=rangeMinutes<=5?5000:60000;
+    const interval=chartInterval();
     const coverage=chartWindow(bars,rangeMinutes,interval);
     const coverageLabel=document.getElementById('gold-chart-coverage');
-    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+' observed '+(interval===5000?'5s':'M1')+' candles · '+Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s coverage'+(coverage.span<rangeMinutes*60000?' · Auto-fit':''):'Waiting for observed candles';
+    const referenceOnly=!(data.points||[]).length&&data.displaySource==='reference';
+    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+(referenceOnly?' reference observations · ':' observed '+(interval===5000?'5s':'M1')+' candles · ')+Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s coverage'+(coverage.span<rangeMinutes*60000?' · Auto-fit':''):'Waiting for observed candles';
     const pad={l:18,r:75,t:25,b:40},pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b);
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='11px ui-monospace,monospace';
@@ -52,7 +54,7 @@ import {chartWindow} from './treasury-chart-window.js';
       }
       return;
     }
-    const fast=interval===60000?ma(bars,Math.max(2,Math.round(Number(data.fast)||10))):[],slow=interval===60000?ma(bars,Math.max(3,Math.round(Number(data.slow)||30))):[];
+    const fast=interval===60000&&!referenceOnly?ma(bars,Math.max(2,Math.round(Number(data.fast)||10))):[],slow=interval===60000?ma(bars,Math.max(3,Math.round(Number(data.slow)||30))):[];
     const vals=[...bars.flatMap(b=>[b.low,b.high]),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
     let min=Math.min(...vals),max=Math.max(...vals),margin=Math.max(.2,(max-min)*.15);min-=margin;max+=margin;
     const {end,start,span}=coverage;
@@ -61,7 +63,7 @@ import {chartWindow} from './treasury-chart-window.js';
       const val=min+(max-min)*i/5,yp=y(val);ctx.strokeStyle='#283239';ctx.beginPath();ctx.moveTo(pad.l,yp);ctx.lineTo(pad.l+pw,yp);ctx.stroke();ctx.fillStyle='#85919b';ctx.fillText(val.toFixed(2),w-pad.r+9,yp+4);
     }
     ctx.fillStyle='#87929b';
-    for(let i=0;i<=4;i++){const dt=new Date(start+(end-start)*i/4);ctx.fillText(dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',...(rangeMinutes<=5?{second:'2-digit'}:{})}),Math.max(pad.l,pad.l+pw*i/4-16),h-13);}
+    for(let i=0;i<=4;i++){const dt=new Date(start+(end-start)*i/4);ctx.fillText(dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',...(interval===5000?{second:'2-digit'}:{})}),Math.max(pad.l,pad.l+pw*i/4-16),h-13);}
     const plot=(values,color,width)=>{
       ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin='round';
       let started=false;
@@ -90,7 +92,7 @@ import {chartWindow} from './treasury-chart-window.js';
       ctx.fillStyle='#d4b675';ctx.fillText(`O ${b.open.toFixed(2)}  H ${b.high.toFixed(2)}  L ${b.low.toFixed(2)}  C ${b.mid.toFixed(2)}`,pad.l,pad.t+12);
     }
   }
-  function nearestBar(bars,event){const rect=canvas.getBoundingClientRect(),interval=rangeMinutes<=5?5000:60000,{start,span}=chartWindow(bars,rangeMinutes,interval);const target=start+((event.clientX-rect.left-18)/Math.max(1,rect.width-93))*span-interval/2;return bars.reduce((best,b,i)=>Math.abs(b.t-target)<Math.abs(bars[best].t-target)?i:best,0);}
+  function nearestBar(bars,event){const rect=canvas.getBoundingClientRect(),interval=chartInterval(),{start,span}=chartWindow(bars,rangeMinutes,interval);const target=start+((event.clientX-rect.left-18)/Math.max(1,rect.width-93))*span-interval/2;return bars.reduce((best,b,i)=>Math.abs(b.t-target)<Math.abs(bars[best].t-target)?i:best,0);}
   canvas.addEventListener('mousemove',e=>{const bars=aggregate();if(!bars.length)return;hover=nearestBar(bars,e);draw();});
   canvas.addEventListener('mouseleave',()=>{hover=-1;draw();});
   canvas.addEventListener('click',event=>{
