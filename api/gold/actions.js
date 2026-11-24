@@ -36,9 +36,10 @@ export default async function actions(req, res) {
     return res.end();
   }
   const subject = adminSubjectForRequest(req);
-  if (!subject || req.headers.origin !== 'https://treasury.suezcanal.xyz') {
+  if (!subject) return go(res, '/?auth=retry');
+  if (req.headers.origin !== 'https://treasury.suezcanal.xyz') {
     res.statusCode = 403;
-    return res.end('Accesso negato');
+    return res.end('Richiesta bloccata: origine non valida. Riapri https://treasury.suezcanal.xyz e riprova.');
   }
   try {
     const form = await formData(req);
