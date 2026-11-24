@@ -25,7 +25,7 @@ export function renderPortfolio({strategies=[],selected=null,active=null,legs=[]
  <p>Total demo capital ${currency(active.capital_usd)}. ${active.mode==='auto'?'Auto reviews eligible strategies on every market tick, but does not rotate open positions.':'Selected strategies run independently with dedicated virtual allocations.'}</p>
  ${cards||'<p>Waiting for eligible strategies and a current feed. No fictitious orders are generated.</p>'}
  ${log?`<details><summary>Auto selection audit</summary><ol>${log}</ol></details>`:''}
- <form action="/api/gold/actions" method="post"><input type="hidden" name="action" value="stop"><input type="hidden" name="demo" value="${escape(active.id)}"><button class="full" type="submit" data-i18n="stopPortfolio">Stop simulation</button></form>
+
  </div>`:`<form action="/api/gold/actions" method="post" id="portfolio-start-form"><input type="hidden" name="wallet_id" value="">
  <input type="hidden" name="action" value="start">
  <div class="portfolio-modes" role="radiogroup" aria-label="Demo selection mode">
