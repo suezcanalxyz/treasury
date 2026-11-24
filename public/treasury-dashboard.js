@@ -112,18 +112,24 @@
   window.addEventListener('resize',draw);
   let snapshotRequest=false;
   let authExpired=false;
+  let lastWallet=null;
   const usd=v=>Number.isFinite(v)?new Intl.NumberFormat('en-US',
     {style:'currency',currency:'USD',maximumFractionDigits:2}).format(v):'—';
   async function refreshMarket(){
     if(document.hidden||snapshotRequest||authExpired)return;
     snapshotRequest=true;
     try{
-      const full=Date.now()-lastFull>10000;
-      const response=await fetch('/api/gold/market'+(full?'':'?fast=1'),{credentials:'same-origin',cache:'no-store',
+      const wallet=document.getElementById('wallet-select')?.value||'';
+      const switched=wallet!==lastWallet;
+      if(switched){data.points=[];recentTicks=[];lastFull=0;lastWallet=wallet;draw();}
+      const full=switched||Date.now()-lastFull>10000;
+      const params=new URLSearchParams();if(wallet)params.set('wallet',wallet);if(!full)params.set('fast','1');
+      const response=await fetch('/api/gold/market?'+params.toString(),{credentials:'same-origin',cache:'no-store',
         headers:{Accept:'application/json'}});
       if(response.status===401){authExpired=true;throw new Error('Session expired');}
       if(!response.ok)throw new Error('Market snapshot unavailable');
       const payload=await response.json();
+      if((document.getElementById('wallet-select')?.value||'')!==wallet)return;
       if(!payload?.ok||!Array.isArray(payload.points))throw new Error('Invalid market snapshot');
       const incoming=payload.points.filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.bid)
         &&Number.isFinite(p.ask)&&p.bid>0&&p.ask>=p.bid).sort((a,b)=>a.t-b.t);
