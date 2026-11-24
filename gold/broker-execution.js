@@ -33,7 +33,7 @@ export async function startBrokerSession(db,subject,input){
 }
 export async function stopBrokerSession(db,subject,id){
  if(!uuid.test(id||''))throw new RangeError('Invalid session');
- const {rowCount}=await db.query("UPDATE treasury.broker_execution_session SET status='stopping' WHERE id=$1 AND author_subject=$2 AND stopped_at IS NULL AND status IN ('requested','running','stopping')",[id,subject]);
+ const {rowCount}=await db.query("UPDATE treasury.broker_execution_session SET status=CASE WHEN status='requested' THEN 'stopped' ELSE 'stopping' END,stopped_at=CASE WHEN status='requested' THEN now() ELSE stopped_at END WHERE id=$1 AND author_subject=$2 AND stopped_at IS NULL AND status IN ('requested','running','stopping')",[id,subject]);
  if(!rowCount)throw new RangeError('Session unavailable');
 }
 export async function listBrokerSessions(db,subject){
