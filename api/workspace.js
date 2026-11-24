@@ -9,7 +9,7 @@ export default async function workspace(req, res) {
     res.setHeader('Allow', 'GET');
     return res.end();
   }
-  const admin = await workspaceSubjectForRequest(req);
+  const admin = await workspaceSubjectForRequest(req,res);
   const query = new URL(req.url, 'https://treasury.suezcanal.xyz').searchParams;
   const status = query.get('auth');
   const message = status === 'denied' ? 'Questo account non ha accesso a Treasury.'
@@ -26,6 +26,6 @@ header{color:#d5b36e;letter-spacing:.12em}h1{font-size:clamp(2.5rem,8vw,5rem);ma
 p{line-height:1.6;color:#d0cdc3}a,button{display:inline-block;border:0;border-radius:.4rem;padding:.8rem 1.1rem;background:#d5b36e;color:#16140f;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
 </style>
 <main><header>SUEZ CANAL</header><h1>Treasury Gold</h1>
-<p>Workspace privato su invito.</p>${message ? `<p role="alert">${message}</p>` : ''}<a href="/api/auth/login">Accedi via Suez Canal</a>
+<p>Workspace privato su invito.</p>${message ? `<p role="alert">${message}</p>` : ''}<a href="/api/auth/login?remember=1">Accedi e ricorda questo browser</a> <a href="/api/auth/login">Accesso temporaneo</a><p>La sessione persistente è disponibile per l’amministratore verificato. Usala solo su un dispositivo personale.</p>
 </main></html>`);
 }
