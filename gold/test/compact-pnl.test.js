@@ -30,9 +30,9 @@ test('older single position snapshots retain PnL; ambiguous multi-position marks
 });
 test('wallet cash is in modal, not desk; session capital and live PnL have distinct display fields',()=>{
  const page=renderDashboard({sessions:[{id:'session',capital_usd:125,mode:'manual',paper_state:{equity:124}}]});
- assert.match(page,/id="desk-allocated">\$125.00/);
+ assert.match(page,/id="research-equity">\$124\.00 \/ \$125\.00/);
  assert.match(page,/id="wallet-total-balance"/);
- assert.match(page,/id="session-unrealized"/);
+ assert.match(page,/id="research-pnl"/);
  assert.match(page,/id="session-pnl-percent"/);
  assert.ok(page.indexOf('id="mt5-wallet-balance"')>page.indexOf('<dialog id="mt5-connect"'));
  assert.equal((page.match(/id="mt5-wallet-balance"/g)||[]).length,1);

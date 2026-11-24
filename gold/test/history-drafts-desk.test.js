@@ -34,7 +34,7 @@ test('trade ledger is in right sidebar; chart note button and modal are present'
  const html=renderDashboard({});
  assert.match(html,/id="chart-note-mode"/);assert.match(html,/<dialog id="chart-note-dialog"/);
  assert.match(html,/data-timeframe="133920"/);
- const sidebar=html.indexOf('class="sidebar right"'),ledger=html.indexOf('class="session-trades"');
+ const sidebar=html.indexOf('class="sidebar right"'),ledger=html.indexOf('id="research-trades"');
  assert.ok(sidebar>=0&&ledger>sidebar);
 });
 

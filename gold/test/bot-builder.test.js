@@ -32,9 +32,9 @@ test('MetaTrader bridge proof uses canonical HMAC data and no trading flag',()=>
  assert.equal(bridgeSignature(secret,p),bridgeSignature(secret,{...p}));
  assert.notEqual(bridgeSignature(secret,p),bridgeSignature(secret,{...p,login:'12345679'}));
 });
-test('compact bot workspace includes prompt and MT5 pending linkage but no live orders',()=>{
+test('compact workspace has manual observations and MT5 linkage but no bot prompt or live orders',()=>{
  const page=renderDashboard({profile:{nickname:'republic'},mt5Connections:[]});
- assert.match(page,/id="prompt-form"/);
+ assert.doesNotMatch(page,/id="prompt-form"/);assert.match(page,/id="observation-form"/);
  assert.match(page,/id="device-pair"/);
  assert.match(page,/PAPER MODE/);
  assert.match(page,/MetaTrader 5/);

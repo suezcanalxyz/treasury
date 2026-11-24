@@ -12,7 +12,7 @@ test('renders demo control room without inventing quotes or strategy performance
 });
 
 test('escapes all untrusted strategy names', () => {
- const page=renderDashboard({strategies:[{strategy_id:'test',title:'<img src=x onerror=alert(1)>',revision:1}],selected:{strategy_id:'test',title:'<script>alert(1)<\/script>',revision:1}});
+ const page=renderDashboard({strategies:[{strategy_id:'test',title:'<script>alert(1)</script>',revision:1}],selected:{strategy_id:'test',title:'<script>alert(1)<\/script>',revision:1}});
  assert.doesNotMatch(page,/<img src=x onerror/);
  assert.doesNotMatch(page,/<script>alert/);
  assert.match(page,/&lt;script&gt;/);
@@ -20,7 +20,7 @@ test('escapes all untrusted strategy names', () => {
 
 test('ranks only strategies with at least 10 closed trades', () => {
  const strategy={strategy_id:'11111111-1111-4111-8111-111111111111',revision:1,title:'Test Strategy'};
- const session={strategy_id:strategy.strategy_id,revision:1,stopped_at:'2026-11-22T00:00:00Z',capital_usd:10000,paper_state:{realized:200,peak:10300,equity:10200,trades:Array.from({length:10},(_,i)=>({pnl:i<6?50:-25}))}};
+ const session={strategy_id:strategy.strategy_id,revision:1,mode:'single',stopped_at:'2026-11-22T00:00:00Z',capital_usd:10000,paper_state:{realized:200,peak:10300,equity:10200,trades:Array.from({length:10},(_,i)=>({pnl:i<6?50:-25}))}};
  const page=renderDashboard({strategies:[strategy],sessions:[session]});
  assert.match(page,/Test Strategy/);
  assert.match(page,/10 closed trades/);

@@ -122,66 +122,7 @@ export default async function actions(req, res) {
       );
       return go(res, `/?strategy=${id}&result=${inserted.rowCount ? 'saved' : 'conflict'}`);
     }
-    if (action === 'start') {
-      const capitalRaw = form.get('capital') || '';
-      const mode=form.get('demo_mode')==='auto'?'auto':'manual'; // manual = one or more concurrent strategies.
-      const goldBasket=form.get('gold_basket')==='1',goldCandidate=form.get('gold_candidate')||'',perRaw=form.get('budget_per_strategy')||'';
-      if(goldCandidate&&!/^GOLD-00[1-5]$/.test(goldCandidate)||goldCandidate&&goldBasket||(goldBasket||goldCandidate)&&mode!=='manual')throw new RangeError('Invalid candidate selection');
-      if(perRaw&&(!/^\d{1,10}(\.\d{1,2})?$/.test(perRaw)||Number(perRaw)<100))throw new RangeError('Invalid per-strategy budget');
-      const requested=form.getAll('selected_strategies');
-      const maxLegs=Math.min(5,Math.max(1,Number(form.get('max_legs')||3)));
-      if(!/^\d{1,10}(\.\d{1,2})?$/.test(capitalRaw)||Number(capitalRaw)<100||
-        (goldBasket&&Number(capitalRaw)<500)||(!goldBasket&&!goldCandidate&&requested.length<1)||requested.length>20||(goldBasket&&mode!=='manual')||!Number.isInteger(maxLegs))throw new RangeError('Invalid demo allocation');
-      let desired=[...new Set(requested.map(v=>String(v)))];
-      if(desired.some(v=>!uuid.test(v.split(':')[0])||!Number.isInteger(Number(v.split(':')[1]))||
-        Number(v.split(':')[1])<1||v.split(':').length!==2))throw new RangeError('Invalid strategy selection');
-      const client=await database().connect();
-      try{
-        await client.query('BEGIN');
-        const walletId=String(form.get('wallet_id')||'');
-        const readyWallet=(await loadWallets(client,subject)).find(w=>w.id===walletId&&w.environment==='demo'&&w.feed_ready&&w.wallet&&w.state==='connected');
-        if(!readyWallet||readyWallet.wallet.currency!=='USD'||Number(capitalRaw)>Math.min(readyWallet.wallet.balance,readyWallet.wallet.equity,readyWallet.wallet.freeMargin)){
-          await client.query('ROLLBACK');return go(res,'/?result=feed-not-ready');
-        }
-        if(goldBasket||goldCandidate)desired=(await installGoldCandidates(client,subject)).filter(s=>goldBasket||s.settings.candidateId===goldCandidate).map(s=>s.strategy_id+':'+s.revision);
-        const {rows:strategies}=await client.query(
-          'SELECT DISTINCT ON (strategy_id) strategy_id,revision,title,settings FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC',[subject]);
-        const allowed=desired.map(k=>strategies.find(s=>s.strategy_id+':'+s.revision===k));
-        if(allowed.some(x=>!x))throw new RangeError('Selected strategy not found or is not the latest revision');
-        if(mode==='auto'&&allowed.some(s=>isExperimental(s.settings)))throw new RangeError('Experimental candidates are manual paper only');
-        if(mode==='auto'){const {rows:approved}=await client.query('SELECT strategy_id,revision FROM treasury.strategy_paper_approval WHERE author_subject=$1',[subject]);if(allowed.some(s=>!approved.some(a=>a.strategy_id===s.strategy_id&&a.revision===s.revision)))throw new RangeError('Auto requires approved paper strategies');}
-        const count=mode==='auto'?Math.min(maxLegs,allowed.length):allowed.length;
-        if(count<1||count>5)throw new RangeError('Limit 5 concurrent strategies');
-        if(perRaw&&Math.round(Number(capitalRaw)*100)!==Math.round(Number(perRaw)*100)*count)throw new RangeError('Total budget does not match strategy count');
-        let chosen=allowed.slice(0,count),selectionReason='Manual selection';
-        if(mode==='auto'){
-          const {rows:recent}=await client.query('SELECT bid,ask,tick_at FROM treasury.account_quote_history WHERE connection_id=$1 ORDER BY tick_at DESC LIMIT 60',[walletId]);
-          const ticks=recent.reverse().map(r=>({at:new Date(r.tick_at).getTime(),mid:(Number(r.bid)+Number(r.ask))/2}));
-          const last=recent[recent.length-1];
-          const market=last?{bid:Number(last.bid),ask:Number(last.ask),tickAt:new Date(last.tick_at).getTime(),ticks}:null;
-          const ranking=selectAutoStrategy(await loadAutoPool(client,subject,desired),market);
-          if(ranking.strategy){
-            const selectedCandidates=ranking.candidates.slice(0,count);
-            chosen=selectedCandidates.map(c=>c.strategy);
-            selectionReason='Auto completed paper evidence / market eligibility / risk';
-          }else{chosen=[];selectionReason=ranking.reason;}
-        }
-        const primary=allowed[0],demoId=randomUUID(),capital=Number(capitalRaw);
-        const {rowCount}=await client.query(
-          'INSERT INTO treasury.treasury_demo (id,strategy_id,revision,capital_usd,author_subject,mode,selection_reason,pool_ids,max_legs,connection_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING',
-          [demoId,primary.strategy_id,primary.revision,capital,subject,mode,selectionReason,JSON.stringify(desired),count,walletId]);
-        if(!rowCount)throw new RangeError('Another demo is active');
-        const allocation=Math.floor(capital*100/Math.max(1,count))/100;
-        const warmup=chosen.some(s=>isExperimental(s.settings))?await loadBrokerWarmup(client,walletId,subject):null;
-        for(let slot=0;slot<chosen.length;slot++){
-          const selected=chosen[slot],legAllocation=mode==='manual'?(Math.floor(Math.round(capital*100)/count)+(slot<Math.round(capital*100)%count?1:0))/100:allocation;
-          await client.query('INSERT INTO treasury.treasury_demo_leg (id,demo_id,strategy_id,revision,allocated_usd,selected_reason,slot_number,paper_state) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-            [randomUUID(),demoId,selected.strategy_id,selected.revision,legAllocation,mode==='auto'?selectionReason:'Manually selected',slot+1,isExperimental(selected.settings)&&warmup?JSON.stringify(seedResearchPaper(selected.settings,legAllocation,warmup)):null]);
-        }
-        await client.query('COMMIT');
-        return go(res,'/?result=started');
-      }catch(err){await client.query('ROLLBACK');throw err;}finally{client.release();}
-    }
+    if (action === 'start') throw new RangeError('Use the unified Demo session');
     if (action === 'stop') {
       const id = form.get('demo');
       if (!uuid.test(id || '')) throw new RangeError();

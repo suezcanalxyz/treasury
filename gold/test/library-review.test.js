@@ -17,10 +17,10 @@ test('selection resolves approved revision only, keeps pending version out and r
 });
 test('start demo snapshots only the individually selected approved definitions and requested virtual capital',async()=>{
  const queries=[];const db={query:async(sql,args)=>{queries.push({sql,args});if(sql.startsWith('SELECT r.*'))return {rows:[{strategy_id:base.id,revision:2,definition:revision,decision:'approve_demo'}]};if(sql.startsWith('SELECT c.id,q.tick_at'))return {rows:[{id:connectionId,tick_at:new Date(at)}]};if(sql.startsWith('SELECT id FROM treasury.treasury_demo'))return {rows:[]};if(sql.startsWith('SELECT resolution'))return {rows:[]};if(sql.startsWith('INSERT INTO treasury.gold_arena'))return {rows:[{id:'session',connection_id:connectionId,started_at:new Date(at),stopped_at:null,state:JSON.parse(args[2])}]};throw Error(sql);}};
- const a=await startArena(db,'member',{connectionId,ids:['GOLD-001','TR-01'],capital:100});
- assert.equal(a.allocated,200);assert.deepEqual(a.rows.map(x=>x.id),['GOLD-001','TR-01']);assert.equal(a.rows[1].definition.risk.targetR,1.7);assert.equal(a.rows[1].version,2);
+ const a=await startArena(db,'member',{connectionId,ids:['MR-01','TR-01'],capital:100});
+ assert.equal(a.allocated,200);assert.deepEqual(a.rows.map(x=>x.id),['MR-01','TR-01']);assert.equal(a.rows[1].definition.risk.targetR,1.7);assert.equal(a.rows[1].version,2);
  assert.match(queries.find(q=>q.sql.startsWith('SELECT c.id,q.tick_at')).sql,/environment='demo'/);
- const all=await startArena(db,'member',{connectionId,ids:LIBRARY.map(s=>s.id),capital:100});assert.equal(all.allocated,3400);assert.equal(all.rows.length,34);
+ const all=await startArena(db,'member',{connectionId,ids:LIBRARY.filter(s=>s.family!=='GOLD').map(s=>s.id),capital:100});assert.equal(all.allocated,2900);assert.equal(all.rows.length,29);await assert.rejects(()=>startArena(db,'member',{connectionId,ids:['GOLD-001'],capital:100}),/archived/);
  const offline={query:async sql=>({rows:[]})};await assert.rejects(()=>startArena(offline,'member',{connectionId,ids:['TR-01'],capital:100}),/online/);
 });
 test('reviewer must differ from author; optimistic revision conflict blocks overwrite',async()=>{

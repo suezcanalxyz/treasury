@@ -7,21 +7,21 @@ test('English and Tunisian Arabic language controls render',()=>{
  assert.match(html, /data-lang="en"/);
  assert.match(html, /data-lang="aeb"/);
  assert.match(html, /treasury-locale\.js/);
- assert.match(html, /data-i18n="newStrategy"/);
+ assert.match(html, /data-text>New idea</);
 });
 
 test('creating a strategy has an immediately accessible editor link',()=>{
  const html=renderDashboard({editor:'<form method="post" action="/api/gold/actions"><input name="title"></form>'});
- assert.match(html,/data-show-editor/);
- assert.match(html, /href="\/\?strategy=new#strategy-lab"/);
- assert.match(html, /data-panel-content="editor"/);
+ assert.match(html,/id="observation-new"/);
+ assert.match(html,/id="observation-form"/);
+ assert.match(html,/id="observation-note"/);
 });
 
 test('data journal submits a persisted authenticated POST and escapes stored records',()=>{
  const html=renderDashboard({notes:[{title:'<script>bad</script>',category:'dataset',content:'<img onerror=bad>',created_at:new Date('2026-11-23T18:00:00Z')}]});
- assert.match(html, /name="action" value="save-note"/);
- assert.match(html, /name="note_title"/);
- assert.match(html, /name="note_content"/);
+ assert.match(html,/id="observation-save"/);
+ assert.match(html,/id="observation-title"/);
+ assert.match(html,/id="observation-note"/);
  assert.match(html, /&lt;script&gt;bad&lt;\/script&gt;/);
  assert.doesNotMatch(html, /<script>bad<\/script>/);
 });

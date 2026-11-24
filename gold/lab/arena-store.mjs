@@ -11,6 +11,7 @@ export async function startArena(db,subject,input){
  if(!UUID.test(connectionId||'')||!Number.isFinite(capital)||capital<100||capital>10000||Math.round(capital*100)/100!==capital)throw new RangeError('Select a demo feed and $100–10,000 per strategy');
  const ids=input.ids??arenaSelection(family,desk,strategy).map(x=>x.id);
  const definitions=await resolveSelection(db,ids);
+ if(definitions.some(s=>s.family==="GOLD"))throw new RangeError("Original GOLD strategies are archived; select current research strategies");
  const {rows:[wallet]}=await db.query("SELECT c.id,q.tick_at FROM treasury.treasury_mt5_connection c JOIN treasury.account_quote q ON q.connection_id=c.id JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' AND q.tick_at>now()-interval '45 seconds' AND q.device_id=d.id AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL",[connectionId,subject]);
  if(!wallet)throw new RangeError('Demo connector must be online');
  const {rows:classic}=await db.query('SELECT id FROM treasury.treasury_demo WHERE author_subject=$1 AND stopped_at IS NULL LIMIT 1',[subject]);if(classic.length)throw new RangeError('Stop the existing classic demo first');

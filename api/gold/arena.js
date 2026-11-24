@@ -1,3 +1,5 @@
+import {loadSession} from '../../gold/session-view.js';
+import {saveObservation,listObservations,getObservation} from '../../gold/lab/observations.mjs';
 import {listDrafts,readDraft,saveDraft,DraftConflict} from '../../gold/draft-store.js';
 import {listLibrary,libraryDetail,saveLibraryRevision,reviewLibrary} from '../../gold/lab/library-review.mjs';
 import {workspaceSubjectForRequest,securityHeaders} from '../../gold/auth.js';
@@ -18,21 +20,30 @@ export default async function handler(req,res){
   db=await database().connect();await db.query('BEGIN');await scopeArena(db,subject);
   let payload;
   if(req.method==='GET'){
+   const query=new URL(req.url||'/api/gold/arena',ORIGIN).searchParams;
+   if(query.has('observation')||query.has('image')){
+    const r=await getObservation(db,query.get('observation')||query.get('image'));await db.query('COMMIT');
+    if(!r)return send(res,404,{ok:false,error:'Observation not found'});
+    if(query.has('image')){const x=r.payload.screenshot;if(!x)return send(res,404,{ok:false,error:'No image'});res.setHeader('Content-Type','image/jpeg');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, no-store');res.statusCode=200;return res.end(Buffer.from(x.base64,'base64'));}
+    return send(res,200,{ok:true,observation:r});
+   }
+   if(query.has('observations')){const observations=await listObservations(db,query.get('observations')||null);await db.query('COMMIT');return send(res,200,{ok:true,observations});}
    const {rows}=await db.query('SELECT * FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1',[subject]);
    if(new URL(req.url||'/api/gold/arena',ORIGIN).searchParams.get('view')==='summary'){
     const a=presentArena(rows[0]);payload={arena:a?{id:a.id,stoppedAt:a.stoppedAt,equity:a.equity,allocated:a.allocated,trades:a.trades,open:a.open,lastTick:a.lastTick,strategies:a.rows.length,external:a.rows.filter(r=>r.external).length}:null,connections:await arenaConnections(db,subject)};
    }else{
    const {rows:history}=await db.query('SELECT id,started_at,stopped_at,updated_at FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY started_at DESC LIMIT 20',[subject]);
-   payload={drafts:await listDrafts(db),registry:(await listLibrary(db)).map(s=>({...s,external:needsExternal(s.definition)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
+   payload={classic:await loadSession(db,subject),drafts:await listDrafts(db),registry:(await listLibrary(db)).map(s=>({...s,external:needsExternal(s.definition)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
    }
   }else{
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
-   if(raw.length>100000)throw new RangeError('Invalid request');
+   if(raw.length>1100000)throw new RangeError('Invalid request');
    const b=JSON.parse(raw);
    if(b.action==='start')payload={arena:await startArena(db,subject,b)};
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
    else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
    else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}
+   else if(b.action==='save_observation')payload={observation:await saveObservation(db,subject,b.observation)};
    else if(b.action==='library_detail')payload={detail:await libraryDetail(db,b.strategyId,subject)};
    else if(b.action==='save_revision')payload={definition:await saveLibraryRevision(db,subject,b)};
    else if(b.action==='review'){await reviewLibrary(db,subject,b);payload={detail:await libraryDetail(db,b.strategyId,subject)};}
