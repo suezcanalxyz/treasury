@@ -500,3 +500,7 @@ html,body{max-width:100vw;width:100%;margin:0;overflow:hidden!important}
 #broker-session-plan .compact-switch{flex-wrap:wrap}
 #broker-session-plan .compact-switch button{flex:1 0 40%;min-width:0}
 .research-candidates form{margin:8px 0 0}.research-candidates form button{font-size:11px;padding:6px}
+
+.strategy-start-selector{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px}.strategy-start-selector .portfolio-capital{min-width:0}.strategy-start-selector select{width:100%;min-width:0}.strategy-start-selector .compact-switch{display:flex!important;flex-wrap:nowrap!important;gap:3px;margin:0 0 1px}.strategy-start-selector .compact-switch button{flex:0 0 auto!important;padding:7px 8px}
+.session-plan-total{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;padding:8px 0;border-bottom:1px solid #354047}.session-plan-total strong{font-size:14px;color:#e8ecec;font-variant-numeric:tabular-nums}
+.top-session-total{font-size:12px;font-weight:650;color:#d7e0e2;font-variant-numeric:tabular-nums}.gold-lab-link{display:block;margin:8px 0;font-size:11px;color:#d8be86}

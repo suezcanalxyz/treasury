@@ -125,11 +125,13 @@ export default async function actions(req, res) {
     if (action === 'start') {
       const capitalRaw = form.get('capital') || '';
       const mode=form.get('demo_mode')==='auto'?'auto':'manual'; // manual = one or more concurrent strategies.
-      const goldBasket=form.get('gold_basket')==='1';
+      const goldBasket=form.get('gold_basket')==='1',goldCandidate=form.get('gold_candidate')||'',perRaw=form.get('budget_per_strategy')||'';
+      if(goldCandidate&&!/^GOLD-00[1-5]$/.test(goldCandidate)||goldCandidate&&goldBasket||(goldBasket||goldCandidate)&&mode!=='manual')throw new RangeError('Invalid candidate selection');
+      if(perRaw&&(!/^\d{1,10}(\.\d{1,2})?$/.test(perRaw)||Number(perRaw)<100))throw new RangeError('Invalid per-strategy budget');
       const requested=form.getAll('selected_strategies');
       const maxLegs=Math.min(5,Math.max(1,Number(form.get('max_legs')||3)));
       if(!/^\d{1,10}(\.\d{1,2})?$/.test(capitalRaw)||Number(capitalRaw)<100||
-        (goldBasket&&Number(capitalRaw)<500)||(!goldBasket&&requested.length<1)||requested.length>20||(goldBasket&&mode!=='manual')||!Number.isInteger(maxLegs))throw new RangeError('Invalid demo allocation');
+        (goldBasket&&Number(capitalRaw)<500)||(!goldBasket&&!goldCandidate&&requested.length<1)||requested.length>20||(goldBasket&&mode!=='manual')||!Number.isInteger(maxLegs))throw new RangeError('Invalid demo allocation');
       let desired=[...new Set(requested.map(v=>String(v)))];
       if(desired.some(v=>!uuid.test(v.split(':')[0])||!Number.isInteger(Number(v.split(':')[1]))||
         Number(v.split(':')[1])<1||v.split(':').length!==2))throw new RangeError('Invalid strategy selection');
@@ -141,7 +143,7 @@ export default async function actions(req, res) {
         if(!readyWallet||readyWallet.wallet.currency!=='USD'||Number(capitalRaw)>Math.min(readyWallet.wallet.balance,readyWallet.wallet.equity,readyWallet.wallet.freeMargin)){
           await client.query('ROLLBACK');return go(res,'/?result=feed-not-ready');
         }
-        if(goldBasket)desired=(await installGoldCandidates(client,subject)).map(s=>s.strategy_id+':'+s.revision);
+        if(goldBasket||goldCandidate)desired=(await installGoldCandidates(client,subject)).filter(s=>goldBasket||s.settings.candidateId===goldCandidate).map(s=>s.strategy_id+':'+s.revision);
         const {rows:strategies}=await client.query(
           'SELECT DISTINCT ON (strategy_id) strategy_id,revision,title,settings FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC',[subject]);
         const allowed=desired.map(k=>strategies.find(s=>s.strategy_id+':'+s.revision===k));
@@ -149,7 +151,8 @@ export default async function actions(req, res) {
         if(mode==='auto'&&allowed.some(s=>isExperimental(s.settings)))throw new RangeError('Experimental candidates are manual paper only');
         if(mode==='auto'){const {rows:approved}=await client.query('SELECT strategy_id,revision FROM treasury.strategy_paper_approval WHERE author_subject=$1',[subject]);if(allowed.some(s=>!approved.some(a=>a.strategy_id===s.strategy_id&&a.revision===s.revision)))throw new RangeError('Auto requires approved paper strategies');}
         const count=mode==='auto'?Math.min(maxLegs,allowed.length):allowed.length;
-        if(count>5)throw new RangeError('Limit 5 concurrent strategies');
+        if(count<1||count>5)throw new RangeError('Limit 5 concurrent strategies');
+        if(perRaw&&Math.round(Number(capitalRaw)*100)!==Math.round(Number(perRaw)*100)*count)throw new RangeError('Total budget does not match strategy count');
         let chosen=allowed.slice(0,count),selectionReason='Manual selection';
         if(mode==='auto'){
           const {rows:recent}=await client.query('SELECT bid,ask,tick_at FROM treasury.account_quote_history WHERE connection_id=$1 ORDER BY tick_at DESC LIMIT 60',[walletId]);
