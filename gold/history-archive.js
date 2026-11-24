@@ -1,5 +1,5 @@
 export function validateBars(input,now=Date.now()){
- const resolution=input.resolution,step=resolution==='M1'?60000:resolution==='H1'?3600000:0;
+ const resolution=input.resolution,step=resolution==='M1'?60000:resolution==='M15'?900000:resolution==='H1'?3600000:0;
  if(!step||!Array.isArray(input.bars)||!input.bars.length||input.bars.length>250)throw new RangeError('Invalid bar batch');
  const seen=new Set();
  return input.bars.map(b=>{

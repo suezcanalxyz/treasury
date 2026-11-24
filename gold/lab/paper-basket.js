@@ -52,12 +52,15 @@ export async function loadBrokerWarmup(db,connection,subject,now=Date.now()){
  const {rows}=await db.query(`SELECT a.resolution,a.bar_at,a.open_price,a.high_price,a.low_price,a.close_price FROM treasury.account_candle_archive a
  JOIN treasury.treasury_mt5_connection c ON c.id=a.connection_id
  WHERE a.connection_id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly'
- AND ((a.resolution='H1' AND a.bar_at>=to_timestamp($3/1000.0)-interval '35 days') OR (a.resolution='M1' AND a.bar_at>=to_timestamp($3/1000.0)-interval '1 day'))
- AND a.bar_at<to_timestamp($3/1000.0) ORDER BY a.bar_at LIMIT 2500`,[connection,subject,now]);
+ AND ((a.resolution='H1' AND a.bar_at>=to_timestamp($3/1000.0)-interval '35 days') OR (a.resolution='M1' AND a.bar_at>=to_timestamp($3/1000.0)-interval '1 day') OR (a.resolution='M15' AND a.bar_at>=to_timestamp($3/1000.0)-interval '7 days'))
+ AND a.bar_at<to_timestamp($3/1000.0) ORDER BY a.bar_at LIMIT 3500`,[connection,subject,now]);
  const hourly=rows.filter(r=>r.resolution==='H1'),minute=rows.filter(r=>r.resolution==='M1');
- const result={b15:aggregateComplete(minute,15,1,now),b1:aggregateComplete(hourly,60,60,now),b4:aggregateComplete(hourly,240,60,now)};
+ const native=aggregateComplete(rows.filter(r=>r.resolution==='M15'),15,15,now),derived=aggregateComplete(minute,15,1,now);
+ const merged=new Map(derived.map(b=>[b.t,b]));for(const b of native)merged.set(b.t,b);
+ const result={b15:[...merged.values()].sort((a,b)=>a.t-b.t),b1:aggregateComplete(hourly,60,60,now),b4:aggregateComplete(hourly,240,60,now)};
  const fresh=(list,step,grace)=>list.length&&now-(list.at(-1).t+step)<=grace;
  // Refuse stale or partial archives. No cross-provider price mixing.
+ const tail=result.b15.slice(-13);if(tail.some((b,i)=>i>0&&b.t-tail[i-1].t!==900000))return null;
  if(result.b4.length<50||result.b1.length<50||result.b15.length<28||!fresh(result.b15,900000,1800000)||!fresh(result.b1,3600000,7200000)||!fresh(result.b4,14400000,18000000))return null;
  return result;
 }

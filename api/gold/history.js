@@ -31,7 +31,7 @@ export default async function history(req,res){
  if(req.method!=='GET')return reply(405,{ok:false});
  const subject=await workspaceSubjectForRequest(req);if(!subject)return reply(401,{ok:false});
  const p=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams, wallet=p.get('wallet'),days=Number(p.get('days')||93),resolution=p.get('resolution')||'H1';
- if(!uuid.test(wallet||'')||![1,7,30,93].includes(days)||!['M1','H1'].includes(resolution)||(resolution==='M1'&&days!==1))return reply(400,{ok:false});
+ if(!uuid.test(wallet||'')||![1,7,30,93].includes(days)||!['M1','M15','H1'].includes(resolution)||(resolution==='M1'&&days!==1)||(resolution==='M15'&&days>7))return reply(400,{ok:false});
  const {rows}=await database().query(`SELECT a.bar_at,a.open_price,a.high_price,a.low_price,a.close_price FROM treasury.account_candle_archive a JOIN treasury.treasury_mt5_connection c ON c.id=a.connection_id WHERE c.id=$1 AND c.author_subject=$2 AND c.status='verified_readonly' AND a.resolution=$3 AND a.bar_at>=now()-($4::int*interval '1 day') ORDER BY a.bar_at LIMIT 2500`,[wallet,subject,resolution,days]);
  return reply(200,{ok:true,source:'mt5_bid_ohlc',resolution,points:rows.map(r=>({t:new Date(r.bar_at).getTime(),open:Number(r.open_price),high:Number(r.high_price),low:Number(r.low_price),close:Number(r.close_price)}))});
  }catch(e){return reply(e instanceof RangeError||e instanceof SyntaxError?400:503,{ok:false,error:'history_unavailable'});}

@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS treasury.account_candle_archive (
  connection_id uuid NOT NULL REFERENCES treasury.treasury_mt5_connection(id),
- resolution text NOT NULL CHECK(resolution IN ('M1','H1')),
+ resolution text NOT NULL CHECK(resolution IN ('M1','M15','H1')),
  bar_at timestamptz NOT NULL, open_price numeric NOT NULL CHECK(open_price>0),
  high_price numeric NOT NULL, low_price numeric NOT NULL CHECK(low_price>0), close_price numeric NOT NULL CHECK(close_price>0),
  received_at timestamptz NOT NULL DEFAULT now(),
