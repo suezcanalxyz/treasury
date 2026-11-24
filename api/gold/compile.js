@@ -1,10 +1,10 @@
-import { adminSubjectForRequest,securityHeaders } from '../../gold/auth.js';
+import { workspaceSubjectForRequest,securityHeaders } from '../../gold/auth.js';
 import { parseBotPrompt } from '../../gold/prompt.js';
 export default async function compile(req,res) {
  securityHeaders(res);
  res.setHeader('Content-Type','application/json');
  if(req.method!=='POST'){res.statusCode=405;return res.end(JSON.stringify({ok:false}));}
- if(!adminSubjectForRequest(req)||req.headers.origin!=='https://treasury.suezcanal.xyz'){
+ if(!await workspaceSubjectForRequest(req)||req.headers.origin!=='https://treasury.suezcanal.xyz'){
   res.statusCode=403;return res.end(JSON.stringify({ok:false}));
  }
  try{
