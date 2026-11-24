@@ -1,3 +1,4 @@
+import {markedPosition} from './paper-pnl.js';
 import {createHash} from 'node:crypto';
 export function closePaper(previous,settings,capital,tick){
  const state=structuredClone(previous||{realized:0,tradeCount:0,trades:[]});
@@ -14,7 +15,7 @@ export function closePaper(previous,settings,capital,tick){
 export function portfolioState(demo,legs){
  const p={equity:Number(demo.capital_usd),realized:0,tradeCount:0,trades:[],positions:[],mode:demo.mode,lastTick:0};
  for(const l of legs){const s=l.paper_state||{},cap=Number(l.allocated_usd);p.equity+=Number(s.equity??cap)-cap;p.realized+=Number(s.realized||0);p.tradeCount+=Number(s.tradeCount||0);p.lastTick=Math.max(p.lastTick,Number(s.lastTick||0));
- if(s.position)p.positions.push({...s.position,strategy_id:l.strategy_id,revision:l.revision});
+ if(s.position)p.positions.push({...markedPosition(s.position,s.equity,cap,s.realized??0,s.lastTick),strategy_id:l.strategy_id,revision:l.revision});
  p.trades.push(...(s.trades||[]).map(t=>({...t,strategy_id:t.strategy_id||l.strategy_id,revision:t.revision||l.revision})));
  }p.trades.sort((a,b)=>b.closedAt-a.closedAt);p.trades=p.trades.slice(0,100);return p;
 }
