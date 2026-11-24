@@ -1,3 +1,4 @@
+import {enrollInvitedMember} from './team-membership.js';
 import {database} from './store.js';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import * as oidc from 'openid-client';
@@ -134,7 +135,7 @@ export function callback(req, res) {
     } catch {
       return redirect(res, '/?auth=retry');
     }
-    if (!isTreasuryAdmin(claims, config.adminSubject) && !(claims?.email_verified===true && claims.sub!==config.adminSubject && await hasWorkspaceMembership(database(),claims.sub))) return redirect(res, '/?auth=denied');
+    if (!isTreasuryAdmin(claims, config.adminSubject) && !(claims?.email_verified===true && claims.sub!==config.adminSubject && (await hasWorkspaceMembership(database(),claims.sub)||await enrollInvitedMember(database(),claims)))) return redirect(res, '/?auth=denied');
     res.setHeader('Set-Cookie', [
       clearTransaction,
       seal(session, { subject: claims.sub }, config.key, 1800),
