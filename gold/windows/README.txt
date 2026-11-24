@@ -7,3 +7,5 @@ TREASURY CONNECT - Windows 64-bit
 6. To disconnect, revoke the device on Treasury and use Pair another Suez Identity in the local app. Remove the Startup shortcut to disable auto-start.
 
 This companion is read-only. It does not place orders, transmit broker passwords or install a broker terminal. It uses your existing MT5 terminal and keeps the device credential in Windows Credential Manager. Windows may display an unknown-publisher warning because this is an unsigned script package. Review the source and use only the official Treasury download.
+
+Optional browser launch: accept the installer question to let Treasury open the companion through Windows. Your browser may ask for confirmation. The registered command only opens the local companion, without passing URL parameters or broker credentials. An offline selected account may require signing in to that account in MT5. To remove browser launch, use Windows Registry Editor to remove the per-user treasury-connect protocol under HKEY_CURRENT_USER\Software\Classes, or disable the browser permission.

@@ -66,7 +66,20 @@
   function step(n){wizard?.querySelectorAll('[data-wizard-step]').forEach(el=>el.hidden=Number(el.dataset.wizardStep)!==n);const p=document.getElementById('wizard-progress');if(p)p.textContent='Step '+n+' of 3';}
   function openWizard(){if(!wizard)return;step(pendingDevice?2:1);if(!wizard.open)wizard.showModal();}
   document.getElementById('device-pair')?.addEventListener('click',openWizard);
-  document.getElementById('wallet-connect')?.addEventListener('click',()=>{if(!activeWallet?.wallet)openWizard();});
+  function reconnectWallet(){if(activeWallet?.wallet)return;if(activeWallet?.device_id&&activeWallet.status==='verified_readonly'){location.href='treasury-connect://open';put('mt5-wallet-state','Opening installed companion · confirm the browser prompt. If needed, use the desktop shortcut or install version 2.');return;}openWizard();}
+  document.getElementById('wallet-connect')?.addEventListener('click',reconnectWallet);
+  const installerCommand = `& {
+    $ErrorActionPreference = "Stop"
+    $Setup = Join-Path $env:TEMP ("TreasurySetup-" + [guid]::NewGuid())
+    $Zip = Join-Path $Setup "TreasuryConnect.zip"
+    New-Item -ItemType Directory -Path $Setup -Force | Out-Null
+    Write-Host "Downloading Treasury Connect v2..."
+    Invoke-WebRequest -Uri "https://treasury.suezcanal.xyz/treasury-connect-windows-v2.zip" -OutFile $Zip -UseBasicParsing
+    if ((Get-FileHash $Zip -Algorithm SHA256).Hash.ToLower() -ne "2cd3430c5f343f009f7df0adbb14130bb6a64453433c91990e54898a8ac5782b") { throw "Package verification failed. Download the updated installer." }
+    Expand-Archive -Path $Zip -DestinationPath $Setup -Force
+    & (Join-Path $Setup "Install-Treasury-Connect.cmd")
+  }`;
+  document.getElementById('copy-install-command')?.addEventListener('click',async()=>{const status=document.getElementById('copy-install-status');try{await navigator.clipboard.writeText(installerCommand);status.textContent='Copied. Open PowerShell and paste the command.';}catch{const area=document.createElement('textarea');area.readOnly=true;area.value=installerCommand;status.replaceChildren(area);area.select();}});
   document.getElementById('wizard-next')?.addEventListener('click',()=>step(2));
   document.getElementById('wizard-back')?.addEventListener('click',()=>step(1));
   document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.closeDialog)?.close()));
@@ -87,7 +100,7 @@
     put('mt5-wallet-positions',w?.positions==null?'—':String(w.positions));
     put('mt5-wallet-state',w?activeWallet.broker_server+' · read only':activeWallet?'Waiting for verified account telemetry':'Select a paired '+accountMode+' wallet');
     const connected=activeWallet?.status==='verified_readonly'&&activeWallet.state==='connected'&&Date.now()-Date.parse(activeWallet.last_heartbeat_at)<45000;
-    put('wallet-connect',connected?'Connected':activeWallet?.status==='awaiting_bridge'?'Pairing pending':'Not connected');
+    put('wallet-connect',connected?'Connected':activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Reconnect':activeWallet?.status==='awaiting_bridge'?'Pairing pending':'Not connected');
     document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected));
     put('broker-currency',w?'('+w.currency+')':accountMode==='demo'?'(virtual USD)':'(account currency)');
     const n=Number(allocation?.value);const valid=Number.isFinite(n)&&n>0&&w&&n<=Math.min(w.balance,w.equity,w.freeMargin);
@@ -103,7 +116,7 @@
   }
   function filterWallets(preferred){if(!walletSelect)return;const available=[...walletSelect.options].filter(o=>o.value&&o.dataset.environment===accountMode);walletSelect.value=available.some(o=>o.value===preferred)?preferred:available[0]?.value||'';walletView();}
   accountModes.forEach(b=>b.addEventListener('click',()=>{userSelectedWallet=true;accountMode=b.dataset.accountMode;filterWallets(walletSelect?.value);}));
-  walletSelect?.addEventListener('change',()=>{userSelectedWallet=true;const opt=walletSelect.selectedOptions[0];if(opt?.dataset.environment)accountMode=opt.dataset.environment;walletView();});
+  walletSelect?.addEventListener('change',()=>{userSelectedWallet=true;const opt=walletSelect.selectedOptions[0];if(opt?.dataset.environment)accountMode=opt.dataset.environment;walletView();if(activeWallet?.device_id&&activeWallet.status==='verified_readonly'&&!activeWallet.wallet)reconnectWallet();});
   allocation?.addEventListener('input',walletView);
   brokerStrategy?.addEventListener('change',walletView);
   brokerModes.forEach(b=>b.addEventListener('click',()=>{brokerMode=b.dataset.brokerMode;walletView();}));
