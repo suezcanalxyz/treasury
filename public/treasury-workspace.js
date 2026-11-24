@@ -69,15 +69,15 @@
   const walletDialog=document.getElementById('mt5-connect');
   function openWalletDialog(){if(walletDialog&&!walletDialog.open)walletDialog.showModal();}
   document.getElementById('device-pair')?.addEventListener('click',()=>{walletDialog?.close();openWizard();});
-  function reconnectWallet(){if(activeWallet?.wallet&&activeWallet?.feed_ready)return;if(activeWallet?.device_id&&activeWallet.status==='verified_readonly'){location.href='treasury-connect://open';put('mt5-wallet-state','Opening installed companion · confirm the browser prompt. If needed, use the desktop shortcut or install version 3.');return;}openWizard();}
+  function reconnectWallet(){if(activeWallet?.wallet&&activeWallet?.feed_ready)return;if(activeWallet?.device_id&&activeWallet.status==='verified_readonly'){location.href='treasury-connect://open';put('mt5-wallet-state','Opening installed companion · confirm the browser prompt. If needed, use the desktop shortcut or install version 3.1.');return;}openWizard();}
   document.getElementById('wallet-connect')?.addEventListener('click',openWalletDialog);
   document.getElementById('wallet-reconnect')?.addEventListener('click',()=>{walletDialog?.close();reconnectWallet();});
   if(location.hash==='#mt5-connect')openWalletDialog();
   const installerCommand = `& {
     $ErrorActionPreference = "Stop"
     $Setup = Join-Path $env:TEMP ("TreasuryConnect-" + [guid]::NewGuid() + ".ps1")
-    Invoke-WebRequest -Uri "https://treasury.suezcanal.xyz/treasury-connect-v3.ps1" -OutFile $Setup -UseBasicParsing
-    if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "9b6985f900c3012c487fb2723a07177e71616ea17c936365047289fc7a3e1ad0") { throw "Installer integrity check failed." }
+    Invoke-WebRequest -Uri "https://treasury.suezcanal.xyz/treasury-connect-v3.1.ps1" -OutFile $Setup -UseBasicParsing
+    if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "4394b54e7c806b7317bb8bccbc82e8c00f06d9fc788a608c7435eb8d8929bb94") { throw "Installer integrity check failed." }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup
   }`;
   document.getElementById('copy-install-command')?.addEventListener('click',async()=>{const status=document.getElementById('copy-install-status');try{await navigator.clipboard.writeText(installerCommand);status.textContent='Copied. Open PowerShell and paste the command.';}catch{const area=document.createElement('textarea');area.readOnly=true;area.value=installerCommand;status.replaceChildren(area);area.select();}});
