@@ -62,30 +62,26 @@
   window.addEventListener('hashchange',()=>selectWorkspace(strategyHashes.includes(location.hash)?'strategy':'chart'));
 
   document.querySelectorAll('[data-life]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-life]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));document.querySelectorAll('[data-life-panel]').forEach(x=>x.hidden=x.dataset.lifePanel!==b.dataset.life);}));
-  const wizard=document.getElementById('wallet-wizard');
   let pendingDevice=null, walletPollBusy=false;
-  function step(n){wizard?.querySelectorAll('[data-wizard-step]').forEach(el=>el.hidden=Number(el.dataset.wizardStep)!==n);const p=document.getElementById('wizard-progress');if(p)p.textContent='Step '+n+' of 3';}
-  function openWizard(){if(!wizard)return;step(pendingDevice?2:1);if(!wizard.open)wizard.showModal();}
   const walletDialog=document.getElementById('mt5-connect');
   function openWalletDialog(){if(walletDialog&&!walletDialog.open)walletDialog.showModal();}
-  document.getElementById('device-pair')?.addEventListener('click',()=>{walletDialog?.close();openWizard();});
-  function reconnectWallet(){if(activeWallet?.wallet&&activeWallet?.feed_ready)return;if(activeWallet?.device_id&&activeWallet.status==='verified_readonly'){location.href='treasury-connect://open';put('mt5-wallet-state','Opening installed companion · confirm the browser prompt. If needed, use the desktop shortcut or install version 3.1.');return;}openWizard();}
   document.getElementById('wallet-connect')?.addEventListener('click',openWalletDialog);
-  document.getElementById('wallet-reconnect')?.addEventListener('click',()=>{walletDialog?.close();reconnectWallet();});
-  if(location.hash==='#mt5-connect')openWalletDialog();
+  document.getElementById('wallet-reconnect')?.addEventListener('click',()=>{
+    put('wallet-launch-status','Confirm the browser prompt. If nothing opens, expand the installation section.');
+    document.getElementById('wallet-setup')?.setAttribute('open','');
+  });
+  if(location.hash==='#mt5-connect'){openWalletDialog();document.getElementById('wallet-pairing')?.setAttribute('open','');}
   const installerCommand = `& {
     $ErrorActionPreference = "Stop"
     $Setup = Join-Path $env:TEMP ("TreasuryConnect-" + [guid]::NewGuid() + ".ps1")
-    Invoke-WebRequest -Uri "https://treasury.suezcanal.xyz/treasury-connect-v3.1.ps1" -OutFile $Setup -UseBasicParsing
-    if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "4394b54e7c806b7317bb8bccbc82e8c00f06d9fc788a608c7435eb8d8929bb94") { throw "Installer integrity check failed." }
+    Invoke-WebRequest -Uri "https://treasury.suezcanal.xyz/treasury-connect-v3.2.ps1" -OutFile $Setup -UseBasicParsing
+    if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "fc57300ea04c108354ff642b4fb018d1f0b8b72e0abeea8eba0475430120f71e") { throw "Installer integrity check failed." }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup
   }`;
   document.getElementById('copy-install-command')?.addEventListener('click',async()=>{const status=document.getElementById('copy-install-status');try{await navigator.clipboard.writeText(installerCommand);status.textContent='Copied. Open PowerShell and paste the command.';}catch{const area=document.createElement('textarea');area.readOnly=true;area.value=installerCommand;status.replaceChildren(area);area.select();}});
-  document.getElementById('wizard-next')?.addEventListener('click',()=>step(2));
-  document.getElementById('wizard-back')?.addEventListener('click',()=>step(1));
   document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.closeDialog)?.close()));
   async function deviceAction(body){const response=await fetch('/api/gold/device',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const result=await response.json();if(!response.ok||!result.ok)throw new Error('Device request failed');return result;}
-  const codeButton=document.getElementById('wizard-code');
+  const codeButton=document.getElementById('device-pair');
   codeButton?.addEventListener('click',async()=>{codeButton.disabled=true;const output=document.getElementById('device-pair-result');try{const {code,deviceId}=await deviceAction({action:'create'});pendingDevice=deviceId;const field=document.createElement('input');field.value=code;field.readOnly=true;field.setAttribute('aria-label','One-time pairing code');const copy=document.createElement('button');copy.type='button';copy.textContent='Copy code';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(code);copy.textContent='Copied';}catch{field.select();}});output.replaceChildren(field,copy);field.select();document.getElementById('wizard-wait').textContent='Waiting for device · updates automatically.';}catch{output.textContent='Pairing unavailable. Refresh and sign in again.';}finally{codeButton.disabled=false;}});
   document.querySelectorAll('[data-revoke-device]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Revoke this companion?'))return;try{await deviceAction({action:'revoke',id:b.dataset.revokeDevice});location.reload();}catch{alert('Unable to revoke device');}}));
   const walletSelect=document.getElementById('wallet-select');
@@ -103,10 +99,10 @@
     put('mt5-wallet-positions',w?.positions==null?'—':String(w.positions));
     put('mt5-wallet-state',w?activeWallet.broker_server+(activeWallet.feed_ready?' · Wallet + feed READY':' · Wallet online / waiting for feed'):activeWallet?'Waiting for verified account telemetry':'Select a paired '+accountMode+' wallet');
     put('wallet-dialog-state',w?activeWallet.broker_server+' · '+activeWallet.environment.toUpperCase()+' · '+(activeWallet.feed_ready?'Wallet and feed ready':'Waiting for market feed'):'No connected wallet selected');
-    const reconnect=document.getElementById('wallet-reconnect');if(reconnect)reconnect.hidden=Boolean(w&&activeWallet?.feed_ready);
+    const reconnect=document.getElementById('wallet-reconnect');if(reconnect)reconnect.textContent=w&&activeWallet?.feed_ready?'Open Treasury Connect':'Connect / open Treasury Connect';
     const connected=activeWallet?.status==='verified_readonly'&&activeWallet.state==='connected'&&Date.now()-Date.parse(activeWallet.last_heartbeat_at)<45000;
-    put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':'Feed missing · reconnect'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Reconnect':activeWallet?.status==='awaiting_bridge'?'Pairing pending':'Not connected');
-    document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected));
+    put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':'Feed waiting'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Offline':activeWallet?.status==='awaiting_bridge'?'Pairing':'Connect wallet');
+    document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected&&activeWallet?.feed_ready));
     put('wallet-total-balance',fmt(w?.balance));
     put('broker-currency',w?'('+w.currency+')':accountMode==='demo'?'(virtual USD)':'(account currency)');
     const n=Number(allocation?.value);
@@ -129,7 +125,7 @@
   }
   function filterWallets(preferred){if(!walletSelect)return;const available=[...walletSelect.options].filter(o=>o.value&&o.dataset.environment===accountMode);walletSelect.value=available.some(o=>o.value===preferred)?preferred:available[0]?.value||'';walletView();}
   accountModes.forEach(b=>b.addEventListener('click',()=>{userSelectedWallet=true;accountMode=b.dataset.accountMode;filterWallets(walletSelect?.value);}));
-  walletSelect?.addEventListener('change',()=>{userSelectedWallet=true;const opt=walletSelect.selectedOptions[0];if(opt?.dataset.environment)accountMode=opt.dataset.environment;walletView();if(activeWallet?.device_id&&activeWallet.status==='verified_readonly'&&!activeWallet.feed_ready)reconnectWallet();});
+  walletSelect?.addEventListener('change',()=>{userSelectedWallet=true;const opt=walletSelect.selectedOptions[0];if(opt?.dataset.environment)accountMode=opt.dataset.environment;walletView();if(activeWallet?.device_id&&activeWallet.status==='verified_readonly'&&!activeWallet.feed_ready)openWalletDialog();});
   allocation?.addEventListener('input',walletView);
   brokerStrategy?.addEventListener('change',walletView);
   brokerModes.forEach(b=>b.addEventListener('click',()=>{brokerMode=b.dataset.brokerMode;walletView();}));
@@ -140,7 +136,7 @@
     const preferred=paired||(!userSelectedWallet?accounts.find(a=>a.wallet&&a.state==='connected'):null)||prior;
     if(preferred&&(!userSelectedWallet||paired))accountMode=preferred.environment;
     if(walletSelect){const existing=[...walletSelect.options].map(o=>o.value+'|'+o.textContent).join('~');const labels=accounts.map(a=>a.id+'|'+a.environment.toUpperCase()+' · '+a.account_suffix).join('~');if(existing!=='|Select wallet'+(labels?'~'+labels:'')){walletSelect.replaceChildren(new Option('Select wallet',''));for(const a of accounts){const o=new Option(a.environment.toUpperCase()+' · '+a.account_suffix,a.id);o.dataset.environment=a.environment;walletSelect.add(o);}}filterWallets(preferred?.id||prev);}
-    if(paired){pendingDevice=null;document.getElementById('device-pair-result')?.replaceChildren();document.getElementById('wizard-connected').textContent='Connected: '+paired.broker_server+' · '+paired.environment.toUpperCase()+' · '+paired.account_suffix;step(3);}
+    if(paired){pendingDevice=null;document.getElementById('device-pair-result')?.replaceChildren();put('wizard-wait','Paired successfully. Wallet synchronization is automatic.');put('wallet-launch-status',paired.feed_ready?'Connected · wallet and feed ready':'Wallet linked · waiting for quotes');document.getElementById('wallet-pairing')?.removeAttribute('open');}
   }
   document.querySelectorAll('[data-trades-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-trades-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));document.querySelectorAll('[data-trades-panel]').forEach(x=>x.hidden=x.dataset.tradesPanel!==b.dataset.tradesTab);}));
   const usdSession=n=>typeof n==='number'&&Number.isFinite(n)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n):'—';
