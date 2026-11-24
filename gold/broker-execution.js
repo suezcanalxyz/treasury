@@ -86,6 +86,7 @@ export async function brokerDeviceAction(pool,credential,input){
   const {rowCount:expired}=await db.query("UPDATE treasury.broker_execution_command SET state='uncertain',completed_at=now() WHERE session_id=$1 AND state='claimed' AND claimed_at<now()-interval '30 seconds'",[row.id]);
   if(expired){row.status='attention';row.attention_reason='Unacknowledged order; reconcile broker history';await db.query("UPDATE treasury.broker_execution_session SET status='attention',attention_reason=$2 WHERE id=$1",[row.id,row.attention_reason]);}
   if(row.status==='attention'||row.status==='requested')return finish();
+  if(input.localReady!==true){row.status='attention';row.attention_reason='Local execution lease missing; reconcile before resuming';await db.query("UPDATE treasury.broker_execution_session SET status='attention',attention_reason=$2 WHERE id=$1",[row.id,row.attention_reason]);return finish();}
   if(row.status==='running'&&(!row.armed_until||millis(row.armed_until)<=Date.now())){
    row.status='attention';row.attention_reason='Local execution lease expired';await db.query("UPDATE treasury.broker_execution_session SET status='attention',attention_reason=$2 WHERE id=$1",[row.id,row.attention_reason]);return finish();
   }
