@@ -7,7 +7,7 @@ test('wallet settings live in a dialog outside the trading sidebar',()=>{
  assert.match(page,/<dialog id="mt5-connect"/);
  assert.ok(page.indexOf('<dialog id="mt5-connect"')>page.indexOf('</main>'));
  assert.match(page,/id="device-pair"/);
- assert.match(page,/id="wallet-reconnect"/);
+ assert.match(page,/id="copy-install-command"/);assert.doesNotMatch(page,/id="wallet-reconnect"/);
 });
 test('one active session has one stop action and immutable allocation display',()=>{
  const page=renderDashboard({sessions:[{id:'s',capital_usd:125,mode:'manual',paper_state:{equity:124}}]});
