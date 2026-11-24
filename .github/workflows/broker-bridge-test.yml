@@ -1,0 +1,20 @@
+name: Broker bridge validation
+on:
+  pull_request:
+    paths:
+      - 'gold/mt5_execution.py'
+      - 'gold/mt5_start.py'
+      - 'gold/test/test_mt5_execution.py'
+      - '.github/workflows/broker-bridge-test.yml'
+permissions:
+  contents: read
+jobs:
+  mocked-broker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile gold/mt5_start.py gold/mt5_execution.py
+      - run: python -m unittest discover -s gold/test -p test_mt5_execution.py -v
