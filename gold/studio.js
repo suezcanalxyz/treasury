@@ -14,14 +14,14 @@ function textarea(name, label, value, max = 8000) {
 }
 
 export async function studio(query, req) {
-  const notices=new Map([['preset','Paper baseline installed · technical fixture only'],['approved','Strategy approved for paper testing'],['approval-pending','Approval requires completed positive paper evidence with at least 10 closed trades and no open exposure'],['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
+  const notices=new Map([['feed-not-ready','Connect a demo wallet and fresh XAUUSD feed before starting'],['preset','Paper baseline installed · technical fixture only'],['approved','Strategy approved for paper testing'],['approval-pending','Approval requires completed positive paper evidence with at least 10 closed trades and no open exposure'],['saved','Revisione salvata'],['started','Sessione demo avviata'],['stopped','Sessione demo terminata'],['invalid','Parametri non validi'],['conflict','Conflitto fra revisioni'],['unavailable','Operazione database non riuscita'],['note-saved','Record saved successfully'],['nickname-saved','Nickname updated'],['mt5-pending','MT5 connection request created. A signed MT5 bridge proof is required before verification.']]);
   const upstream=Promise.all([getGoldReference(),getMacroHeadlines()]);
   try {
     const db=database();
     const subject=adminSubjectForRequest(req);
     const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes},{rows:profiles},{rows:mt5Connections},{rows:feedSources}]=await Promise.all([
       db.query(`SELECT DISTINCT ON (s.strategy_id) s.*,a.evidence AS approval_evidence FROM treasury.treasury_strategy_revision s LEFT JOIN treasury.strategy_paper_approval a ON a.strategy_id=s.strategy_id AND a.revision=s.revision AND a.author_subject=s.author_subject WHERE s.author_subject=$1 ORDER BY s.strategy_id,s.revision DESC LIMIT 100`,[subject]),
-      db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
+      db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 AND d.market_source=\'live_quote\' ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
       db.query('SELECT * FROM treasury.treasury_gold_quote WHERE singleton'),
       db.query('SELECT symbol,bucket,open_mid,high_mid,low_mid,close_mid,last_bid AS bid,last_ask AS ask,last_tick_at AS tick_at FROM (SELECT symbol,bucket,open_mid,high_mid,low_mid,close_mid,last_bid,last_ask,last_tick_at FROM treasury.treasury_gold_candle_1m WHERE bucket>now()-interval \'7 days\' ORDER BY bucket DESC LIMIT 500) x ORDER BY last_tick_at ASC'),
       db.query('SELECT id,title,category,content,created_at FROM treasury.treasury_research_note WHERE author_subject=$1 ORDER BY created_at DESC LIMIT 50',[subject]),
@@ -44,7 +44,7 @@ export async function studio(query, req) {
       db.query('SELECT slot_number,previous_strategy_id,strategy_id,revision,reason,created_at FROM treasury.treasury_demo_rotation WHERE demo_id=$1 ORDER BY created_at DESC LIMIT 20',[viewingSession.id])
     ]):[{rows:[]},{rows:[]}];
     const {rows:performanceLegs}=await db.query(
-      'SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,d.stopped_at FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE d.author_subject=$1 AND d.stopped_at IS NOT NULL ORDER BY d.started_at DESC LIMIT 200',[subject]);
+      'SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,d.stopped_at FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE d.author_subject=$1 AND d.market_source=\'live_quote\' AND d.stopped_at IS NOT NULL ORDER BY d.started_at DESC LIMIT 200',[subject]);
     const [reference,headlines]=await upstream;
     if(reference?.fresh)await persistGoldReference(db,reference).catch(()=>{});
     const referencePoints=await loadGoldReferenceHistory(db).catch(()=>[]);
