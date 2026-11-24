@@ -1,5 +1,6 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+ "Strategy Arena":"ساحة الاستراتيجيات",
  "No eligible Auto strategy":"ما فماش استراتيجية مؤهلة للآلي",
  "All":"الكل",
  "Budget per strategy":"الميزانية لكل استراتيجية",

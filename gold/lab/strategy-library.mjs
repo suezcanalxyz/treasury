@@ -69,15 +69,23 @@ export function features(bars){
 const trendSide=x=>x.regime==='trend_up'?1:x.regime==='trend_down'?-1:0;
 const pull=x=>trendSide(x)===1&&x.p.l<=x.prevFast&&x.p.c>x.prevFast&&x.p.c>x.p.o?1:trendSide(x)===-1&&x.p.h>=x.prevFast&&x.p.c<x.prevFast&&x.p.c<x.p.o?-1:0;
 const evidence=(v,at,maxAge)=>v&&Number.isFinite(v.observedAt)&&Number.isFinite(v.knownAt)&&v.observedAt<=v.knownAt&&v.knownAt<=at&&at-v.observedAt<=maxAge&&v.verified===true;
-export function evaluate(id,input){
+export function evaluate(id,input){return evaluateCore(id,input,false);}
+// Explicitly hypothetical price-only research; never used in production Auto.
+export function evaluatePriceOnly(id,input){return evaluateCore(id,input,true);}
+function evaluateCore(id,input,priceOnly){
  const s=STRATEGIES.find(x=>x.id===id);if(!s)throw new RangeError('unknown strategy');
  const {at,bid,ask,quoteAt,bars,context={},riskState={}}=input||{};
  if(![at,bid,ask,quoteAt].every(Number.isFinite)||bid<=0||ask<bid||quoteAt>at||at-quoteAt>15000)return no('stale_or_invalid_quote');
- // Broker calendar is supplied by trusted caller; missing calendar never permits an entry.
- if(!evidence(context.market,at,60000)||context.market.open!==true||context.market.rollover!==false||context.market.holidayUnverified!==false)return no('market_calendar_unverified_or_closed');
+ if(priceOnly){
+  if(['event','intermarket','vwap'].includes(s.signal))return no('external_evidence_unavailable');
+  // Conservative analytical hours only; not a verified broker calendar.
+  for(let t=at;t<=at+s.risk.holdMin*M;t+=M){const d=new Date(t),h=d.getUTCHours();if(d.getUTCDay()===0||d.getUTCDay()===6||(h>=21&&h<23))return no('analytical_hours');}
+ }else{
+  if(!evidence(context.market,at,60000)||context.market.open!==true||context.market.rollover!==false||context.market.holidayUnverified!==false)return no('market_calendar_unverified_or_closed');
+  if(!evidence(context.calendar,at,15*M)||!Number.isFinite(context.calendar.coverageUntil)||context.calendar.coverageUntil<at+s.risk.holdMin*M||typeof context.calendar.blackout!=='boolean')return no('macro_calendar_unverified');
+  if(context.calendar.blackout===true&&s.family!=='EV')return no('macro_blackout');
+ }
  if(!inDesk(at,DESKS[s.desk]))return no('outside_desk');
- if(!evidence(context.calendar,at,15*M)||!Number.isFinite(context.calendar.coverageUntil)||context.calendar.coverageUntil<at+s.risk.holdMin*M||typeof context.calendar.blackout!=='boolean')return no('macro_calendar_unverified');
- if(context.calendar.blackout===true&&s.family!=='EV')return no('macro_blackout');
  if(riskState.allowed!==true)return no('portfolio_risk_unverified_or_blocked');
  if(!validBars(bars,s.tf,at))return no('warmup_or_bar_gap');
  const x=features(bars);if(x.regime==='shock'||x.regime==='invalid')return no('volatility_shock',{regime:x.regime});

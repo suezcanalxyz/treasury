@@ -1,3 +1,4 @@
+import {scopeArena,advanceActiveArena} from '../../gold/lab/arena-store.mjs';
 import {appendTrade,portfolioState,stopSession} from '../../gold/paper-ledger.js';
 import { authorizedFeed,validateTick,readJsonBody } from '../../gold/feed-policy.js';
 import {persistMinuteCandles} from '../../gold/minute-candles.js';
@@ -58,6 +59,13 @@ export default async function ingestQuote(req, res) {
       if(!current.rowCount||device?.environment==='live'){
         res.statusCode=204;return res.end(); // Out-of-order valid historical tick: record, do not trade.
       }
+      // Research competition is separate from the existing demo and never issues orders.
+      if(device?.environment==='demo')try{
+        await db.query('BEGIN');
+        const authorized=await authorizeAccountFeed(db,credential,identity);
+        if(authorized){await scopeArena(db,authorized.author_subject);await advanceActiveArena(db,authorized.author_subject,authorized.connection_id,tick);}
+        await db.query('COMMIT');
+      }catch(e){await db.query('ROLLBACK').catch(()=>{});console.warn('Treasury arena checkpoint deferred',e?.code||e?.name);}
       // The simulation is a separate transaction: a strategy failure cannot erase an authentic quote.
       await db.query('BEGIN');
       if(device&&!await authorizeAccountFeed(db,credential,identity)){await db.query('ROLLBACK');res.statusCode=403;return res.end();}

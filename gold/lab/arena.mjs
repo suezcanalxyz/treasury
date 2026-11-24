@@ -1,0 +1,111 @@
+import {STRATEGIES,evaluatePriceOnly,evaluateExit,features} from './strategy-library.mjs';
+const MIN=60000,FRAMES=[1,5,15,60,240],BY_ID=new Map(STRATEGIES.map(s=>[s.id,s]));
+export const ARENA_VERSION=1;
+export const COSTS=Object.freeze({slippagePerSide:.10,commissionPerSide:.05});
+export const needsExternal=s=>['event','intermarket','vwap'].includes(s.signal);
+const utcDay=t=>Math.floor(t/86400000);
+const valid=q=>[q.at,q.bid,q.ask].every(Number.isFinite)&&q.bid>0&&q.ask>=q.bid;
+const mark=(p,q)=>p.side===1?q.bid-COSTS.slippagePerSide:q.ask+COSTS.slippagePerSide;
+const pnl=(p,price)=>(price-p.entry)*p.side*p.ounces-2*COSTS.commissionPerSide*p.ounces;
+export function arenaSelection(family='ALL',desk='ALL',strategy='ALL'){
+ const result=STRATEGIES.filter(s=>(family==='ALL'||s.family===family)&&(desk==='ALL'||s.desk===desk)&&(strategy==='ALL'||s.id===strategy));
+ if(!result.length)throw new RangeError('No matching strategies');return result;
+}
+export function createArena({ids,capital,at,seed={}}){
+ if(!Array.isArray(ids)||!ids.length||ids.length>STRATEGIES.length||new Set(ids).size!==ids.length||ids.some(id=>!BY_ID.has(id))||!Number.isFinite(capital)||capital<100||capital>10000||!Number.isSafeInteger(at))throw new RangeError('Invalid arena parameters');
+ return {version:ARENA_VERSION,capital,startedAt:at,lastTick:at,quotes:0,barBasis:'broker_bid',mode:'price_only_exploratory',bars:Object.fromEntries(FRAMES.map(tf=>[tf,{closed:(seed[tf]||[]).filter(b=>b.t+tf*MIN<=at).slice(-120),current:null}])),
+ legs:ids.map(id=>({id,equity:capital,realized:0,peak:capital,maxDD:0,day:utcDay(at),dayStart:capital,dailyCount:0,dayHalted:false,trades:0,wins:0,grossWin:0,grossLoss:0,position:null,halted:false,reason:needsExternal(BY_ID.get(id))?'external_evidence_unavailable':'awaiting_closed_bar',decisions:{},recent:[]}))};
+}
+function updateBars(state,q){
+ const boundaries=new Set();
+ for(const tf of FRAMES){
+  const b=state.bars[tf],width=tf*MIN,t=Math.floor(q.at/width)*width,old=b.current;
+  if(old&&old.t!==t){
+   // A sampled bar is usable only if its first/last observations cover the bucket
+   // and no gap exceeded 30s. An incomplete bar is omitted, never fabricated.
+   if(old.first-old.t<=15000&&old.t+width-old.last<=15000&&old.maxGap<=30000){
+    const {t,o,h,l,c}=old;b.closed.push({t,o,h,l,c});if(b.closed.length>120)b.closed.shift();boundaries.add(tf);
+   }
+   b.current=null;
+  }
+  if(!b.current)b.current={t,o:q.bid,h:q.bid,l:q.bid,c:q.bid,first:q.at,last:q.at,maxGap:0};
+  else{const c=b.current;c.h=Math.max(c.h,q.bid);c.l=Math.min(c.l,q.bid);c.c=q.bid;c.maxGap=Math.max(c.maxGap,q.at-c.last);c.last=q.at;}
+ }
+ return boundaries;
+}
+const reject=(l,r)=>{l.reason=r;l.decisions[r]=(l.decisions[r]||0)+1;};
+function close(l,q,result){
+ const p=l.position,v=pnl(p,result.fill);
+ l.realized+=v;l.equity=l.capital+l.realized;l.trades++;if(v>0){l.wins++;l.grossWin+=v;}else l.grossLoss-=v;
+ l.recent.unshift({openedAt:p.openedAt,closedAt:q.at,side:p.side,entry:p.entry,exit:result.fill,ounces:p.ounces,pnl:v,reason:result.reason});l.recent=l.recent.slice(0,100);l.position=null;l.reason=result.reason;
+}
+// Independent research accounts, NOT a jointly managed portfolio. No broker order path.
+// All calculations are on observed samples and modeled costs; no leverage.
+export function advanceArena(state,q){
+ if(state.version!==ARENA_VERSION||!valid(q)||q.at<=state.lastTick)return state;
+ const gap=q.at-state.lastTick,boundaries=updateBars(state,q),day=utcDay(q.at);
+ for(const l of state.legs){
+  const s=BY_ID.get(l.id);if(!s)throw new Error('Unknown persisted variant');
+  l.capital=state.capital;
+  if(l.position)l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q));
+  if(day!==l.day){l.day=day;l.dayStart=l.equity;l.dailyCount=0;l.dayHalted=false;}
+  l.peak=Math.max(l.peak,l.equity);l.maxDD=Math.max(l.maxDD,100*(l.peak-l.equity)/l.peak);
+  if(l.maxDD>=3)l.halted=true;
+  if(l.equity<=l.dayStart*.99)l.dayHalted=true;
+  const dailyBlocked=l.dayHalted===true;
+  if(l.position){
+   const closed=state.bars[s.tf].closed,atr=l.position.trailATR&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
+   const x=evaluateExit(l.position,{...q,slippagePerSide:COSTS.slippagePerSide},{forceFlat:l.halted||dailyBlocked||!analyticalOpen(q.at),gap:gap>120000,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN});
+   if(x.action==='close')close(l,q,x);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
+   continue;
+  }
+  if(needsExternal(s)){l.reason='external_evidence_unavailable';continue;}
+  if(l.halted||dailyBlocked||l.dailyCount>=5){l.reason='risk_limit';continue;}
+  if(!boundaries.has(s.tf))continue;
+  if(gap>30000){reject(l,"quote_gap");continue;}
+  const higher=s.tf===60?240:60;
+  const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs:COSTS,higherBars:state.bars[higher].closed},riskState:{allowed:true}});
+  if(!signal.side){reject(l,signal.reason);continue;}
+  const entry=signal.side===1?q.ask+COSTS.slippagePerSide:q.bid-COSTS.slippagePerSide;
+  const budget=l.equity*s.risk.riskPct/100;
+  const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
+  if(oz<.001){reject(l,'virtual_minimum_size');continue;}
+  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:s.risk.holdMin,trailATR:s.risk.trailATR??null};
+  l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q));
+ }
+ state.lastTick=q.at;state.quotes++;return state;
+}
+export function analyticalOpen(at){const d=new Date(at),h=d.getUTCHours();return d.getUTCDay()>0&&d.getUTCDay()<6&&!(h>=21&&h<23);}
+export function arenaSummary(state){
+ const rows=state.legs.map(l=>{const s=BY_ID.get(l.id);return {...l,title:s.title,family:s.family,desk:s.desk,tf:s.tf,version:s.version,external:needsExternal(s),returnPct:100*(l.equity-state.capital)/state.capital,profitFactor:l.grossLoss>0?l.grossWin/l.grossLoss:null,winRate:l.trades?l.wins/l.trades:null,expectancy:l.trades?l.realized/l.trades:null,autoEligible:false};});
+ return {version:state.version,capitalPerStrategy:state.capital,allocated:state.capital*rows.length,equity:rows.reduce((s,l)=>s+l.equity,0),realized:rows.reduce((s,l)=>s+l.realized,0),open:rows.filter(l=>l.position).length,trades:rows.reduce((s,l)=>s+l.trades,0),quotes:state.quotes,lastTick:state.lastTick,startedAt:state.startedAt,mode:state.mode,barBasis:state.barBasis,warmup:Object.fromEntries(FRAMES.map(tf=>[tf,state.bars[tf].closed.length])),costs:COSTS,rows};
+}
+// Seed only complete closed broker bid bars. M5 from M1; H4 from H1.
+export function brokerSeed(rows,at){
+ const result={};for(const tf of FRAMES){
+  const res=tf===240||tf===60?'H1':tf===15?'M15':'M1',step=res==='H1'?60:res==='M15'?15:1,groups=new Map();
+  for(const r of rows.filter(r=>r.resolution===res)){
+   const t=Date.parse(r.bar_at),o=Number(r.open_price),h=Number(r.high_price),l=Number(r.low_price),c=Number(r.close_price);
+   if(![t,o,h,l,c].every(Number.isFinite)||t%(step*MIN)||t+step*MIN>at||l<=0||h<Math.max(o,l,c)||l>Math.min(o,c))continue;
+   const bucket=Math.floor(t/(tf*MIN))*tf*MIN;if(bucket+tf*MIN>at)continue;
+   const g=groups.get(bucket)||[];g.push({t,o,h,l,c});groups.set(bucket,g);
+  }
+  result[tf]=[...groups.entries()].sort((a,b)=>a[0]-b[0]).flatMap(([t,g])=>{
+   g.sort((a,b)=>a.t-b.t);if(g.length!==tf/step||g.some((b,i)=>b.t!==t+i*step*MIN))return [];
+   return [{t,o:g[0].o,h:Math.max(...g.map(b=>b.h)),l:Math.min(...g.map(b=>b.l)),c:g.at(-1).c}];
+  }).slice(-120);
+  if(tf===15){
+   const g=new Map();
+   for(const r of rows.filter(r=>r.resolution==='M1')){
+    const t=Date.parse(r.bar_at),o=Number(r.open_price),h=Number(r.high_price),l=Number(r.low_price),c=Number(r.close_price);
+    if(![t,o,h,l,c].every(Number.isFinite)||t%MIN||t+MIN>at||l<=0||h<Math.max(o,l,c)||l>Math.min(o,c))continue;
+    const bucket=Math.floor(t/(15*MIN))*15*MIN;if(bucket+15*MIN>at)continue;
+    const a=g.get(bucket)||[];a.push({t,o,h,l,c});g.set(bucket,a);
+   }
+   const m=new Map();
+   for(const [t,a] of g){a.sort((x,y)=>x.t-y.t);if(a.length===15&&a.every((b,i)=>b.t===t+i*MIN))m.set(t,{t,o:a[0].o,h:Math.max(...a.map(b=>b.h)),l:Math.min(...a.map(b=>b.l)),c:a.at(-1).c});}
+   for(const b of result[tf])m.set(b.t,b);
+   result[tf]=[...m.values()].sort((a,b)=>a.t-b.t).slice(-120);
+  }
+ }return result;
+}

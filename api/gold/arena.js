@@ -1,0 +1,37 @@
+import {workspaceSubjectForRequest,securityHeaders} from '../../gold/auth.js';
+import {database} from '../../gold/store.js';
+import {STRATEGIES,DESKS} from '../../gold/lab/strategy-library.mjs';
+import {needsExternal} from '../../gold/lab/arena.mjs';
+import {scopeArena,arenaConnections,presentArena,startArena,stopArena} from '../../gold/lab/arena-store.mjs';
+const ORIGIN='https://treasury.suezcanal.xyz';
+const send=(res,status,body)=>{res.statusCode=status;return res.end(JSON.stringify(body));};
+export default async function handler(req,res){
+ securityHeaders(res);res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','no-store');
+ const subject=await workspaceSubjectForRequest(req,res);
+ if(!subject)return send(res,401,{ok:false,error:'Unauthorized'});
+ if(!['GET','POST'].includes(req.method))return send(res,405,{ok:false,error:'Method not allowed'});
+ if(req.method==='POST'&&req.headers.origin!==ORIGIN)return send(res,403,{ok:false,error:'Invalid origin'});
+ let db;
+ try{
+  db=await database().connect();await db.query('BEGIN');await scopeArena(db,subject);
+  let payload;
+  if(req.method==='GET'){
+   const {rows}=await db.query('SELECT * FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1',[subject]);
+   const {rows:history}=await db.query('SELECT id,started_at,stopped_at,updated_at FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY started_at DESC LIMIT 20',[subject]);
+   payload={registry:STRATEGIES.map(s=>({...s,external:needsExternal(s)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
+  }else{
+   const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
+   if(raw.length>4096)throw new RangeError('Invalid request');
+   const b=JSON.parse(raw);
+   if(b.action==='start')payload={arena:await startArena(db,subject,b)};
+   else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
+   else if(b.action==='inspect'){
+    if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(b.id||''))throw new RangeError('Invalid run id');
+    const {rows:[row]}=await db.query('SELECT * FROM treasury.gold_arena WHERE id=$1 AND author_subject=$2',[b.id,subject]);if(!row)throw new RangeError('Run not found');
+    payload={arena:presentArena(row)};
+   }else throw new RangeError('Unknown action');
+  }
+  await db.query('COMMIT');return send(res,200,{ok:true,...payload,executionEnabled:false,autoEligible:false});
+ }catch(e){await db?.query('ROLLBACK').catch(()=>{});return send(res,e instanceof RangeError||e instanceof SyntaxError?400:503,{ok:false,error:e instanceof RangeError||e instanceof SyntaxError?e.message:'Arena storage unavailable'});}
+ finally{db?.release();}
+}
