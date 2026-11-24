@@ -158,7 +158,7 @@
       const more=document.createElement('div');more.className='trade-compact-detail';
       const when=n=>Number.isFinite(Number(n))&&n!=null?new Date(Number(n)).toLocaleString():'—';
       const fields=[['Strategy',t.title||'Strategy'],['Direction',String(t.side||'').toUpperCase()],['Opened',when(t.openedAt)],[closed?'Closed':'Marked at',when(closed?t.closedAt:t.markedAt)],[closed?'Reason':'Mark basis',closed?(t.reason||'—'):'Estimated paper exit incl. spread/slippage']];
-      for(const [label,value] of fields){const line=document.createElement('div');const key=document.createElement('small'),val=document.createElement('span');key.textContent=tr(label);val.textContent=label==='Mark basis'?tr(value):value;line.append(key,val);more.append(line);}
+      for(const [label,value] of fields){const line=document.createElement('div');const key=document.createElement('small'),val=document.createElement('span');key.textContent=tr(label);val.textContent=['Mark basis','Reason','Direction'].includes(label)?tr(value):value;line.append(key,val);more.append(line);}
       detail.append(row,more);frag.append(detail);
     }
     root.replaceChildren(frag);root.scrollTop=scroll;
@@ -228,11 +228,11 @@
     }
     portfolio.addEventListener('change',update);
     portfolio.addEventListener('submit',e=>{
-      if(accountMode!=='demo'||!activeWallet?.feed_ready||!activeWallet?.wallet){e.preventDefault();count.textContent='Waiting for connected demo wallet and XAUUSD feed.';return;}
+      if(accountMode!=='demo'||!activeWallet?.feed_ready||!activeWallet?.wallet){e.preventDefault();count.textContent=tr('Waiting for connected demo wallet and XAUUSD feed.');return;}
       portfolio.querySelector('[name="wallet_id"]').value=activeWallet.id;
       const n=checks.filter(x=>x.checked).length;
       const isAuto=modes.some(x=>x.checked&&x.value==='auto');
-      if(!n||(!isAuto&&n>5)){e.preventDefault();count.textContent='Select 1–5 strategies in Manual, or at least one in Auto.';}
+      if(!n||(!isAuto&&n>5)){e.preventDefault();count.textContent=tr('Select 1–5 strategies in Manual, or at least one in Auto.');}
     });
     update();
   }
@@ -241,9 +241,9 @@
     let initial=[];try{initial=JSON.parse(variableJSON.value||'[]')}catch{}
     if(!Array.isArray(initial))initial=[];
     const container=document.createElement('div');container.className='variable-builder';
-    const title=document.createElement('div');title.className='eyebrow';title.textContent='CUSTOM RESEARCH VARIABLES';
+    const title=document.createElement('div');title.className='eyebrow';title.textContent=tr('CUSTOM RESEARCH VARIABLES');
     const rows=document.createElement('div');rows.className='variable-rows';
-    const add=document.createElement('button');add.type='button';add.textContent='+ Add variable';add.className='add-variable';
+    const add=document.createElement('button');add.type='button';add.textContent=tr('+ Add variable');add.className='add-variable';
     function addRow(name='',value=''){
       const row=document.createElement('div');row.className='variable-row';
       const key=document.createElement('input');key.placeholder='variable_name';key.value=String(name||'');key.maxLength=32;key.pattern='[a-z][a-z0-9_]*';key.setAttribute('aria-label','Variable name');
@@ -303,11 +303,11 @@
       event.preventDefault();
       const status=document.getElementById('evidence-status'),button=evidenceForm.querySelector('button[type="submit"]');
       const file=evidenceForm.elements.image.files?.[0],prompt=evidenceForm.elements.prompt.value.trim();
-      if(!file||!prompt){status.textContent='Select an image and enter a prompt.';return;}
+      if(!file||!prompt){status.textContent=tr('Select an image and enter a prompt.');return;}
       if(file.size>2097152||file.size<32||!['image/png','image/jpeg'].includes(file.type)){
-        status.textContent='Use a PNG or JPEG smaller than 2 MiB.';return;
+        status.textContent=tr('Use a PNG or JPEG smaller than 2 MiB.');return;
       }
-      button.disabled=true;status.textContent='Uploading securely…';
+      button.disabled=true;status.textContent=tr('Uploading securely…');
       try{
         const base64=await new Promise((resolve,reject)=>{
           const reader=new FileReader();
@@ -336,7 +336,7 @@
       const input=form.elements.namedItem(key);
       if(input){input.value=String(value);input.classList.add('suggested-value');}
     }
-    b.textContent='Copied — review and save a new revision';
+    b.textContent=tr('Copied — review and save a new revision');
     document.getElementById('strategy-lab')?.scrollIntoView({behavior:'smooth'});
   }));
 
@@ -347,8 +347,8 @@
       const status=document.getElementById('prompt-status');
       const button=promptForm.querySelector('[type="submit"]');
       const prompt=String(promptForm.querySelector('#bot-instructions')?.value||'').trim();
-      if(!prompt){status.textContent='Describe your bot first.';return;}
-      button.disabled=true;status.textContent='Compiling supported rules…';
+      if(!prompt){status.textContent=tr('Describe your bot first.');return;}
+      button.disabled=true;status.textContent=tr('Compiling supported rules…');
       try{
         const response=await fetch('/api/gold/compile',{
           method:'POST',credentials:'same-origin',
