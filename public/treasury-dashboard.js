@@ -31,11 +31,11 @@
     return bars.filter(b=>b.t>end-rangeMinutes*60000);
   }
   function draw(){
-    const box=canvas.getBoundingClientRect(), w=Math.max(320,box.width),h=Math.max(280,box.height);
-    const ratio=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+    const box=canvas.getBoundingClientRect();if(box.width<1||box.height<1)return;const w=box.width,h=box.height;
+    const ratio=Math.min(2,window.devicePixelRatio||1),bw=Math.round(w*ratio),bh=Math.round(h*ratio);if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
     ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
     const bars=aggregate();empty.hidden=bars.length>=1;
-    const pad={l:18,r:75,t:25,b:40},pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
+    const pad={l:18,r:75,t:25,b:40},pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b);
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='11px ui-monospace,monospace';
     if(bars.length===0){
@@ -70,7 +70,7 @@
     // Show only markers supported by the currently visible quote history.
     for(const mark of data.trades||[]){
       if(!Number.isFinite(mark.t)||!Number.isFinite(mark.price))continue;
-      let ix=bars.findIndex(b=>b.t>=mark.t);if(ix<0||mark.t<bars[0].t)continue;
+      let ix=bars.findIndex(b=>b.t===Math.floor(mark.t/interval)*interval);if(ix<0)continue;
       ctx.beginPath();ctx.fillStyle=mark.type==='entry'?'#86c7a5':'#ec9c8a';ctx.arc(x(ix),y(mark.price),4,0,Math.PI*2);ctx.fill();
     }
     for(const annotation of data.annotations||[]){
@@ -110,6 +110,7 @@
   document.querySelectorAll('[data-show-editor]').forEach(link=>link.addEventListener('click',()=>openPanel('editor')));
   if(new URLSearchParams(location.search).get('strategy')==='new' || (location.hash==='#strategy-lab' && !new URLSearchParams(location.search).get('strategy'))) openPanel('editor');
   window.addEventListener('resize',draw);
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>draw()).observe(canvas.parentElement);
   let snapshotRequest=false;
   let authExpired=false;
   let lastWallet=null;
@@ -121,7 +122,7 @@
     try{
       const wallet=document.getElementById('wallet-select')?.value||'';
       const switched=wallet!==lastWallet;
-      if(switched){data.points=[];recentTicks=[];lastFull=0;lastWallet=wallet;draw();}
+      if(switched){if(lastWallet!==null){data.points=[];data.trades=[];data.annotations=[];recentTicks=[];}lastFull=0;lastWallet=wallet;draw();}
       const full=switched||Date.now()-lastFull>10000;
       const params=new URLSearchParams();if(wallet)params.set('wallet',wallet);if(!full)params.set('fast','1');
       const response=await fetch('/api/gold/market?'+params.toString(),{credentials:'same-origin',cache:'no-store',
@@ -133,7 +134,7 @@
       if(!payload?.ok||!Array.isArray(payload.points))throw new Error('Invalid market snapshot');
       const incoming=payload.points.filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.bid)
         &&Number.isFinite(p.ask)&&p.bid>0&&p.ask>=p.bid).sort((a,b)=>a.t-b.t);
-      if(full){lastFull=Date.now();data.points=incoming;recentTicks=payload.recentTicks||[];}
+      if(full){lastFull=Date.now();if(incoming.length||!data.points?.length)data.points=incoming;if(payload.recentTicks?.length||!recentTicks.length)recentTicks=payload.recentTicks||[];}
       else{const merged=new Map((data.points||[]).map(p=>[p.bucket??Math.floor(p.t/60000)*60000,p]));for(const p of incoming)merged.set(p.bucket??Math.floor(p.t/60000)*60000,p);data.points=[...merged.values()].sort((a,b)=>a.t-b.t).slice(-500);}
       if(payload.quote?.fresh){const q=payload.quote;const t=Date.parse(q.tickAt);if(Number.isFinite(t)&&!recentTicks.some(p=>p.t===t))recentTicks.push({t,bid:q.bid,ask:q.ask});recentTicks=recentTicks.filter(p=>p.t>t-300000).sort((a,b)=>a.t-b.t);}
       const ref=payload.reference;
@@ -154,14 +155,14 @@
       const status=document.getElementById('gold-feed-status');
       const tick=document.getElementById('gold-last-tick');
       const detail=document.getElementById('gold-status-text');
-      const mid=brokerFresh?(Number(quote.bid)+Number(quote.ask))/2:refFresh?Number(ref.price):NaN;
+      const last=data.points?.at(-1);const historical=!brokerFresh&&Boolean(last);const mid=brokerFresh?(Number(quote.bid)+Number(quote.ask))/2:historical?Number(last.close??(last.bid+last.ask)/2):refFresh?Number(ref.price):NaN;
       const text=usd(mid);
       if(headerPrice)headerPrice.textContent=text;
       if(chartPrice)chartPrice.textContent=text;
-      if(bidAsk)bidAsk.textContent=brokerFresh?`Broker bid ${usd(quote.bid)} · ask ${usd(quote.ask)}`:refFresh?'Indicative USD / troy oz · no broker bid/ask':'Price unavailable';
-      const stamp=brokerFresh?quote.tickAt:refFresh?ref.updatedAt:null;
+      if(bidAsk)bidAsk.textContent=historical?'Last recorded broker price · stale':brokerFresh?`Broker bid ${usd(quote.bid)} · ask ${usd(quote.ask)}`:refFresh?'Indicative USD / troy oz · no broker bid/ask':'Price unavailable';
+      const stamp=brokerFresh?quote.tickAt:historical?new Date(last.t).toISOString():refFresh?ref.updatedAt:null;
       if(tick)tick.textContent=stamp?stamp.slice(0,19).replace('T',' ')+' UTC':'—';
-      if(status){status.textContent=brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';status.className='status '+(brokerFresh?'positive':refFresh?'neutral':'negative');}
+      if(status){status.textContent=historical?'BROKER HISTORY · STALE':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';status.className='status '+(brokerFresh?'positive':refFresh?'neutral':'negative');}
       const source=document.getElementById('gold-source-label');
       if(source)source.textContent=!brokerFresh&&(data.points||[]).length?'BROKER HISTORY':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE';
       if(detail)detail.textContent=!brokerFresh&&(data.points||[]).length?'HISTORICAL BROKER CANDLES · FEED STALE':brokerFresh?`${Math.round((quote.ageMs||0)/100)/10}s quote age`:refFresh?'REFERENCE ONLY · NOT EXECUTABLE':'OFFLINE / STALE';
@@ -171,7 +172,7 @@
       if(status){status.textContent=authExpired?'SIGN IN AGAIN':'FEED UNAVAILABLE';status.className='status neutral';}
     }finally{snapshotRequest=false;}
   }
-  window.addEventListener('treasury:session',e=>{const s=e.detail;data.trades=[...(s.positions||[]).map(p=>({t:Number(p.openedAt),type:'entry',price:Number(p.entry)})),...(s.trades||[]).map(t=>({t:Number(t.closedAt),type:'exit',price:Number(t.exit)}))];if(canvas.offsetParent)draw();});
+  window.addEventListener('treasury:session',e=>{const s=e.detail;const wallet=document.getElementById('wallet-select')?.value||'';data.trades=s&&s.connectionId===wallet?[...(s.positions||[]).map(p=>({t:Number(p.openedAt),type:'entry',price:Number(p.entry)})),...(s.trades||[]).flatMap(t=>[{t:Number(t.openedAt),type:'entry',price:Number(t.entry)},{t:Number(t.closedAt),type:'exit',price:Number(t.exit)}])]:[];if(canvas.offsetParent)draw();});
   window.addEventListener('treasury:workspace-view',()=>{if(canvas.offsetParent)draw();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMarket();});
   setInterval(refreshMarket,1000);
