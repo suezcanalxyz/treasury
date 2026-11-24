@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS treasury.account_quote_history (
 );
 ALTER TABLE treasury.treasury_demo ADD COLUMN IF NOT EXISTS connection_id uuid REFERENCES treasury.treasury_mt5_connection(id);
 CREATE UNIQUE INDEX IF NOT EXISTS treasury_one_demo_per_owner ON treasury.treasury_demo(author_subject) WHERE stopped_at IS NULL;
--- Keep legacy global guard until every engine path is account-scoped.
+-- Paired sessions are scoped to connection and author; retain at most one legacy unbound session.
+CREATE UNIQUE INDEX IF NOT EXISTS treasury_one_legacy_demo ON treasury.treasury_demo ((true)) WHERE stopped_at IS NULL AND connection_id IS NULL;
+DROP INDEX IF EXISTS treasury.treasury_one_demo;
 REVOKE ALL ON treasury.workspace_member,treasury.account_quote,treasury.account_quote_history FROM PUBLIC,anon,authenticated;
 GRANT SELECT ON treasury.workspace_member TO treasury_app;
 GRANT SELECT,INSERT,UPDATE ON treasury.account_quote TO treasury_app;
