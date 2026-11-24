@@ -3,10 +3,11 @@ import { authorizedFeed,validateTick,readJsonBody } from '../../gold/feed-policy
 import {persistMinuteCandles} from '../../gold/minute-candles.js';
 import { securityHeaders } from '../../gold/auth.js';
 import { database } from '../../gold/store.js';
+import {advanceResearchPaper,isExperimental} from '../../gold/lab/paper-basket.js';
 import { advancePaper } from '../../gold/paper.js';
 import {pairedCredential} from '../../gold/paired-quote.js';
 import {accountTickIdentity,authorizeAccountFeed,saveAccountTick} from '../../gold/account-feed.js';
-import { selectAutoStrategy, resetForSwitch } from '../../gold/auto.js';
+import { selectAutoStrategy, resetForSwitch, loadAutoPool } from '../../gold/auto.js';
 import { randomUUID } from 'node:crypto';
 import { appendAnalysis,summarizeMarketQuote } from '../../gold/market-analysis.js';
 
@@ -72,9 +73,7 @@ export default async function ingestQuote(req, res) {
             device?'SELECT bid,ask,tick_at FROM treasury.account_quote_history WHERE tick_at <= $1 AND connection_id=$2 ORDER BY tick_at DESC LIMIT 60':'SELECT bid,ask,tick_at FROM treasury.treasury_gold_quote_history WHERE tick_at <= $1 ORDER BY tick_at DESC LIMIT 60',device?[tick,device.connection_id]:[tick]);
           const observations=raw.reverse().map(r=>({at:new Date(r.tick_at).getTime(),mid:(Number(r.bid)+Number(r.ask))/2}));
           const pool=Array.isArray(demo.pool_ids)?demo.pool_ids:[];
-          const {rows:strategies}=await db.query(
-            `SELECT strategy_id,revision,title,settings FROM treasury.treasury_strategy_revision WHERE strategy_id::text || ':' || revision::text = ANY($1::text[]) AND author_subject=$2`,
-            [pool,demo.author_subject]);
+          const strategies=await loadAutoPool(db,demo.author_subject,pool);
           const choice=selectAutoStrategy(strategies,{
             bid,ask,tickAt:tick.getTime(),ticks:observations,
           },tick.getTime());
@@ -133,7 +132,8 @@ export default async function ingestQuote(req, res) {
         const results=[];
         for(const leg of legs){
           if(!leg.active && !leg.paper_state?.position) {results.push(leg);continue;}
-          const state=advancePaper(leg.paper_state,leg.settings,Number(leg.allocated_usd),
+          const engine=isExperimental(leg.settings)?advanceResearchPaper:advancePaper;
+          const state=engine(leg.paper_state,leg.settings,Number(leg.allocated_usd),
             {at:tick.getTime(),bid,ask,symbol});
           if(state.lastTick && state.lastTick!==leg.paper_state?.lastTick){
             if(state.tradeCount>Number(leg.paper_state?.tradeCount||0))await appendTrade(db,demo,leg,state.trades[0]);

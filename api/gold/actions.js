@@ -5,7 +5,8 @@ import {loadWallets} from '../../gold/wallet-view.js';
 import { randomUUID } from 'node:crypto';
 import { workspaceSubjectForRequest, securityHeaders } from '../../gold/auth.js';
 import { database, validateSettings } from '../../gold/store.js';
-import { selectAutoStrategy } from '../../gold/auto.js';
+import { selectAutoStrategy,loadAutoPool } from '../../gold/auto.js';
+import {installGoldCandidates,isExperimental,loadBrokerWarmup,seedResearchPaper} from '../../gold/lab/paper-basket.js';
 import {installPreset} from '../../gold/strategy-lifecycle.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,9 +58,10 @@ export default async function actions(req, res) {
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');
     const revision = Number(form.get('revision') || 0);
     if (!Number.isSafeInteger(revision) || revision < 0 || revision >= 2147483647) throw new RangeError();
+    if(action==='install-gold-presets'){await installGoldCandidates(database(),subject);return go(res,'/?result=gold-presets');}
     if(action==='install-paper-preset'){const id=await installPreset(database(),subject);return go(res,'/?strategy='+id+'&result=preset#strategy-lab');}
     if(action==='approve-paper'){
-      const {rowCount}=await database().query(`INSERT INTO treasury.strategy_paper_approval(strategy_id,revision,author_subject,evidence) SELECT s.strategy_id,s.revision,s.author_subject,'completed_paper' FROM treasury.treasury_strategy_revision s WHERE s.strategy_id=$1 AND s.revision=$2 AND s.author_subject=$3 AND EXISTS (SELECT 1 FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE l.strategy_id=s.strategy_id AND l.revision=s.revision AND d.author_subject=$3 AND d.stopped_at IS NOT NULL AND d.mode='manual' AND d.market_source='live_quote' AND COALESCE((l.paper_state->>'tradeCount')::int,0)>=10 AND COALESCE((l.paper_state->>'realized')::numeric,0)>0 AND l.paper_state->'position'='null'::jsonb AND NOT COALESCE((l.paper_state->>'halted')::boolean,false)) ON CONFLICT DO NOTHING`,[existing,revision,subject]);
+      const {rowCount}=await database().query(`INSERT INTO treasury.strategy_paper_approval(strategy_id,revision,author_subject,evidence) SELECT s.strategy_id,s.revision,s.author_subject,'completed_paper' FROM treasury.treasury_strategy_revision s WHERE s.strategy_id=$1 AND s.revision=$2 AND s.author_subject=$3 AND COALESCE(s.settings->>'engine','')<>'gold-research-v1' AND EXISTS (SELECT 1 FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE l.strategy_id=s.strategy_id AND l.revision=s.revision AND d.author_subject=$3 AND d.stopped_at IS NOT NULL AND d.mode='manual' AND d.market_source='live_quote' AND COALESCE((l.paper_state->>'tradeCount')::int,0)>=10 AND COALESCE((l.paper_state->>'realized')::numeric,0)>0 AND l.paper_state->'position'='null'::jsonb AND NOT COALESCE((l.paper_state->>'halted')::boolean,false)) ON CONFLICT DO NOTHING`,[existing,revision,subject]);
       return go(res,'/?strategy='+existing+'&result='+(rowCount?'approved':'approval-pending')+'#strategy-lab');
     }
     if(action==='register-mt5'){
@@ -104,6 +106,7 @@ export default async function actions(req, res) {
       if (!title || title.length > 120 || Boolean(existing) !== Boolean(revision)) throw new RangeError();
       const fields = ['thesis', 'entry', 'exit', 'notes', 'script'].map(key => form.get(key) || '');
       if (fields.some((value, i) => value.length > (i === 4 ? 50_000 : 8_000))) throw new RangeError();
+      if(existing){const {rows:[prior]}=await database().query('SELECT settings FROM treasury.treasury_strategy_revision WHERE strategy_id=$1 AND revision=$2 AND author_subject=$3',[existing,revision,subject]);if(isExperimental(prior?.settings))throw new RangeError('Experimental preset is immutable');}
       const config = form.get('config')?.trim();
       const settings = validateSettings(config ? JSON.parse(config) : Object.fromEntries(form));
       const {rows:[owner]}=await database().query('SELECT nickname FROM treasury.treasury_user_profile WHERE author_subject=$1',[subject]);
@@ -122,11 +125,12 @@ export default async function actions(req, res) {
     if (action === 'start') {
       const capitalRaw = form.get('capital') || '';
       const mode=form.get('demo_mode')==='auto'?'auto':'manual'; // manual = one or more concurrent strategies.
+      const goldBasket=form.get('gold_basket')==='1';
       const requested=form.getAll('selected_strategies');
       const maxLegs=Math.min(5,Math.max(1,Number(form.get('max_legs')||3)));
       if(!/^\d{1,10}(\.\d{1,2})?$/.test(capitalRaw)||Number(capitalRaw)<100||
-        requested.length<1||requested.length>20||!Number.isInteger(maxLegs))throw new RangeError('Invalid demo allocation');
-      const desired=[...new Set(requested.map(v=>String(v)))];
+        (goldBasket&&Number(capitalRaw)<500)||(!goldBasket&&requested.length<1)||requested.length>20||(goldBasket&&mode!=='manual')||!Number.isInteger(maxLegs))throw new RangeError('Invalid demo allocation');
+      let desired=[...new Set(requested.map(v=>String(v)))];
       if(desired.some(v=>!uuid.test(v.split(':')[0])||!Number.isInteger(Number(v.split(':')[1]))||
         Number(v.split(':')[1])<1||v.split(':').length!==2))throw new RangeError('Invalid strategy selection');
       const client=await database().connect();
@@ -137,10 +141,12 @@ export default async function actions(req, res) {
         if(!readyWallet||readyWallet.wallet.currency!=='USD'||Number(capitalRaw)>Math.min(readyWallet.wallet.balance,readyWallet.wallet.equity,readyWallet.wallet.freeMargin)){
           await client.query('ROLLBACK');return go(res,'/?result=feed-not-ready');
         }
+        if(goldBasket)desired=(await installGoldCandidates(client,subject)).map(s=>s.strategy_id+':'+s.revision);
         const {rows:strategies}=await client.query(
           'SELECT DISTINCT ON (strategy_id) strategy_id,revision,title,settings FROM treasury.treasury_strategy_revision WHERE author_subject=$1 ORDER BY strategy_id,revision DESC',[subject]);
         const allowed=desired.map(k=>strategies.find(s=>s.strategy_id+':'+s.revision===k));
         if(allowed.some(x=>!x))throw new RangeError('Selected strategy not found or is not the latest revision');
+        if(mode==='auto'&&allowed.some(s=>isExperimental(s.settings)))throw new RangeError('Experimental candidates are manual paper only');
         if(mode==='auto'){const {rows:approved}=await client.query('SELECT strategy_id,revision FROM treasury.strategy_paper_approval WHERE author_subject=$1',[subject]);if(allowed.some(s=>!approved.some(a=>a.strategy_id===s.strategy_id&&a.revision===s.revision)))throw new RangeError('Auto requires approved paper strategies');}
         const count=mode==='auto'?Math.min(maxLegs,allowed.length):allowed.length;
         if(count>5)throw new RangeError('Limit 5 concurrent strategies');
@@ -150,11 +156,11 @@ export default async function actions(req, res) {
           const ticks=recent.reverse().map(r=>({at:new Date(r.tick_at).getTime(),mid:(Number(r.bid)+Number(r.ask))/2}));
           const last=recent[recent.length-1];
           const market=last?{bid:Number(last.bid),ask:Number(last.ask),tickAt:new Date(last.tick_at).getTime(),ticks}:null;
-          const ranking=selectAutoStrategy(allowed,market);
+          const ranking=selectAutoStrategy(await loadAutoPool(client,subject,desired),market);
           if(ranking.strategy){
             const selectedCandidates=ranking.candidates.slice(0,count);
             chosen=selectedCandidates.map(c=>c.strategy);
-            selectionReason='Auto eligibility / spread / volatility / risk';
+            selectionReason='Auto completed paper evidence / market eligibility / risk';
           }else{chosen=[];selectionReason=ranking.reason;}
         }
         const primary=allowed[0],demoId=randomUUID(),capital=Number(capitalRaw);
@@ -163,10 +169,11 @@ export default async function actions(req, res) {
           [demoId,primary.strategy_id,primary.revision,capital,subject,mode,selectionReason,JSON.stringify(desired),count,walletId]);
         if(!rowCount)throw new RangeError('Another demo is active');
         const allocation=Math.floor(capital*100/Math.max(1,count))/100;
+        const warmup=chosen.some(s=>isExperimental(s.settings))?await loadBrokerWarmup(client,walletId,subject):null;
         for(let slot=0;slot<chosen.length;slot++){
-          const selected=chosen[slot];
-          await client.query('INSERT INTO treasury.treasury_demo_leg (id,demo_id,strategy_id,revision,allocated_usd,selected_reason,slot_number) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-            [randomUUID(),demoId,selected.strategy_id,selected.revision,allocation,mode==='auto'?selectionReason:'Manually selected',slot+1]);
+          const selected=chosen[slot],legAllocation=mode==='manual'?(Math.floor(Math.round(capital*100)/count)+(slot<Math.round(capital*100)%count?1:0))/100:allocation;
+          await client.query('INSERT INTO treasury.treasury_demo_leg (id,demo_id,strategy_id,revision,allocated_usd,selected_reason,slot_number,paper_state) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+            [randomUUID(),demoId,selected.strategy_id,selected.revision,legAllocation,mode==='auto'?selectionReason:'Manually selected',slot+1,isExperimental(selected.settings)&&warmup?JSON.stringify(seedResearchPaper(selected.settings,legAllocation,warmup)):null]);
         }
         await client.query('COMMIT');
         return go(res,'/?result=started');

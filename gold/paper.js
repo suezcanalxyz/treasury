@@ -5,10 +5,11 @@ function average(values, period) {
   return values.slice(-period).reduce((sum, price) => sum + price, 0) / period;
 }
 
-export function advancePaper(previous, settings, capital, tick, now = Date.now()) {
-  const state = structuredClone(previous ?? {
+export function advancePaper(previous, settings, capital, tick, now = Date.now(), { mutable = false } = {}) {
+  const initial = previous ?? {
     closes: [], realized: 0, peak: capital, tradeCount: 0, trades: [],
-  });
+  };
+  const state = mutable ? initial : structuredClone(initial);
   const { at, bid, ask, symbol } = tick;
   if (now - at > MAX_TICK_AGE_MS || at > now + 5000 || at <= (state.lastTick ?? 0)
     || (state.symbol && state.symbol !== symbol)) return state;

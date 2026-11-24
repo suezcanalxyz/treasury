@@ -468,3 +468,35 @@ html,body{max-width:100vw;width:100%;margin:0;overflow:hidden!important}
 .wallet-flow p{font-size:12px;margin:6px 0}
 @media(max-width:1050px){.topbar{grid-template-columns:32px minmax(95px,1fr) minmax(0,220px) 106px auto;gap:7px!important;padding:0 10px!important}.top-session-pnl{width:106px}.topbar .top-actions .user-chip{display:none}.topbar .primary-actions button{padding:6px}}
 @media(max-width:680px){:root{--top-height:100px}.topbar{grid-template-columns:28px minmax(0,1fr) auto;grid-template-rows:40px 44px;gap:3px 8px!important;padding:5px 9px!important}.topbar .suez-brand{grid-area:1/1}.topbar .primary-actions{grid-area:1/2}.topbar .top-actions{grid-area:1/3}.topbar .account-top{grid-area:2/1/3/3;grid-template-columns:70px minmax(0,1fr)}.topbar .top-session-pnl{grid-area:2/3;width:106px;align-self:center}.topbar .top-actions .logout{display:block!important}.topbar .primary-actions button{font-size:11px;padding:5px}.topbar .account-top select{max-width:none}}
+
+/* Session-first overview and independent expandable strategy ledgers. */
+.desk-session-overview{padding:12px 10px;background:#151c20;border:1px solid #354047;border-radius:7px;margin-bottom:12px}
+.desk-session-heading,.desk-growth{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#session-duration{font-size:11px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;color:#b8c5c9}
+.desk-equity-counter{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;font-variant-numeric:tabular-nums;margin:10px 0 4px;color:#9eabb1;font-size:13px}
+#desk-equity-now{font-size:24px;line-height:1.1;color:#e7ebed;font-weight:650}
+.desk-growth{font-size:13px;font-variant-numeric:tabular-nums;margin-bottom:12px}
+.desk-session-overview .session-metrics{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px;margin:0!important}
+.desk-session-overview .session-metrics>div{padding:6px!important;min-width:0}
+.desk-session-overview .session-metrics strong{font-size:13px!important}
+.desk-session-overview .chart-meta{display:flex!important;flex-direction:column;align-items:flex-start;gap:4px;font-size:9px;padding:8px 0 0;margin-top:8px;border-top:1px solid #354047}
+#desk-allocation{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:5px 0!important}
+#desk-allocated{font-size:13px!important;margin-left:auto}#desk-allocation-status{width:100%}
+.strategy-trade-group{border:1px solid #354047;border-radius:5px;margin:6px 0;background:#171f23}
+.strategy-trade-group>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;padding:8px 7px;cursor:pointer}
+.strategy-trade-group>summary::-webkit-details-marker{display:none}
+.strategy-trade-group>summary>div:first-child>strong:before{content:'▸ ';color:#a5b1b6}
+.strategy-trade-group[open]>summary>div:first-child>strong:before{content:'▾ '}
+.strategy-trade-group strong,.strategy-trade-group small{display:block;overflow-wrap:anywhere}
+.strategy-trade-group strong{font-size:11px}.strategy-trade-group small{font-size:9px;color:#9eabb1;margin-top:3px}
+.strategy-group-money{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.group-trades{padding:0 7px 7px}.group-trades .muted{font-size:11px}
+.research-candidates{border:1px solid #354047;border-radius:5px;padding:8px;margin:10px 0;font-size:11px}
+.research-candidates>summary{display:flex;justify-content:space-between;cursor:pointer;font-weight:600}
+.research-candidate{display:grid;grid-template-columns:auto 1fr;column-gap:5px;padding:5px 0;border-top:1px solid #354047}
+.research-candidate small{grid-column:2;color:#9eabb1}.research-candidates a{display:block;margin-top:8px;color:#d8be86}
+.news-scroll{scroll-snap-type:none!important;scroll-behavior:auto!important}
+
+#broker-session-plan .compact-switch{flex-wrap:wrap}
+#broker-session-plan .compact-switch button{flex:1 0 40%;min-width:0}
+.research-candidates form{margin:8px 0 0}.research-candidates form button{font-size:11px;padding:6px}

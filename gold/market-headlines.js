@@ -6,7 +6,7 @@ const sources=[
  {kind:'ecb',name:'European Central Bank',url:'https://www.ecb.europa.eu/rss/press.html',host:'www.ecb.europa.eu',maxAgeHours:336},
 ];
 let cache=null;let pending=null;
-const TTL_MS=180000;
+const TTL_MS=60000;
 export function classifyMarketTopic(title){
  const t=String(title||'').toLowerCase();
  if(/(?:fed|fomc|interest rate|yield|treasur|monetary policy|ecb|powell)/.test(t))return 'Rates';
