@@ -127,7 +127,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
   if(!validBars(context.adaptiveHigherBars,tf,at,60,continuity))return no('adaptive_context_unavailable');
   const a=adaptiveEntry(s,x,bars,features(context.adaptiveHigherBars),{bid,ask},cost);
   if(!a.side)return no(a.reason,{regime:x.regime,diagnostics:a.diagnostics});
-  return {side:a.side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,setup:a.setup,score:a.score,diagnostics:a.diagnostics,stopUsdPerOz:a.stop,targetUsdPerOz:a.target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct:riskPct*Math.min(1,volatility>1.5?.65:1),holdMin:effectiveHold},signalAt:at,barAt:p.t};
+  return {side:a.side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,setup:a.setup,score:a.score,diagnostics:a.diagnostics,stopUsdPerOz:a.stop,targetUsdPerOz:a.target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct:riskPct*Math.min(1,volatility>1.5?.65:1),holdMin:effectiveHold},signalAt:at,barAt:x.p.t};
  }
  if(cost>target*s.risk.maxCostFraction)return no('cost_gate',{regime:x.regime,cost,target});
  if(adaptive&&s.family==='SC'&&(ask-bid)>.2*x.atr)return no('spread_atr_gate',{regime:x.regime});

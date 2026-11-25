@@ -1,8 +1,10 @@
+import {structureEntry} from './structure-trial.mjs';
 // Experimental paper only. Scores describe evidence, not calibrated probabilities.
 export const ADAPTIVE_POLICY=Object.freeze({version:'adaptive_v1',maxOpen:3,maxSameSide:2,maxRiskFraction:.003,dailyLossFraction:.01,drawdownFraction:.03,learningMin:20});
 const trend=x=>x.regime==='trend_up'?1:x.regime==='trend_down'?-1:0;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function adaptiveEntry(s,x,bars,higher,quote,cost){
+ if(s.structureTrial===true)return structureEntry(s,x,bars,higher,quote,cost);
  const p=x.p,span=p.h-p.l,body=p.c-p.o,atr=x.atr,ratio=atr/x.baseATR,dir=trend(x),hd=higher?trend(higher):0;
  const d={regime:x.regime,atr,ratio,rsi:x.rsi,spread:quote.ask-quote.bid,cost,contextDirection:hd,signalDirection:dir};
  const no=reason=>({side:0,reason,diagnostics:d});
@@ -83,10 +85,12 @@ export function adaptiveExit(position,mark,at,fee,closedBar){
  if(!position.adaptive||![mark,at,fee,position.mfe].every(Number.isFinite)||fee<0)return null;
  const {side,entry,openedAt,stopUsdPerOz:R}=position,net=side*(mark-entry)-fee,best=position.mfe-fee,tf=position.adaptive.tf,elapsed=at-openedAt;
  const trendTrade=position.adaptive.setup.startsWith('trend')||position.adaptive.setup==='volatility_breakout';
+ const trial=position.adaptive.exitTrial===true,structuralTrend=trial&&['structure_bos','structure_retest'].includes(position.adaptive.setup);
+ const directional=trendTrade||structuralTrend;
  const confirmed=closedBar&&closedBar.t>=openedAt&&closedBar.t+tf*60000<=at&&side*(closedBar.c-closedBar.o)<0&&side*(closedBar.c-entry)<0;
- if(confirmed&&elapsed>=tf*60000&&best<.15*R&&net<=-(trendTrade?.5:.4)*R)return 'adaptive_invalidation';
- if(elapsed>=2*tf*60000&&best<.15*R&&net<=-.30*R)return 'adaptive_no_progress';
+ if(confirmed&&elapsed>=tf*60000&&best<.15*R&&net<=-(directional?.5:.4)*R)return 'adaptive_invalidation';
+ if(elapsed>=(trial&&directional?3:2)*tf*60000&&best<.15*R&&net<=-.30*R)return 'adaptive_no_progress';
  // Protect only meaningful gains; do not turn every small favorable tick into a stop.
- if(best>=(trendTrade?1.0:.75)*R&&net<=Math.max(.15*R,best-(trendTrade?.75:.5)*R))return 'adaptive_profit_reversal';
+ if(best>=(trial&&directional?1.25:directional?1.0:.75)*R&&net<=Math.max(.15*R,best-(trial&&directional?.9:directional?.75:.5)*R))return 'adaptive_profit_reversal';
  return null;
 }
