@@ -91,7 +91,10 @@ function evaluateCore(id,input,priceOnly,definition=null){
  const continuity=priceOnly&&context.historyCalendar===true;
  if(!validBars(bars,s.tf,at,60,continuity))return no('warmup_or_bar_gap');
  const x=features(bars);if(x.regime==='shock'||x.regime==='invalid')return no('volatility_shock',{regime:x.regime});
- const stop=Math.max(.5,s.risk.stopATR*x.atr),target=stop*s.risk.targetR;
+ const stop=Math.max(.5,s.risk.stopATR*x.atr);
+ const adaptive=priceOnly&&s.version===2;
+ const multiplier=adaptive?(x.regime==='range'?.8:x.regime==='mixed'?.9:['trend_up','trend_down'].includes(x.regime)&&['TR','SW','BO'].includes(s.family)?1.2:1):1;
+ const target=stop*s.risk.targetR*multiplier;
  const slippage=context.costs?.slippagePerSide,commission=context.costs?.commissionPerSide;
  if(![slippage,commission].every(v=>Number.isFinite(v)&&v>=0))return no('costs_unverified');
  const cost=ask-bid+2*(slippage+commission);
