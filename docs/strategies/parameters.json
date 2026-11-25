@@ -1,0 +1,1583 @@
+{
+  "schema": 1,
+  "symbol": "XAUUSD",
+  "status": "experimental_paper_only",
+  "policy": {
+    "version": "adaptive_v1",
+    "maxOpen": 3,
+    "maxSameSide": 2,
+    "maxRiskFraction": 0.003,
+    "dailyLossFraction": 0.01,
+    "drawdownFraction": 0.03,
+    "learningMin": 20
+  },
+  "costs": {
+    "slippagePerSide": 0.1,
+    "commissionPerSide": 0.05
+  },
+  "baseline": [
+    {
+      "id": "TR-01",
+      "version": 1,
+      "family": "TR",
+      "title": "Global Quick Trend",
+      "tf": 5,
+      "desk": "GLOBAL",
+      "signal": "pullback",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 0.8,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "TR-02",
+      "version": 1,
+      "family": "TR",
+      "title": "Asia Trend",
+      "tf": 5,
+      "desk": "ASIA",
+      "signal": "pullback",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 0.8,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "TR-03",
+      "version": 1,
+      "family": "TR",
+      "title": "US Late Trend",
+      "tf": 5,
+      "desk": "US_LATE",
+      "signal": "pullback",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 0.8,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "TR-04",
+      "version": 1,
+      "family": "TR",
+      "title": "Multi-timeframe continuation",
+      "tf": 15,
+      "desk": "GLOBAL",
+      "signal": "mtf",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 2,
+        "holdMin": 120,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "MR-01",
+      "version": 1,
+      "family": "MR",
+      "title": "US Bollinger Re-entry",
+      "tf": 5,
+      "desk": "US",
+      "signal": "bollinger",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 0.8,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "MR-02",
+      "version": 1,
+      "family": "MR",
+      "title": "Asia Range Re-entry",
+      "tf": 5,
+      "desk": "ASIA",
+      "signal": "bollinger",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 0.8,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "MR-03",
+      "version": 1,
+      "family": "MR",
+      "title": "RSI exhaustion",
+      "tf": 5,
+      "desk": "GLOBAL",
+      "signal": "rsi",
+      "params": {
+        "low": 25,
+        "high": 75
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "MR-04",
+      "version": 1,
+      "family": "MR",
+      "title": "Futures VWAP reversion",
+      "tf": 5,
+      "desk": "US",
+      "signal": "vwap",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "BO-01",
+      "version": 1,
+      "family": "BO",
+      "title": "Tokyo opening range",
+      "tf": 5,
+      "desk": "ASIA",
+      "signal": "orb",
+      "params": {
+        "openingMin": 15
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.8,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "BO-02",
+      "version": 1,
+      "family": "BO",
+      "title": "Shanghai opening range",
+      "tf": 5,
+      "desk": "CHINA",
+      "signal": "orb",
+      "params": {
+        "openingMin": 30
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.8,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "BO-03",
+      "version": 1,
+      "family": "BO",
+      "title": "London opening range",
+      "tf": 5,
+      "desk": "EUROPE",
+      "signal": "orb",
+      "params": {
+        "openingMin": 30
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.8,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "BO-04",
+      "version": 1,
+      "family": "BO",
+      "title": "New York opening range",
+      "tf": 5,
+      "desk": "US",
+      "signal": "orb",
+      "params": {
+        "openingMin": 30
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.8,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "BO-05",
+      "version": 1,
+      "family": "BO",
+      "title": "Dubai opening range",
+      "tf": 5,
+      "desk": "MIDDLE_EAST",
+      "signal": "orb",
+      "params": {
+        "openingMin": 30
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.8,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "BO-06",
+      "version": 1,
+      "family": "BO",
+      "title": "Global compression breakout",
+      "tf": 5,
+      "desk": "GLOBAL",
+      "signal": "compression",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.8,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "FB-01",
+      "version": 1,
+      "family": "FB",
+      "title": "Global failed breakout",
+      "tf": 5,
+      "desk": "GLOBAL",
+      "signal": "failed",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 0.8,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "FB-02",
+      "version": 1,
+      "family": "FB",
+      "title": "Asia low rejection",
+      "tf": 5,
+      "desk": "ASIA",
+      "signal": "failed",
+      "params": {
+        "side": 1
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "FB-03",
+      "version": 1,
+      "family": "FB",
+      "title": "US high rejection",
+      "tf": 5,
+      "desk": "US",
+      "signal": "failed",
+      "params": {
+        "side": -1
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "EV-01",
+      "version": 1,
+      "family": "EV",
+      "title": "Post CPI / PCE continuation",
+      "tf": 5,
+      "desk": "US",
+      "signal": "event",
+      "params": {
+        "types": [
+          "CPI",
+          "PCE"
+        ],
+        "reaction": "continuation"
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1.25,
+        "targetR": 1.5,
+        "holdMin": 45,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "EV-02",
+      "version": 1,
+      "family": "EV",
+      "title": "Post NFP continuation",
+      "tf": 5,
+      "desk": "US",
+      "signal": "event",
+      "params": {
+        "types": [
+          "NFP"
+        ],
+        "reaction": "continuation"
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1.25,
+        "targetR": 1.5,
+        "holdMin": 45,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "EV-03",
+      "version": 1,
+      "family": "EV",
+      "title": "FOMC reaction reversal",
+      "tf": 5,
+      "desk": "US_LATE",
+      "signal": "event",
+      "params": {
+        "types": [
+          "FOMC"
+        ],
+        "reaction": "reversal"
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1.25,
+        "targetR": 1.5,
+        "holdMin": 45,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "SC-01",
+      "version": 1,
+      "family": "SC",
+      "title": "Cost-adjusted micro pullback",
+      "tf": 1,
+      "desk": "GLOBAL",
+      "signal": "pullback",
+      "params": {},
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1,
+        "targetR": 0.8,
+        "holdMin": 8,
+        "maxCostFraction": 0.15
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "SC-02",
+      "version": 1,
+      "family": "SC",
+      "title": "Micro range re-entry",
+      "tf": 1,
+      "desk": "GLOBAL",
+      "signal": "bollinger",
+      "params": {},
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1,
+        "targetR": 0.8,
+        "holdMin": 8,
+        "maxCostFraction": 0.15
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "SC-03",
+      "version": 1,
+      "family": "SC",
+      "title": "Micro failed breakout",
+      "tf": 1,
+      "desk": "US_LATE",
+      "signal": "failed",
+      "params": {},
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1,
+        "targetR": 1,
+        "holdMin": 8,
+        "maxCostFraction": 0.15
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "SW-01",
+      "version": 1,
+      "family": "SW",
+      "title": "ATR trend runner",
+      "tf": 15,
+      "desk": "GLOBAL",
+      "signal": "mtf",
+      "params": {},
+      "risk": {
+        "riskPct": 0.2,
+        "stopATR": 2,
+        "targetR": 3,
+        "holdMin": 240,
+        "maxCostFraction": 0.2,
+        "trailATR": 2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "SW-02",
+      "version": 1,
+      "family": "SW",
+      "title": "Donchian swing",
+      "tf": 60,
+      "desk": "GLOBAL",
+      "signal": "donchian",
+      "params": {
+        "lookback": 20
+      },
+      "risk": {
+        "riskPct": 0.2,
+        "stopATR": 2,
+        "targetR": 3,
+        "holdMin": 720,
+        "maxCostFraction": 0.2,
+        "trailATR": 2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "SW-03",
+      "version": 1,
+      "family": "SW",
+      "title": "H4 momentum",
+      "tf": 60,
+      "desk": "GLOBAL",
+      "signal": "mtf",
+      "params": {},
+      "risk": {
+        "riskPct": 0.2,
+        "stopATR": 2,
+        "targetR": 3,
+        "holdMin": 720,
+        "maxCostFraction": 0.2,
+        "trailATR": 2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "IM-01",
+      "version": 1,
+      "family": "IM",
+      "title": "Dollar and yield confirmation",
+      "tf": 15,
+      "desk": "GLOBAL",
+      "signal": "intermarket",
+      "params": {
+        "kind": "usd_yield"
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 2,
+        "holdMin": 120,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "IM-02",
+      "version": 1,
+      "family": "IM",
+      "title": "Gold silver confirmation",
+      "tf": 15,
+      "desk": "GLOBAL",
+      "signal": "intermarket",
+      "params": {
+        "kind": "silver"
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 2,
+        "holdMin": 120,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "IM-03",
+      "version": 1,
+      "family": "IM",
+      "title": "COMEX futures confirmation",
+      "tf": 5,
+      "desk": "US",
+      "signal": "intermarket",
+      "params": {
+        "kind": "futures"
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.5,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false
+    }
+  ],
+  "adaptive": [
+    {
+      "id": "TR-01",
+      "version": 4,
+      "family": "TR",
+      "title": "Global Quick Trend",
+      "tf": 5,
+      "desk": "GLOBAL",
+      "signal": "pullback",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 1.5,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "TR-02",
+      "version": 4,
+      "family": "TR",
+      "title": "Asia Trend",
+      "tf": 5,
+      "desk": "ASIA",
+      "signal": "pullback",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.5,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "TR-03",
+      "version": 4,
+      "family": "TR",
+      "title": "US Late Trend",
+      "tf": 5,
+      "desk": "US_LATE",
+      "signal": "pullback",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 1.8,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "TR-04",
+      "version": 4,
+      "family": "TR",
+      "title": "Multi-timeframe continuation",
+      "tf": 15,
+      "desk": "GLOBAL",
+      "signal": "mtf",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 2.5,
+        "holdMin": 120,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "MR-01",
+      "version": 4,
+      "family": "MR",
+      "title": "US Bollinger Re-entry",
+      "tf": 5,
+      "desk": "US",
+      "signal": "bollinger",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.2,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "MR-02",
+      "version": 4,
+      "family": "MR",
+      "title": "Asia Range Re-entry",
+      "tf": 5,
+      "desk": "ASIA",
+      "signal": "bollinger",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1,
+        "targetR": 1.2,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "MR-03",
+      "version": 4,
+      "family": "MR",
+      "title": "RSI exhaustion",
+      "tf": 5,
+      "desk": "GLOBAL",
+      "signal": "rsi",
+      "params": {
+        "low": 25,
+        "high": 75
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.5,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "MR-04",
+      "version": 4,
+      "family": "MR",
+      "title": "Futures VWAP reversion",
+      "tf": 5,
+      "desk": "US",
+      "signal": "vwap",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 1.5,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "BO-01",
+      "version": 4,
+      "family": "BO",
+      "title": "Tokyo opening range",
+      "tf": 5,
+      "desk": "ASIA",
+      "signal": "orb",
+      "params": {
+        "openingMin": 15
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 2,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "BO-02",
+      "version": 4,
+      "family": "BO",
+      "title": "Shanghai opening range",
+      "tf": 5,
+      "desk": "CHINA",
+      "signal": "orb",
+      "params": {
+        "openingMin": 30
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 2,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "BO-03",
+      "version": 4,
+      "family": "BO",
+      "title": "London opening range",
+      "tf": 5,
+      "desk": "EUROPE",
+      "signal": "orb",
+      "params": {
+        "openingMin": 30
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.75,
+        "targetR": 2.5,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "BO-04",
+      "version": 4,
+      "family": "BO",
+      "title": "New York opening range",
+      "tf": 5,
+      "desk": "US",
+      "signal": "orb",
+      "params": {
+        "openingMin": 30
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.75,
+        "targetR": 2.5,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "BO-05",
+      "version": 4,
+      "family": "BO",
+      "title": "Dubai opening range",
+      "tf": 5,
+      "desk": "MIDDLE_EAST",
+      "signal": "orb",
+      "params": {
+        "openingMin": 30
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 2,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "BO-06",
+      "version": 4,
+      "family": "BO",
+      "title": "Global compression breakout",
+      "tf": 5,
+      "desk": "GLOBAL",
+      "signal": "compression",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.75,
+        "targetR": 2.5,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "FB-01",
+      "version": 4,
+      "family": "FB",
+      "title": "Global failed breakout",
+      "tf": 5,
+      "desk": "GLOBAL",
+      "signal": "failed",
+      "params": {},
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.5,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "FB-02",
+      "version": 4,
+      "family": "FB",
+      "title": "Asia low rejection",
+      "tf": 5,
+      "desk": "ASIA",
+      "signal": "failed",
+      "params": {
+        "side": 1
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.25,
+        "targetR": 1.5,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "FB-03",
+      "version": 4,
+      "family": "FB",
+      "title": "US high rejection",
+      "tf": 5,
+      "desk": "US",
+      "signal": "failed",
+      "params": {
+        "side": -1
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 1.8,
+        "holdMin": 30,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "EV-01",
+      "version": 4,
+      "family": "EV",
+      "title": "Post CPI / PCE continuation",
+      "tf": 5,
+      "desk": "US",
+      "signal": "event",
+      "params": {
+        "types": [
+          "CPI",
+          "PCE"
+        ],
+        "reaction": "continuation"
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 2,
+        "targetR": 2.5,
+        "holdMin": 45,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "EV-02",
+      "version": 4,
+      "family": "EV",
+      "title": "Post NFP continuation",
+      "tf": 5,
+      "desk": "US",
+      "signal": "event",
+      "params": {
+        "types": [
+          "NFP"
+        ],
+        "reaction": "continuation"
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 2,
+        "targetR": 2.5,
+        "holdMin": 45,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "EV-03",
+      "version": 4,
+      "family": "EV",
+      "title": "FOMC reaction reversal",
+      "tf": 5,
+      "desk": "US_LATE",
+      "signal": "event",
+      "params": {
+        "types": [
+          "FOMC"
+        ],
+        "reaction": "reversal"
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 2.5,
+        "targetR": 3,
+        "holdMin": 45,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "SC-01",
+      "version": 4,
+      "family": "SC",
+      "title": "Cost-adjusted micro pullback",
+      "tf": 1,
+      "desk": "GLOBAL",
+      "signal": "pullback",
+      "params": {},
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1,
+        "targetR": 1.2,
+        "holdMin": 8,
+        "maxCostFraction": 0.15
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "SC-02",
+      "version": 4,
+      "family": "SC",
+      "title": "Micro range re-entry",
+      "tf": 1,
+      "desk": "GLOBAL",
+      "signal": "bollinger",
+      "params": {},
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1,
+        "targetR": 1.2,
+        "holdMin": 8,
+        "maxCostFraction": 0.15
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "SC-03",
+      "version": 4,
+      "family": "SC",
+      "title": "Micro failed breakout",
+      "tf": 1,
+      "desk": "US_LATE",
+      "signal": "failed",
+      "params": {},
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1.2,
+        "targetR": 1.5,
+        "holdMin": 8,
+        "maxCostFraction": 0.15
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "qualityFilter": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "SW-01",
+      "version": 4,
+      "family": "SW",
+      "title": "ATR trend runner",
+      "tf": 15,
+      "desk": "GLOBAL",
+      "signal": "mtf",
+      "params": {},
+      "risk": {
+        "riskPct": 0.2,
+        "stopATR": 2,
+        "targetR": 3,
+        "holdMin": 240,
+        "maxCostFraction": 0.2,
+        "trailATR": 2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "sessionAwareHold": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "SW-02",
+      "version": 4,
+      "family": "SW",
+      "title": "Donchian swing",
+      "tf": 60,
+      "desk": "GLOBAL",
+      "signal": "donchian",
+      "params": {
+        "lookback": 20
+      },
+      "risk": {
+        "riskPct": 0.2,
+        "stopATR": 2.5,
+        "targetR": 3,
+        "holdMin": 720,
+        "maxCostFraction": 0.2,
+        "trailATR": 2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "sessionAwareHold": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "SW-03",
+      "version": 4,
+      "family": "SW",
+      "title": "H4 momentum",
+      "tf": 60,
+      "desk": "GLOBAL",
+      "signal": "mtf",
+      "params": {},
+      "risk": {
+        "riskPct": 0.2,
+        "stopATR": 2.5,
+        "targetR": 3.5,
+        "holdMin": 720,
+        "maxCostFraction": 0.2,
+        "trailATR": 2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "sessionAwareHold": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "IM-01",
+      "version": 4,
+      "family": "IM",
+      "title": "Dollar and yield confirmation",
+      "tf": 15,
+      "desk": "GLOBAL",
+      "signal": "intermarket",
+      "params": {
+        "kind": "usd_yield"
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 2,
+        "holdMin": 120,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "IM-02",
+      "version": 4,
+      "family": "IM",
+      "title": "Gold silver confirmation",
+      "tf": 15,
+      "desk": "GLOBAL",
+      "signal": "intermarket",
+      "params": {
+        "kind": "silver"
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 2,
+        "holdMin": 120,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "externalSilver": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    },
+    {
+      "id": "IM-03",
+      "version": 4,
+      "family": "IM",
+      "title": "COMEX futures confirmation",
+      "tf": 5,
+      "desk": "US",
+      "signal": "intermarket",
+      "params": {
+        "kind": "futures"
+      },
+      "risk": {
+        "riskPct": 0.15,
+        "stopATR": 1.5,
+        "targetR": 2,
+        "holdMin": 60,
+        "maxCostFraction": 0.2
+      },
+      "status": "research_only",
+      "autoEligible": false,
+      "liveEligible": false,
+      "profile": "paper_v2",
+      "fixedRisk": true,
+      "protection": {
+        "breakEvenR": 0.6,
+        "lockR": 1,
+        "lockedProfitR": 0.25,
+        "trailDistanceR": 0.65,
+        "bufferR": 0.05
+      },
+      "adaptiveEngine": "adaptive_v1"
+    }
+  ]
+}
