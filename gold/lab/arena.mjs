@@ -77,7 +77,7 @@ export function advanceArena(state,q){
    continue;
   }
   if(needsExternal(s)){l.reason='external_evidence_unavailable';continue;}
-  if(l.halted||dailyBlocked||l.dailyCount>=5){l.reason='risk_limit';continue;}
+  if(l.halted||dailyBlocked||(l.dailyCount>=5&&!(state.researchUnlimitedTrades===true&&state.mode==='historical_price_only'&&s.version===2))){l.reason='risk_limit';continue;}
   if(!boundaries.has(s.tf))continue;
   const closedAt=state.bars[s.tf].closed.at(-1)?.t;if(!Number.isFinite(closedAt)||closedAt===l.lastEvaluatedBar)continue;
   l.lastEvaluatedBar=closedAt;
