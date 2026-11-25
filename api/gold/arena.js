@@ -33,7 +33,7 @@ export default async function handler(req,res){
     return send(res,200,{ok:true,observation:r});
    }
    if(query.has('observations')){const observations=await listObservations(db,query.get('observations')||null);await db.query('COMMIT');return send(res,200,{ok:true,observations});}
-   const {rows}=await db.query('SELECT * FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1',[subject]);
+   const {rows}=await db.query('SELECT * FROM treasury.gold_arena WHERE author_subject=$1 AND stopped_at IS NULL ORDER BY started_at DESC LIMIT 1',[subject]);
    if(new URL(req.url||'/api/gold/arena',ORIGIN).searchParams.get('view')==='summary'){
     const a=presentArena(rows[0]);payload={arena:a?{id:a.id,stoppedAt:a.stoppedAt,equity:a.equity,allocated:a.allocated,trades:a.trades,open:a.open,lastTick:a.lastTick,strategies:a.rows.length,external:a.rows.filter(r=>r.external).length}:null,connections:await arenaConnections(db,subject)};
    }else{
