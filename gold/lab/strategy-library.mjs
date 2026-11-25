@@ -165,12 +165,14 @@ export function evaluateExit(position,quote,context={}){
  const mark=side===1?bid-slippagePerSide:ask+slippagePerSide;
  const initial=entry-side*stopUsdPerOz,stop=Number.isFinite(armedStop)?(side===1?Math.max(initial,armedStop):Math.min(initial,armedStop)):initial;
  const move=(mark-entry)*side;
- const reason=side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':at-openedAt>=holdMin*M?'time_stop':null;
+ const expired=at-openedAt>=holdMin*M;
+ const reason=context.deadlineFirst===true&&context.gap===true?'data_gap':context.deadlineFirst===true&&expired?'time_stop':side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':expired?'time_stop':null;
  if(reason)return {action:'close',reason,fill:mark};
  let nextStop=stop;
+ if(context.deadlineFirst===true&&Number.isFinite(context.commissionPerSide)&&context.commissionPerSide>=0&&move>=stopUsdPerOz){const be=entry+side*2*context.commissionPerSide;nextStop=side===1?Math.max(nextStop,be):Math.min(nextStop,be);}
  if(Number.isFinite(trailATR)&&trailATR>0&&Number.isFinite(context.closedATR)&&context.closedATR>0&&context.closedATRKnownAt<=at&&move>=stopUsdPerOz){
   const candidate=mark-side*trailATR*context.closedATR;
-  nextStop=side===1?Math.max(stop,candidate):Math.min(stop,candidate);
+  nextStop=side===1?Math.max(nextStop,candidate):Math.min(nextStop,candidate);
  }
  return {action:'hold',reason:'position_open',nextStop};
 }
