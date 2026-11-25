@@ -5,8 +5,8 @@ import {startArena} from '../lab/arena-store.mjs';
 import {advanceArena,createArena,arenaSummary} from '../lab/arena.mjs';
 const at=Date.UTC(2026,10,24,12),connectionId='11111111-1111-4111-8111-111111111111';
 const base=baseDefinition('TR-01'),revision=revisedDefinition(base.id,2,{...base,title:'Reviewed trend',thesis:'Evidence based hypothesis',risk:{...base.risk,targetR:1.7}});
-test('34 strategies include five original GOLD implementations; validated edit cannot change executable signal or grant live privileges',()=>{
- assert.equal(LIBRARY.length,34);
+test('37 strategies include five original GOLD implementations and three Intrabar hypotheses; validated edit cannot change executable signal or grant live privileges',()=>{
+ assert.equal(LIBRARY.length,37);
  assert.equal(revision.risk.targetR,1.7);assert.equal(revision.signal,base.signal);assert.equal(revision.autoEligible,false);
  assert.throws(()=>revisedDefinition(base.id,2,{...base,thesis:'x',risk:{...base.risk,riskPct:10}}));
  assert.throws(()=>revisedDefinition('BO-01',2,{...baseDefinition('BO-01'),thesis:'x',desk:'US'}));
@@ -23,7 +23,7 @@ test('start demo snapshots only the individually selected approved definitions a
  const matched=await startArena(db,'member',{connectionId,ids:['TR-01'],capital:100,variant:'paper_v2_matched'});assert.equal(matched.mode,'paper_v2_matched');assert.equal(matched.rows[0].definition.risk.riskPct,revision.risk.riskPct);assert.equal(matched.rows[0].definition.fixedRisk,true);assert.equal(matched.rows[0].definition.autoEligible,false);assert.equal(matched.rows[0].definition.liveEligible,false);assert.equal(matched.rows[0].definition.profile,'paper_v2');
  const v3=await startArena(db,'member',{connectionId,ids:['TR-01','EV-01'],capital:100,variant:'paper_v3_research'});assert.equal(v3.mode,'paper_v3_research');assert.equal(v3.rows[0].definition.version,3);assert.equal(v3.rows[0].definition.qualityFilter,true);assert.equal(v3.rows[0].definition.fixedRisk,true);assert.equal(v3.rows[0].definition.risk.riskPct,base.risk.riskPct);assert.equal(v3.rows[0].definition.autoEligible,false);assert.equal(v3.rows[0].definition.liveEligible,false);assert.equal(v3.rows[1].definition.version,2);assert.equal(v3.rows[1].external,true);
  const optimized=await startArena(db,'member',{connectionId,ids:['TR-01','EV-01'],capital:100,variant:'paper_optimized'});assert.equal(optimized.mode,'paper_optimized');assert.equal(optimized.rows[0].definition.protection.breakEvenR,.6);assert.equal(optimized.rows[0].definition.risk.riskPct,base.risk.riskPct);assert.equal(optimized.rows[0].definition.liveEligible,false);assert.equal(optimized.rows[1].external,true);
- const all=await startArena(db,'member',{connectionId,ids:LIBRARY.filter(s=>s.family!=='GOLD').map(s=>s.id),capital:100});assert.equal(all.allocated,2900);assert.equal(all.rows.length,29);await assert.rejects(()=>startArena(db,'member',{connectionId,ids:['GOLD-001'],capital:100}),/archived/);
+ const all=await startArena(db,'member',{connectionId,ids:LIBRARY.filter(s=>!['GOLD','IB'].includes(s.family)).map(s=>s.id),capital:100});assert.equal(all.allocated,2900);assert.equal(all.rows.length,29);await assert.rejects(()=>startArena(db,'member',{connectionId,ids:['GOLD-001'],capital:100}),/archived/);
  const offline={query:async sql=>({rows:[]})};await assert.rejects(()=>startArena(offline,'member',{connectionId,ids:['TR-01'],capital:100}),/online/);
 });
 test('reviewer must differ from author; optimistic revision conflict blocks overwrite',async()=>{

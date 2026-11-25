@@ -1,14 +1,16 @@
+import {INTRABAR_STRATEGIES} from './intrabar.mjs';
 import {CHALLENGERS} from './challengers-v2.mjs';
 import {ADAPTIVE_STRATEGIES} from './optimized-profile.mjs';
 import {V3_CHALLENGERS} from './challengers-v3.mjs';
 import {STRATEGIES,DESKS} from './strategy-library.mjs';
 import {GOLD_CANDIDATES,candidateConfig} from './paper-basket.js';
-export const LIBRARY=Object.freeze([...STRATEGIES,...GOLD_CANDIDATES.map(c=>{const x=candidateConfig(c.id);return Object.freeze({id:c.id,version:1,family:'GOLD',title:c.title,tf:15,desk:'GLOBAL',sessionLabel:'London + New York',signal:'legacy_gold',params:{signalMode:c.signalMode,lookback:c.lookback},risk:{riskPct:x.riskPct,stopATR:x.atrMultiple,targetR:x.targetR,holdMin:x.maxHoldMinutes,maxCostFraction:x.maxSpreadFraction},status:'research_only',autoEligible:false,liveEligible:false});})]);
+export const LIBRARY=Object.freeze([...STRATEGIES,...INTRABAR_STRATEGIES,...GOLD_CANDIDATES.map(c=>{const x=candidateConfig(c.id);return Object.freeze({id:c.id,version:1,family:'GOLD',title:c.title,tf:15,desk:'GLOBAL',sessionLabel:'London + New York',signal:'legacy_gold',params:{signalMode:c.signalMode,lookback:c.lookback},risk:{riskPct:x.riskPct,stopATR:x.atrMultiple,targetR:x.targetR,holdMin:x.maxHoldMinutes,maxCostFraction:x.maxSpreadFraction},status:'research_only',autoEligible:false,liveEligible:false});})]);
 const bases=new Map(LIBRARY.map(s=>[s.id,s]));
 export const baseDefinition=id=>bases.get(id);
 const text=(v,max)=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw new RangeError('Missing or invalid review text');return v.trim();};
 export function revisedDefinition(id,revision,input){
  const base=bases.get(id);if(!base||!Number.isInteger(revision)||revision<2)throw new RangeError('Unknown strategy or revision');
+ if(base.family==='IB')throw new RangeError('Intrabar definitions are frozen research candidates');
  const v2=input?.profile==='paper_v2'&&base.family!=='GOLD';
  const template=v2?CHALLENGERS.find(s=>s.id===id):base;
  const risk={...template.risk};const ranges={riskPct:[.01,v2?1:.5],stopATR:[.5,3],targetR:[.5,4],holdMin:[1,720],maxCostFraction:[.01,.2]};
@@ -21,7 +23,7 @@ export function revisedDefinition(id,revision,input){
 }
 export async function listLibrary(db){
  const {rows}=await db.query("SELECT r.*,v.kind decision FROM treasury.strategy_library_revision r LEFT JOIN treasury.strategy_library_review v ON v.strategy_id=r.strategy_id AND v.revision=r.revision AND v.kind IN ('approve_demo','request_changes') ORDER BY r.strategy_id,r.revision DESC");
- return LIBRARY.map(base=>{const revisions=rows.filter(r=>r.strategy_id===base.id);const approved=revisions.find(r=>r.decision==='approve_demo'&&r.definition?.profile!=='paper_v2');const approvedV2=revisions.find(r=>r.decision==='approve_demo'&&r.definition?.profile==='paper_v2');return {...base,paperOptimized:ADAPTIVE_STRATEGIES.find(s=>s.id===base.id)||null,paperV3:V3_CHALLENGERS.find(s=>s.id===base.id)||null,paperV2:approvedV2?.definition||CHALLENGERS.find(s=>s.id===base.id)||null,paperV2Revision:approvedV2?.revision??null,archived:base.family==='GOLD',definition:approved?.definition||base,head:revisions[0]?.revision||1,activeRevision:approved?.revision||1,headStatus:revisions[0]?(revisions[0].decision||'pending_review'):'baseline',pending:revisions[0]&&!revisions[0].decision?revisions[0].revision:null};});
+ return LIBRARY.map(base=>{const revisions=rows.filter(r=>r.strategy_id===base.id);const approved=revisions.find(r=>r.decision==='approve_demo'&&r.definition?.profile!=='paper_v2');const approvedV2=revisions.find(r=>r.decision==='approve_demo'&&r.definition?.profile==='paper_v2');return {...base,paperOptimized:base.family==='IB'?base:ADAPTIVE_STRATEGIES.find(s=>s.id===base.id)||null,paperV3:V3_CHALLENGERS.find(s=>s.id===base.id)||null,paperV2:approvedV2?.definition||CHALLENGERS.find(s=>s.id===base.id)||null,paperV2Revision:approvedV2?.revision??null,archived:base.family==='GOLD',definition:approved?.definition||base,head:revisions[0]?.revision||1,activeRevision:approved?.revision||1,headStatus:revisions[0]?(revisions[0].decision||'pending_review'):'baseline',pending:revisions[0]&&!revisions[0].decision?revisions[0].revision:null};});
 }
 export async function libraryDetail(db,id,actor){
  const base=bases.get(id);if(!base)throw new RangeError('Unknown strategy');
@@ -49,5 +51,5 @@ export async function reviewLibrary(db,actor,b){
 }
 export async function resolveSelection(db,ids,variant='baseline'){
  if(!Array.isArray(ids)||!ids.length||ids.length>LIBRARY.length||new Set(ids).size!==ids.length||ids.some(id=>!bases.has(id)))throw new RangeError('Select one or more valid strategies');
- const lib=await listLibrary(db),m=new Map(lib.map(x=>[x.id,variant==='paper_optimized'?x.paperOptimized:variant==='paper_v3_research'?x.paperV3:variant==='paper_v2'?x.paperV2:variant==='paper_v2_matched'?(x.paperV2?{...x.paperV2,fixedRisk:true,risk:{...x.paperV2.risk,riskPct:x.definition.risk.riskPct},autoEligible:false,liveEligible:false}:null):x.definition]));const definitions=ids.map(id=>m.get(id));if(definitions.some(d=>!d))throw new RangeError('Strategy unavailable in selected profile');return definitions;
+ const lib=await listLibrary(db),m=new Map(lib.map(x=>[x.id,x.family==='IB'?(variant==='paper_optimized'?x.paperOptimized:null):variant==='paper_optimized'?x.paperOptimized:variant==='paper_v3_research'?x.paperV3:variant==='paper_v2'?x.paperV2:variant==='paper_v2_matched'?(x.paperV2?{...x.paperV2,fixedRisk:true,risk:{...x.paperV2.risk,riskPct:x.definition.risk.riskPct},autoEligible:false,liveEligible:false}:null):x.definition]));const definitions=ids.map(id=>m.get(id));if(definitions.some(d=>!d))throw new RangeError('Strategy unavailable in selected profile');return definitions;
 }
