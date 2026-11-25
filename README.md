@@ -1,5 +1,14 @@
 # Treasury
 
+**Open quantitative research for XAU/USD.** Paper-only Gold workspace with read-only MT5 connection, causal market-regime signals, adaptive risk controls and bid/ask tick replay. Optimized is experimental Adaptive v1; profitability is not established.
+
+- [Public parameters — all 29 built-in strategies](docs/strategies/README.md) · [JSON definitions](docs/strategies/parameters.json)
+- [Adaptive implementation](docs/TREASURY_ADAPTIVE_PAPER.md) · [Demo startup](docs/TREASURY_UNIFIED_CONNECTOR.md) · [Validation](gold/lab/VALIDATION_PROTOCOL.md)
+
+[Open Treasury](https://treasury.suezcanal.xyz/) · MIT. Gold is simulated only; no broker orders. The separate legacy Solana CLI below can route transactions; it is not the Gold demo.
+
+## Legacy Solana research CLI
+
 For the private Gold workspace and Suez SSO setup, see [Treasury Gold](gold/README.md). The engine described below is the Solana research CLI.
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Solana](https://img.shields.io/badge/Solana-mainnet-14F195?logo=solana&logoColor=black)](https://solana.com)
