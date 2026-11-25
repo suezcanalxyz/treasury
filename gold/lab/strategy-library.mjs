@@ -68,6 +68,16 @@ export function features(bars){
  return {p,prior,atr,baseATR,fast,slow,prevFast,rsi,avg,std,up,regime:atr<=0?'invalid':atr>2.5*baseATR?'shock':trend?(up?'trend_up':'trend_down'):range?'range':'mixed'};
 }
 const trendSide=x=>x.regime==='trend_up'?1:x.regime==='trend_down'?-1:0;
+// Uses only the last closed bar and already calculated features; no future ticks.
+export function qualityConfirmation(family,x,side,cost,target){
+ const p=x.p,span=p.h-p.l,body=side*(p.c-p.o);
+ if(![span,body,x.atr,x.baseATR,cost,target].every(Number.isFinite)||span<=0||x.atr<=0||x.baseATR<=0||target<=0||cost<0||![1,-1].includes(side))return false;
+ if(cost/target>.12||x.atr/x.baseATR>1.8||span>1.8*x.atr||body<=0||body/span<.35)return false;
+ const closeLocation=side===1?(p.c-p.l)/span:(p.h-p.c)/span;
+ if(closeLocation<.65)return false;
+ if(['TR','BO'].includes(family))return (side===1?x.rsi>=52&&x.rsi<=72:x.rsi>=28&&x.rsi<=48);
+ return true;
+}
 export function microTrendConfirmation(bars,side){
  if(!Array.isArray(bars)||bars.length<60||![1,-1].includes(side))return false;
  const c=bars.map(b=>b.c),p=bars.at(-1),prev=bars.at(-2),x=features(bars);
@@ -144,6 +154,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
   if(!microTrendConfirmation(bars,side)||trendSide(features(context.microHigherBars))!==side)return no('micro_trend_unconfirmed',{regime:x.regime});
  }
  if(adaptive&&s.family==='SC'&&s.id!=='SC-01'&&Math.abs(p.c-p.o)<.35*(p.h-p.l))return no('micro_reentry_unconfirmed',{regime:x.regime});
+ if(priceOnly&&s.qualityFilter===true&&!qualityConfirmation(s.family,x,side,cost,target))return no('v3_quality_gate',{regime:x.regime});
  return {side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,stopUsdPerOz:stop,targetUsdPerOz:target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct},signalAt:at,barAt:p.t};
 }
 // Hypothetical conservative quantity, rounded down. Margin and broker lot constraints must be provided.

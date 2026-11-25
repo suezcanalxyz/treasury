@@ -1,0 +1,73 @@
+name: Treasury historical research
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/treasury-historical-research.yml'
+      - 'gold/lab/import_multiyear.py'
+      - 'gold/lab/challengers-v3.mjs'
+      - 'gold/lab/arena-replay.mjs'
+      - 'gold/lab/research_compare.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: treasury-history-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/expanded-history-v3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {id: 2025-q1, from: '2025-01-22', split: '2025-02-24', to: '2025-04-01'}
+          - {id: 2025-q2, from: '2025-04-01', split: '2025-05-16', to: '2025-07-01'}
+          - {id: 2025-q3, from: '2025-07-01', split: '2025-08-16', to: '2025-10-01'}
+          - {id: 2025-q4, from: '2025-10-01', split: '2025-11-16', to: '2026-01-01'}
+          - {id: 2026-q1, from: '2026-01-01', split: '2026-02-15', to: '2026-04-01'}
+          - {id: 2026-q2, from: '2026-04-01', split: '2026-05-16', to: '2026-07-01'}
+          - {id: 2026-q3, from: '2026-07-01', split: '2026-08-16', to: '2026-10-01'}
+          - {id: 2026-q4, from: '2026-10-01', split: '2026-10-27', to: '2026-11-23'}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test gold/test/v3-quality.test.js
+      - name: Verify historical ticks
+        env:
+          FROM: ${{ matrix.from }}
+          TO: ${{ matrix.to }}
+        run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/treasury-archive" --from "$FROM" --to "$TO"
+      - name: Matched comparison
+        env:
+          FROM: ${{ matrix.from }}
+          SPLIT: ${{ matrix.split }}
+          TO: ${{ matrix.to }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          cp "$RUNNER_TEMP/treasury-archive/manifest.json" reports/manifest.json
+          for arm in baseline v2 v3 stress; do
+            case "$arm" in
+              baseline) flags=();;
+              v2) flags=(--v2-matched);;
+              v3) flags=(--v3);;
+              stress) flags=(--v3 --stress);;
+            esac
+            node gold/lab/arena-replay.mjs --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from "${FROM}T00:00:00Z" --split "${SPLIT}T00:00:00Z" --to "${TO}T00:00:00Z" --out "reports/$arm.json" "${flags[@]}"
+          done
+          node gold/lab/research_compare.mjs reports/baseline.json reports/v2.json reports/v3.json reports/stress.json reports/comparison.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: research-${{ matrix.id }}
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
