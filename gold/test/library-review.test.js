@@ -20,6 +20,7 @@ test('start demo snapshots only the individually selected approved definitions a
  const a=await startArena(db,'member',{connectionId,ids:['MR-01','TR-01'],capital:100});
  assert.equal(a.allocated,200);assert.deepEqual(a.rows.map(x=>x.id),['MR-01','TR-01']);assert.equal(a.rows[1].definition.risk.targetR,1.7);assert.equal(a.rows[1].version,2);
  assert.match(queries.find(q=>q.sql.startsWith('SELECT c.id,q.tick_at')).sql,/environment='demo'/);assert.equal(a.lastTick,at);assert.equal(a.quotes,0);
+ const matched=await startArena(db,'member',{connectionId,ids:['TR-01'],capital:100,variant:'paper_v2_matched'});assert.equal(matched.mode,'paper_v2_matched');assert.equal(matched.rows[0].definition.risk.riskPct,revision.risk.riskPct);assert.equal(matched.rows[0].definition.fixedRisk,true);assert.equal(matched.rows[0].definition.autoEligible,false);assert.equal(matched.rows[0].definition.liveEligible,false);assert.equal(matched.rows[0].definition.profile,'paper_v2');
  const all=await startArena(db,'member',{connectionId,ids:LIBRARY.filter(s=>s.family!=='GOLD').map(s=>s.id),capital:100});assert.equal(all.allocated,2900);assert.equal(all.rows.length,29);await assert.rejects(()=>startArena(db,'member',{connectionId,ids:['GOLD-001'],capital:100}),/archived/);
  const offline={query:async sql=>({rows:[]})};await assert.rejects(()=>startArena(offline,'member',{connectionId,ids:['TR-01'],capital:100}),/online/);
 });

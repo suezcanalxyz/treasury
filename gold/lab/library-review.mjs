@@ -47,5 +47,5 @@ export async function reviewLibrary(db,actor,b){
 }
 export async function resolveSelection(db,ids,variant='baseline'){
  if(!Array.isArray(ids)||!ids.length||ids.length>LIBRARY.length||new Set(ids).size!==ids.length||ids.some(id=>!bases.has(id)))throw new RangeError('Select one or more valid strategies');
- const lib=await listLibrary(db),m=new Map(lib.map(x=>[x.id,variant==='paper_v2'?x.paperV2:x.definition]));const definitions=ids.map(id=>m.get(id));if(definitions.some(d=>!d))throw new RangeError('Strategy unavailable in selected profile');return definitions;
+ const lib=await listLibrary(db),m=new Map(lib.map(x=>[x.id,variant==='paper_v2'?x.paperV2:variant==='paper_v2_matched'?(x.paperV2?{...x.paperV2,fixedRisk:true,risk:{...x.paperV2.risk,riskPct:x.definition.risk.riskPct},autoEligible:false,liveEligible:false}:null):x.definition]));const definitions=ids.map(id=>m.get(id));if(definitions.some(d=>!d))throw new RangeError('Strategy unavailable in selected profile');return definitions;
 }
