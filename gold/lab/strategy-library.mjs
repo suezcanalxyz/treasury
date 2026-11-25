@@ -1,3 +1,4 @@
+import {enabled} from './session-audit.mjs';
 import {adaptiveEntry,adaptiveExit} from './adaptive-engine.mjs';
 import {knownClosureBetween} from './history-continuity.mjs';
 // Research-only strategy registry. No execution or broker order capability.
@@ -125,8 +126,10 @@ function evaluateCore(id,input,priceOnly,definition=null){
  if(priceOnly&&s.adaptiveEngine==='adaptive_v1'&&['pullback','mtf','bollinger','rsi','failed','compression'].includes(s.signal)){
   const tf=s.tf===1?5:s.tf===5?15:s.tf===15?60:240;
   if(!validBars(context.adaptiveHigherBars,tf,at,60,continuity))return no('adaptive_context_unavailable');
-  const a=adaptiveEntry(s,x,bars,features(context.adaptiveHigherBars),{bid,ask},cost);
+  const arm=context.sessionAuditArm??null;
+  const a=adaptiveEntry(s,x,bars,features(context.adaptiveHigherBars),{bid,ask,at},cost,arm);
   if(!a.side)return no(a.reason,{regime:x.regime,diagnostics:a.diagnostics});
+  if(s.id==='SC-01'&&enabled(arm,'micro')&&!microTrendConfirmation(bars,a.side))return no('audit_micro_confirmation',{regime:x.regime,diagnostics:a.diagnostics});
   return {side:a.side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,setup:a.setup,score:a.score,diagnostics:a.diagnostics,stopUsdPerOz:a.stop,targetUsdPerOz:a.target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct:riskPct*Math.min(1,volatility>1.5?.65:1),holdMin:effectiveHold},signalAt:at,barAt:x.p.t};
  }
  if(cost>target*s.risk.maxCostFraction)return no('cost_gate',{regime:x.regime,cost,target});
