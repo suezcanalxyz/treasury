@@ -50,6 +50,10 @@ export function advanceArena(state,q){
  const costs=state.mode==='historical_price_only'&&state.researchCostStress===true?{slippagePerSide:.25,commissionPerSide:.10}:COSTS;
  const gap=q.at-state.lastTick,boundaries=updateBars(state,q),day=utcDay(q.at);
  for(const tf of state.pendingHistoryFrames||[])boundaries.add(tf);
+ // A new demo may evaluate the latest genuinely closed, fresh bar on its first live quote.
+ // Never replay a signal at a historical fill, or use an incomplete/future candle.
+ const startup=state.startupPolicy==='latest_closed_v1'&&state.quotes===0;
+ if(startup)for(const tf of FRAMES){const last=state.bars[tf].closed.at(-1);if(last&&last.t+tf*MIN<=q.at&&q.at-last.t-tf*MIN<=tf*MIN)boundaries.add(tf);}
  state.pendingHistoryFrames=[];
  for(const l of state.legs){
   const s=l.definition||BY_ID.get(l.id);if(!s)throw new Error('Unknown persisted variant');
@@ -92,7 +96,7 @@ export function advanceArena(state,q){
   const budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
   const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
   if(oz<.001){reject(l,'virtual_minimum_size');continue;}
-  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
+  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
   l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
  }
  state.lastTick=q.at;state.quotes++;return state;
