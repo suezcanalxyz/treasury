@@ -103,7 +103,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
  const adaptive=priceOnly&&s.profile==='paper_v2';
  const multiplier=adaptive?(x.regime==='range'?.8:x.regime==='mixed'?.9:['trend_up','trend_down'].includes(x.regime)&&['TR','SW','BO'].includes(s.family)?1.2:1):1;
  const volatility=x.baseATR>0?x.atr/x.baseATR:Infinity;
- const riskPct=adaptive?s.risk.riskPct*(volatility>1.8?.5:volatility>1.3?.75:x.regime==='range'?.7:x.regime==='mixed'?.8:1):s.risk.riskPct;
+ const riskPct=adaptive&&!s.fixedRisk?s.risk.riskPct*(volatility>1.8?.5:volatility>1.3?.75:x.regime==='range'?.7:x.regime==='mixed'?.8:1):s.risk.riskPct;
  const target=stop*s.risk.targetR*multiplier;
  const slippage=context.costs?.slippagePerSide,commission=context.costs?.commissionPerSide;
  if(![slippage,commission].every(v=>Number.isFinite(v)&&v>=0))return no('costs_unverified');
