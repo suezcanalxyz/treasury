@@ -1,5 +1,4 @@
 import {loadCalibratedHistory} from './history-continuity.mjs';
-import {CHALLENGERS} from './challengers-v2.mjs';
 import {resolveSelection} from './library-review.mjs';
 import {advanceArena,arenaSelection,arenaSummary,brokerSeed,createArena,refreshArenaHistory} from './arena.mjs';
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -14,8 +13,7 @@ export async function startArena(db,subject,input){
  const ids=input.ids??arenaSelection(family,desk,strategy).map(x=>x.id);
  const variant=input.variant??'baseline';
  if(!['baseline','paper_v2'].includes(variant))throw new RangeError('Unknown paper variant');
- const approved=await resolveSelection(db,ids);
- const definitions=variant==='paper_v2'?ids.map(id=>{const candidate=CHALLENGERS.find(s=>s.id===id);if(!candidate)throw new RangeError('V2 strategy unavailable');return candidate;}):approved;
+ const definitions=await resolveSelection(db,ids,variant);
  if(definitions.some(s=>s.family==="GOLD"))throw new RangeError("Original GOLD strategies are archived; select current research strategies");
  const {rows:[wallet]}=await db.query("SELECT c.id,q.tick_at,c.broker_server,now() AS start_at FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject LEFT JOIN treasury.account_quote q ON q.connection_id=c.id AND q.device_id=d.id WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL",[connectionId,subject]);
  if(!wallet)throw new RangeError('Demo connector must be online');
