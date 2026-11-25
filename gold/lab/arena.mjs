@@ -67,8 +67,9 @@ export function advanceArena(state,q){
   if(l.position)l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q));
   if(day!==l.day){l.day=day;l.dayStart=l.equity;l.dailyCount=0;l.dayHalted=false;}
   l.peak=Math.max(l.peak,l.equity);l.maxDD=Math.max(l.maxDD,100*(l.peak-l.equity)/l.peak);
-  if(l.maxDD>=3)l.halted=true;
-  if(l.equity<=l.dayStart*.99)l.dayHalted=true;
+  const experimental=state.mode==='historical_price_only'&&state.researchUnlimitedTrades===true&&s.version===2;
+  if(l.maxDD>=(experimental?10:3))l.halted=true;
+  if(l.equity<=l.dayStart*(experimental?.97:.99))l.dayHalted=true;
   const dailyBlocked=l.dayHalted===true;
   if(l.position){
    const closed=state.bars[s.tf].closed,atr=l.position.trailATR&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
