@@ -1,3 +1,4 @@
+import {adaptiveEntry,adaptiveExit} from './adaptive-engine.mjs';
 import {knownClosureBetween} from './history-continuity.mjs';
 // Research-only strategy registry. No execution or broker order capability.
 const M=60000;
@@ -121,6 +122,13 @@ function evaluateCore(id,input,priceOnly,definition=null){
  const slippage=context.costs?.slippagePerSide,commission=context.costs?.commissionPerSide;
  if(![slippage,commission].every(v=>Number.isFinite(v)&&v>=0))return no('costs_unverified');
  const cost=ask-bid+2*(slippage+commission);
+ if(priceOnly&&s.adaptiveEngine==='adaptive_v1'&&['pullback','mtf','bollinger','rsi','failed','compression'].includes(s.signal)){
+  const tf=s.tf===1?5:s.tf===5?15:s.tf===15?60:240;
+  if(!validBars(context.adaptiveHigherBars,tf,at,60,continuity))return no('adaptive_context_unavailable');
+  const a=adaptiveEntry(s,x,bars,features(context.adaptiveHigherBars),{bid,ask},cost);
+  if(!a.side)return no(a.reason,{regime:x.regime,diagnostics:a.diagnostics});
+  return {side:a.side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,setup:a.setup,score:a.score,diagnostics:a.diagnostics,stopUsdPerOz:a.stop,targetUsdPerOz:a.target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct:riskPct*Math.min(1,volatility>1.5?.65:1),holdMin:effectiveHold},signalAt:at,barAt:p.t};
+ }
  if(cost>target*s.risk.maxCostFraction)return no('cost_gate',{regime:x.regime,cost,target});
  if(adaptive&&s.family==='SC'&&(ask-bid)>.2*x.atr)return no('spread_atr_gate',{regime:x.regime});
  let side=0;const p=x.p,hi=Math.max(...x.prior.slice(-12).map(v=>v.h)),lo=Math.min(...x.prior.slice(-12).map(v=>v.l));
@@ -182,6 +190,8 @@ export function evaluateExit(position,quote,context={}){
  const expired=at-openedAt>=holdMin*M;
  const reason=context.deadlineFirst===true&&context.gap===true?'data_gap':context.deadlineFirst===true&&expired?'time_stop':side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':expired?'time_stop':null;
  if(reason)return {action:'close',reason:reason==='stop'&&position.protection&&side*(stop-initial)>1e-9?'protected_stop':reason,fill:mark};
+ const adaptiveReason=adaptiveExit(position,mark,at,2*context.commissionPerSide,context.closedBar);
+ if(adaptiveReason)return {action:'close',reason:adaptiveReason,fill:mark};
  let nextStop=stop;
  // Advance the stop only after the current executable observation has passed exit checks.
  // No same-tick retroactive fill; the next observation may gap through the stop.
