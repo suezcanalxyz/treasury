@@ -2,6 +2,7 @@
 import {createReadStream,readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {createGunzip} from 'node:zlib';import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';import {resolve,dirname,basename} from 'node:path';
+import {LOSS_IDS,EARLY_LOSS,GIVEBACK_LOSS,COMBINED_LOSS} from './loss-experiment.mjs';
 import {OPTIMIZED_STRATEGIES} from './optimized-profile.mjs';
 import {V3_CHALLENGERS} from './challengers-v3.mjs';
 import {CHALLENGERS,MATCHED_CHALLENGERS} from './challengers-v2.mjs';
@@ -14,15 +15,15 @@ if(m.schema!==2||m.source!=='dukascopy_third_party_archive'||m.symbol!=='XAUUSD'
 const warmFrom=from-21*86400000,files=m.files.filter(f=>Date.parse(f.date_to_exclusive)>warmFrom&&Date.parse(f.date_from)<to);
 if(!files.length||files.some(f=>f.status!=='ok'||basename(f.path)!==f.path||!/^[a-f0-9]{64}$/.test(f.sha256)))throw Error('Incomplete archive');
 for(let i=1;i<files.length;i++)if(files[i-1].date_to_exclusive!==files[i].date_from)throw Error('Noncontiguous files');
-if(['--v2','--v2-matched','--v3','--optimized'].filter(x=>args.includes(x)).length>1)throw Error('Choose a single variant');
+if(['--v2','--v2-matched','--v3','--optimized','--loss-early','--loss-giveback','--loss-combined'].filter(x=>args.includes(x)).length>1)throw Error('Choose a single variant');
 const stress=args.includes('--stress');
-const variant=args.includes('--optimized')?'optimized':args.includes('--v3')?'v3':args.includes('--v2-matched')?'v2_matched':args.includes('--v2')?'v2':'baseline';
-const definitions=variant==='optimized'?OPTIMIZED_STRATEGIES:variant==='v3'?V3_CHALLENGERS:variant==='v2'?CHALLENGERS:variant==='v2_matched'?MATCHED_CHALLENGERS:null;
-const ids=STRATEGIES.map(x=>x.id),capital=100,periods=[];let state=null,phase=-1,ticks=0,evalTicks=0,last=null;
+const variant=args.includes('--loss-combined')?'loss_combined':args.includes('--loss-early')?'loss_early':args.includes('--loss-giveback')?'loss_giveback':args.includes('--optimized')?'optimized':args.includes('--v3')?'v3':args.includes('--v2-matched')?'v2_matched':args.includes('--v2')?'v2':'baseline';
+const definitions=variant==='loss_early'?EARLY_LOSS:variant==='loss_giveback'?GIVEBACK_LOSS:variant==='loss_combined'?COMBINED_LOSS:variant==='optimized'?OPTIMIZED_STRATEGIES:variant==='v3'?V3_CHALLENGERS:variant==='v2'?CHALLENGERS:variant==='v2_matched'?MATCHED_CHALLENGERS:null;
+const ids=args.includes('--loss-only')?[...LOSS_IDS]:STRATEGIES.map(x=>x.id),capital=100,periods=[];let state=null,phase=-1,ticks=0,evalTicks=0,last=null;
 function transition(at,next){
  if(state&&phase>=0)periods.push({phase:phase===0?'development':'later',from:phase===0?from:split,to:phase===0?split:to,summary:arenaSummary(state)});
  const seed=state?Object.fromEntries(Object.entries(state.bars).map(([k,b])=>[k,b.closed])):{};
- state=createArena({ids,capital,at,seed,definitions});if(variant==='v2')state.researchUnlimitedTrades=true;if(['v2_matched','v3','optimized'].includes(variant))state.researchMatchedRisk=true;state.researchCostStress=stress;state.barBasis='archive_bid';state.mode='historical_price_only';
+ state=createArena({ids,capital,at,seed,definitions});if(variant==='v2')state.researchUnlimitedTrades=true;if(['v2_matched','v3','optimized','loss_early','loss_giveback','loss_combined'].includes(variant))state.researchMatchedRisk=true;state.researchCostStress=stress;state.barBasis='archive_bid';state.mode='historical_price_only';
  if(next<0)state.legs=[];phase=next;
 }
 console.log('PREDECLARED',JSON.stringify({variant,stress,from,split,to,capital,ids,source:m.source,manifestSha256:sha(raw)}));

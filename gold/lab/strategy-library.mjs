@@ -183,6 +183,18 @@ export function evaluateExit(position,quote,context={}){
  const reason=context.deadlineFirst===true&&context.gap===true?'data_gap':context.deadlineFirst===true&&expired?'time_stop':side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':expired?'time_stop':null;
  if(reason)return {action:'close',reason:reason==='stop'&&position.protection&&side*(stop-initial)>1e-9?'protected_stop':reason,fill:mark};
  let nextStop=stop;
+ // Research-only adaptive loss controls: use only actually observed marks and completed bars.
+ const lc=position.lossControl,feeNow=2*context.commissionPerSide;
+ if(lc&&Number.isFinite(feeNow)&&feeNow>=0&&Number.isFinite(position.mfe)&&Number.isFinite(lc.tf)&&lc.tf>0){
+  const R=stopUsdPerOz,net=move-feeNow,best=position.mfe-feeNow,elapsed=at-openedAt;
+  const trend=['trend_up','trend_down'].includes(position.entryRegime);
+  const adverse=context.closedBar,closedAfterEntry=adverse&&Number.isFinite(adverse.t)&&Number.isFinite(adverse.o)&&Number.isFinite(adverse.c)&&adverse.t>=openedAt&&adverse.t+lc.tf*M<=at;
+  // An actual adverse closed candle after entry confirms thesis failure; no blanket tightening of hard stops.
+  if(lc.early===true&&closedAfterEntry&&elapsed>=lc.tf*M&&side*(adverse.c-adverse.o)<0&&side*(adverse.c-entry)<0&&best<.15*R&&net<=-(trend?.45:.35)*R)return {action:'close',reason:'early_invalidation',fill:mark};
+  if(lc.early===true&&elapsed>=2*lc.tf*M&&best<.15*R&&net<=-.20*R)return {action:'close',reason:'no_progress',fill:mark};
+  // Protect an observed favorable excursion only on a subsequent executable reversal.
+  if(lc.giveback===true&&best>=(trend?.55:.40)*R&&net<=.10*R&&best>net)return {action:'close',reason:'profit_giveback',fill:mark};
+ }
  // Advance the stop only after the current executable observation has passed exit checks.
  // No same-tick retroactive fill; the next observation may gap through the stop.
  const protection=position.protection,fee=2*context.commissionPerSide,R=stopUsdPerOz;
