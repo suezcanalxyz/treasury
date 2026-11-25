@@ -1,6 +1,6 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
-"Prepare demo data in a second PowerShell window. Keep the paired connector running.":"حضّر بيانات التجربة في نافذة PowerShell ثانية. خلّي الربط يخدم.",
+"Market data syncs automatically through Treasury Connect. Use the wallet Copy prompt only to install or update the connector.":"بيانات السوق تتزامن آلياً عبر Treasury Connect. استعمل أمر النسخ في المحفظة للتثبيت أو التحديث فقط.",
 "Copy demo prompt":"انسخ أمر تحضير التجربة",
 "Waiting for data detection":"نستنّاو التثبّت من البيانات",
 "Detected · demo ready":"تم التثبّت · التجربة جاهزة",
