@@ -1,3 +1,4 @@
+import {strategyBreakdown} from './history-breakdown.mjs';
 // Read-only history of persisted paper snapshots. No engine calls or account mutation.
 const n=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?null:Number(v);
 const sum=(rows,key)=>rows.every(r=>n(r[key])!==null)?rows.reduce((a,r)=>a+Number(r[key]),0):null;
@@ -62,12 +63,21 @@ export async function loadDemoHistoryDetail(db,subject,kind,id){
  if(!UUID.test(id||'')||!['arena','classic'].includes(kind))throw new RangeError('Invalid session');
  if(kind==='arena'){
  const {rows:[r]}=await db.query('SELECT id,started_at,stopped_at,updated_at,state FROM treasury.gold_arena WHERE author_subject=$1 AND id=$2',[subject,id]);if(!r)return null;
- return {session:arenaHistoryRow(r),tradeCoverage:'recent_per_leg',trades:validList(r.state?.legs).flatMap(l=>validList(l.recent).map(t=>({...t,strategyId:l.id,version:l.definition?.version??null})))};
+ const session=arenaHistoryRow(r),trades=validList(r.state?.legs).flatMap(l=>validList(l.recent).map(t=>({...t,strategyId:l.id,version:l.definition?.version??null})));
+ const breakdowns=session.legs.map((l,i)=>({...l,definition:r.state.legs[i].definition??null,learning:r.state.legs[i].adaptiveLearning??null,lastSignal:r.state.legs[i].lastSignalDiagnostics??null,metrics:strategyBreakdown(l,validList(r.state.legs[i].recent))}));
+ return {session,tradeCoverage:breakdowns.every(x=>x.metrics.sample.complete)?'complete':'recent_per_leg',trades,breakdowns};
  }
  const {rows:[r]}=await db.query('SELECT id,started_at,stopped_at,capital_usd,paper_state,market_source,mode FROM treasury.treasury_demo WHERE author_subject=$1 AND id=$2',[subject,id]);if(!r)return null;
  const {rows:legs}=await db.query('SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,s.title FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id LEFT JOIN treasury.treasury_strategy_revision s ON s.strategy_id=l.strategy_id AND s.revision=l.revision WHERE d.author_subject=$1 AND d.id=$2',[subject,id]);
  const {rows:ledger}=await db.query('SELECT t.trade,t.strategy_id,t.revision FROM treasury.paper_trade_ledger t JOIN treasury.treasury_demo d ON d.id=t.demo_id WHERE d.author_subject=$1 AND d.id=$2 ORDER BY t.closed_at DESC LIMIT 1000',[subject,id]);
  const trades=ledger.length?ledger.filter(t=>t.trade).map(t=>({...t.trade,strategyId:t.strategy_id,version:t.revision})):validList(r.paper_state?.trades);
  const session=classicHistoryRow(r,legs);
- return {session,tradeCoverage:trades.length===session.trades?'complete':'partial',trades};
+ const breakdowns=session.legs.map((l,i)=>{
+ const unique=session.legs.filter(v=>v.id===l.id&&v.version===l.version).length===1;
+ const matching=unique?trades.filter(t=>(t.strategyId??t.strategy_id)===l.id&&(t.version??t.revision)===l.version):[];
+ const fallback=validList(legs[i].paper_state?.trades);
+ const sample=matching.length===l.trades?matching:fallback;
+ return {...l,definition:null,metrics:strategyBreakdown(l,sample)};
+ });
+ return {session,tradeCoverage:trades.length===session.trades?'complete':'partial',trades,breakdowns};
 }
