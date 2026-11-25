@@ -1,3 +1,4 @@
+import {AUDIT_ARMS} from './session-audit.mjs';
 // Research replay: same Arena engine, raw archive bid/ask, no macro or live orders.
 import {createReadStream,readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {createGunzip} from 'node:zlib';import {createInterface} from 'node:readline';
@@ -17,16 +18,17 @@ if(!files.length||files.some(f=>f.status!=='ok'||basename(f.path)!==f.path||!/^[
 for(let i=1;i<files.length;i++)if(files[i-1].date_to_exclusive!==files[i].date_from)throw Error('Noncontiguous files');
 if(['--v2','--v2-matched','--v3','--optimized','--adaptive','--intrabar-only','--intrabar-all'].filter(x=>args.includes(x)).length>1)throw Error('Choose a single variant');
 const stress=args.includes('--stress');
+const audit=opt('--audit-arm');if(args.includes('--audit-arm')&&(!AUDIT_ARMS.includes(audit)||!args.includes('--intrabar-all')))throw Error('Audit requires --intrabar-all and a valid --audit-arm');
 const variant=args.includes('--intrabar-only')?'intrabar_only':args.includes('--intrabar-all')?'intrabar_all':args.includes('--adaptive')?'adaptive':args.includes('--optimized')?'optimized':args.includes('--v3')?'v3':args.includes('--v2-matched')?'v2_matched':args.includes('--v2')?'v2':'baseline';
 const definitions=variant==='intrabar_only'?INTRABAR_STRATEGIES:variant==='intrabar_all'?[...ADAPTIVE_STRATEGIES,...INTRABAR_STRATEGIES]:variant==='adaptive'?ADAPTIVE_STRATEGIES:variant==='optimized'?OPTIMIZED_STRATEGIES:variant==='v3'?V3_CHALLENGERS:variant==='v2'?CHALLENGERS:variant==='v2_matched'?MATCHED_CHALLENGERS:null;
 const ids=(definitions??STRATEGIES).map(x=>x.id),capital=100,periods=[],sampleMs=args.includes('--sample-2s')?2000:0;let state=null,phase=-1,ticks=0,evalTicks=0,processedTicks=0,last=null,lastSampleBucket=null;
 function transition(at,next){
- if(state&&phase>=0)periods.push({phase:phase===0?'development':'later',from:phase===0?from:split,to:phase===0?split:to,summary:arenaSummary(state)});
+ if(state&&phase>=0)periods.push({phase:phase===0?'development':'later',from:phase===0?from:split,to:phase===0?split:to,summary:arenaSummary(state),...(audit?{sessionAudit:state.sessionAudit??null}:{})});
  const seed=state?Object.fromEntries(Object.entries(state.bars).map(([k,b])=>[k,b.closed])):{};
- state=createArena({ids,capital,at,seed,definitions});if(variant==='v2')state.researchUnlimitedTrades=true;if(['v2_matched','v3','optimized','adaptive','intrabar_only','intrabar_all'].includes(variant))state.researchMatchedRisk=true;if(['adaptive','intrabar_only','intrabar_all'].includes(variant))state.adaptivePolicy='adaptive_v1';state.researchCostStress=stress;state.barBasis='archive_bid';state.mode='historical_price_only';
+ state=createArena({ids,capital,at,seed,definitions});if(variant==='v2')state.researchUnlimitedTrades=true;if(['v2_matched','v3','optimized','adaptive','intrabar_only','intrabar_all'].includes(variant))state.researchMatchedRisk=true;if(['adaptive','intrabar_only','intrabar_all'].includes(variant))state.adaptivePolicy='adaptive_v1';state.researchCostStress=stress;state.barBasis='archive_bid';state.mode='historical_price_only';if(audit)state.sessionAuditArm=audit;
  if(next<0)state.legs=[];phase=next;
 }
-console.log('PREDECLARED',JSON.stringify({variant,stress,from,split,to,capital,ids,source:m.source,manifestSha256:sha(raw)}));
+console.log('PREDECLARED',JSON.stringify({variant,stress,audit,from,split,to,capital,ids,source:m.source,manifestSha256:sha(raw)}));
 for(const f of files){
  const input=createReadStream(resolve(dirname(manifest),f.path)),h=createHash('sha256');input.on('data',b=>h.update(b));let n=0,header=false;
  for await(const line of createInterface({input:input.pipe(createGunzip()),crlfDelay:Infinity})){
@@ -45,6 +47,6 @@ for(const f of files){
  console.log('FILE',f.path,n);
 }
 if(!state||phase!==1)throw Error('Missing later period');transition(to,2);
-const report={schema:1,kind:'arena_replay',variant,stress,riskPolicy:variant==='v2'?'exploratory_1pct_relaxed_limits':'original_per_strategy_risk_and_limits',validation:'internal_exploratory_only',source:m.source,sourceCommit:m.sourceCommit,manifestSha256:sha(raw),ticks,evalTicks,processedTicks,sampleMs,from,split,to,capital,periods,warnings:['Publisher mirror, not independent broker verified','No independent out-of-sample claim; dates may have been inspected','No verified macro/market calendar; seven external strategies blocked','Virtual fractional unlevered size; not broker-lot simulation','Open marks retained at segment boundaries; no artificial fills','No Auto or live approval']};
+const report={schema:1,kind:'arena_replay',variant,stress,auditArm:audit,riskPolicy:variant==='v2'?'exploratory_1pct_relaxed_limits':'original_per_strategy_risk_and_limits',validation:'internal_exploratory_only',source:m.source,sourceCommit:m.sourceCommit,manifestSha256:sha(raw),ticks,evalTicks,processedTicks,sampleMs,from,split,to,capital,periods,warnings:['Publisher mirror, not independent broker verified','No independent out-of-sample claim; dates may have been inspected','No verified macro/market calendar; seven external strategies blocked','Virtual fractional unlevered size; not broker-lot simulation','Open marks retained at segment boundaries; no artificial fills','No Auto or live approval']};
 writeFileSync(out+'.tmp',JSON.stringify(report));renameSync(out+'.tmp',out);
 for(const p of periods){const r=p.summary;console.log('PERIOD',p.phase,'trades',r.trades,'equity',r.equity,'open',r.open,'quotes',r.quotes);console.log('LEADERS',JSON.stringify(r.rows.filter(x=>x.trades>0).sort((a,b)=>b.returnPct-a.returnPct).slice(0,6).map(x=>({id:x.id,trades:x.trades,returnPct:x.returnPct,profitFactor:x.profitFactor,winRate:x.winRate,maxDD:x.maxDD}))));}
