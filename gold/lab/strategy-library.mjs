@@ -94,11 +94,14 @@ function evaluateCore(id,input,priceOnly,definition=null){
  const stop=Math.max(.5,s.risk.stopATR*x.atr);
  const adaptive=priceOnly&&s.version===2;
  const multiplier=adaptive?(x.regime==='range'?.8:x.regime==='mixed'?.9:['trend_up','trend_down'].includes(x.regime)&&['TR','SW','BO'].includes(s.family)?1.2:1):1;
+ const volatility=x.baseATR>0?x.atr/x.baseATR:Infinity;
+ const riskPct=adaptive?s.risk.riskPct*(volatility>1.8?.5:volatility>1.3?.75:x.regime==='range'?.7:x.regime==='mixed'?.8:1):s.risk.riskPct;
  const target=stop*s.risk.targetR*multiplier;
  const slippage=context.costs?.slippagePerSide,commission=context.costs?.commissionPerSide;
  if(![slippage,commission].every(v=>Number.isFinite(v)&&v>=0))return no('costs_unverified');
  const cost=ask-bid+2*(slippage+commission);
  if(cost>target*s.risk.maxCostFraction)return no('cost_gate',{regime:x.regime,cost,target});
+ if(adaptive&&s.family==='SC'&&(ask-bid)>.2*x.atr)return no('spread_atr_gate',{regime:x.regime});
  let side=0;const p=x.p,hi=Math.max(...x.prior.slice(-12).map(v=>v.h)),lo=Math.min(...x.prior.slice(-12).map(v=>v.l));
  switch(s.signal){
  case 'pullback':side=pull(x);break;
@@ -108,7 +111,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
  case 'bollinger':if(x.regime==='range'&&x.std>0){side=p.l<x.avg-2*x.std&&p.c>x.avg-2*x.std&&p.c<x.avg?1:p.h>x.avg+2*x.std&&p.c<x.avg+2*x.std&&p.c>x.avg?-1:0;}break;
  case 'rsi':if(x.regime==='range'){const prev=features(bars.slice(0,-1));side=prev.rsi<s.params.low&&x.rsi>=s.params.low?1:prev.rsi>s.params.high&&x.rsi<=s.params.high?-1:0;}break;
  case 'failed':if(x.regime==='range'){side=p.l<lo&&p.c>lo+.1*x.atr?1:p.h>hi&&p.c<hi-.1*x.atr?-1:0;if(s.params.side&&side!==s.params.side)side=0;}break;
- case 'compression':if(hi-lo<4*x.atr)side=p.c>hi+.1*x.atr?1:p.c<lo-.1*x.atr?-1:0;break;
+ case 'compression':if(adaptive){const prior=x.prior.slice(-13,-1),h=Math.max(...prior.map(b=>b.h)),l=Math.min(...prior.map(b=>b.l)),prev=x.prior.at(-1);if(h-l<4*x.atr){side=prev.c>h+.1*x.atr&&p.l<=h+.25*x.atr&&p.c>h+.1*x.atr&&trendSide(x)===1?1:prev.c<l-.1*x.atr&&p.h>=l-.25*x.atr&&p.c<l-.1*x.atr&&trendSide(x)===-1?-1:0;}}else if(hi-lo<4*x.atr)side=p.c>hi+.1*x.atr?1:p.c<lo-.1*x.atr?-1:0;break;
  case 'donchian':side=trendSide(x)===1&&p.c>Math.max(...x.prior.map(v=>v.h))?1:trendSide(x)===-1&&p.c<Math.min(...x.prior.map(v=>v.l))?-1:0;break;
  case 'orb':{
   const d=DESKS[s.desk],t=local(at,d.zone),count=s.params.openingMin/s.tf;
@@ -127,7 +130,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
   side=trendSide(x);if(Math.sign(z.primaryReturn)!==side||Math.sign(z.confirmation)!==side)side=0;break;}
  }
  if(!side)return no('no_setup',{regime:x.regime});
- return {side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,stopUsdPerOz:stop,targetUsdPerOz:target,estimatedCostUsdPerOz:cost,risk:s.risk,signalAt:at,barAt:p.t};
+ return {side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,stopUsdPerOz:stop,targetUsdPerOz:target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct},signalAt:at,barAt:p.t};
 }
 // Hypothetical conservative quantity, rounded down. Margin and broker lot constraints must be provided.
 export function sizeResearch({equity,riskPct,stopUsdPerOz,costUsdPerOz,price,contractOz,minLots,stepLots,maxLots,availableMargin,marginPerLot,aggregateRiskRemaining}){
