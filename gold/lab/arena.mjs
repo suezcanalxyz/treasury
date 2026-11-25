@@ -1,3 +1,4 @@
+import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
 import {STRATEGIES,evaluatePriceOnly,evaluateExit,features} from './strategy-library.mjs';
@@ -39,7 +40,7 @@ function updateBars(state,q){
 }
 const reject=(l,r)=>{l.reason=r;l.decisions[r]=(l.decisions[r]||0)+1;};
 function close(l,q,result,costs){
- const p=l.position,v=pnl(p,result.fill,costs);
+ const p=l.position,v=pnl(p,result.fill,costs);recordAdaptive(l,p,v);
  l.realized+=v;l.equity=l.capital+l.realized;l.trades++;if(v>0){l.wins++;l.grossWin+=v;}else l.grossLoss-=v;
  const stats=l.exitStats??={closed:0,losers:0,losersPreviouslyNetFavorable:0,byReason:{}};stats.closed++;if(v<0){stats.losers++;if((p.mfe??0)>2*costs.commissionPerSide)stats.losersPreviouslyNetFavorable++;}const bucket=stats.byReason[result.reason]??={count:0,pnl:0};bucket.count++;bucket.pnl+=v;
  l.recent.unshift({openedAt:p.openedAt,closedAt:q.at,side:p.side,entry:p.entry,exit:result.fill,ounces:p.ounces,pnl:v,reason:result.reason,entryRegime:p.entryRegime??null,entryRiskPct:p.entryRiskPct??null,mfe:p.mfe??null,mae:p.mae??null});l.recent=l.recent.slice(0,100);l.position=null;l.reason=result.reason;
@@ -56,6 +57,7 @@ export function advanceArena(state,q){
  const startup=state.startupPolicy==='latest_closed_v1'&&state.quotes===0;
  if(startup)for(const tf of FRAMES){const last=state.bars[tf].closed.at(-1);if(last&&last.t+tf*MIN<=q.at&&q.at-last.t-tf*MIN<=tf*MIN)boundaries.add(tf);}
  state.pendingHistoryFrames=[];
+ const adaptiveMode=state.adaptivePolicy==='adaptive_v1',portfolio=adaptiveMode?adaptivePortfolio(state,q,costs):null;
  for(const l of state.legs){
   const s=l.definition||BY_ID.get(l.id);if(!s)throw new Error('Unknown persisted variant');
   l.capital=state.capital;
@@ -80,7 +82,7 @@ export function advanceArena(state,q){
   const dailyBlocked=l.dayHalted===true;
   if(l.position){
    const closed=state.bars[s.tf].closed,atr=l.position.trailATR&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
-   const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research','paper_optimized'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN});
+   const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||portfolio?.halted||portfolio?.dayHalted||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research','paper_optimized'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN,closedBar:boundaries.has(s.tf)?closed.at(-1):null});
    if(x.action==='close')close(l,q,x,costs);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
    continue;
   }
@@ -93,13 +95,15 @@ export function advanceArena(state,q){
   l.lastEvaluatedBar=closedAt;
   if(gap>30000){reject(l,"quote_gap");continue;}
   const higher=s.tf===60?240:60;
-  const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
+  const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
+  if(adaptiveMode)l.lastSignalDiagnostics={at:q.at,reason:signal.reason,regime:signal.regime??null,...(signal.diagnostics||{})};
   if(!signal.side){reject(l,signal.reason);continue;}
   const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
-  const budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
+  let budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
+  if(adaptiveMode){const learn=adaptiveLearning(l,signal.regime);l.adaptiveLearning=learn;budget*=learn.scale;if(budget<=0){reject(l,'adaptive_negative_expectancy');continue;}const room=adaptiveCapacity(state,signal.side,entry,signal.stopUsdPerOz,signal.estimatedCostUsdPerOz,budget);budget=room.budget;if(budget<=0){reject(l,room.reason);continue;}}
   const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
   if(oz<.001){reject(l,'virtual_minimum_size');continue;}
-  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
+  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(adaptiveMode?{adaptive:{tf:s.tf,setup:signal.setup??s.signal},entryCost:signal.estimatedCostUsdPerOz,initialRiskUsd:oz*(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz)}:{}),entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
   l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
  }
  state.lastTick=q.at;state.quotes++;return state;
@@ -107,7 +111,7 @@ export function advanceArena(state,q){
 export function analyticalOpen(at){const d=new Date(at),h=d.getUTCHours();return d.getUTCDay()>0&&d.getUTCDay()<6&&!(h>=21&&h<23);}
 export function arenaSummary(state){
  const rows=state.legs.map(l=>{const s=l.definition||BY_ID.get(l.id);return {...l,title:s.title,family:s.family,desk:s.desk,tf:s.tf,version:s.version,external:needsExternal(s),returnPct:100*(l.equity-state.capital)/state.capital,profitFactor:l.grossLoss>0?l.grossWin/l.grossLoss:null,winRate:l.trades?l.wins/l.trades:null,expectancy:l.trades?l.realized/l.trades:null,autoEligible:false};});
- return {version:state.version,capitalPerStrategy:state.capital,allocated:state.capital*rows.length,equity:rows.reduce((s,l)=>s+l.equity,0),realized:rows.reduce((s,l)=>s+l.realized,0),open:rows.filter(l=>l.position).length,trades:rows.reduce((s,l)=>s+l.trades,0),quotes:state.quotes,lastTick:state.lastTick,startedAt:state.startedAt,mode:state.mode,barBasis:state.barBasis,warmup:Object.fromEntries(FRAMES.map(tf=>[tf,state.bars[tf].closed.length])),costs:state.mode==='historical_price_only'&&state.researchCostStress===true?{slippagePerSide:.25,commissionPerSide:.10}:COSTS,historyPolicy:state.historyPolicy??null,historyCoverage:Object.fromEntries(FRAMES.map(tf=>{const bars=state.bars[tf].closed;let count=bars.length?1:0;for(let i=bars.length-1;i>0;i--){if(bars[i].t-bars[i-1].t===tf*MIN||state.historyPolicy?.calendar===true&&knownClosureBetween(bars[i-1].t+tf*MIN,bars[i].t,tf*MIN))count++;else break;}return [tf,{count:bars.length,contiguous:count,lastClosed:bars.at(-1)?.t??null}];})),rows};
+ return {version:state.version,capitalPerStrategy:state.capital,allocated:state.capital*rows.length,equity:rows.reduce((s,l)=>s+l.equity,0),realized:rows.reduce((s,l)=>s+l.realized,0),open:rows.filter(l=>l.position).length,trades:rows.reduce((s,l)=>s+l.trades,0),quotes:state.quotes,lastTick:state.lastTick,startedAt:state.startedAt,mode:state.mode,adaptivePolicy:state.adaptivePolicy??null,adaptivePortfolio:state.adaptivePortfolio??null,barBasis:state.barBasis,warmup:Object.fromEntries(FRAMES.map(tf=>[tf,state.bars[tf].closed.length])),costs:state.mode==='historical_price_only'&&state.researchCostStress===true?{slippagePerSide:.25,commissionPerSide:.10}:COSTS,historyPolicy:state.historyPolicy??null,historyCoverage:Object.fromEntries(FRAMES.map(tf=>{const bars=state.bars[tf].closed;let count=bars.length?1:0;for(let i=bars.length-1;i>0;i--){if(bars[i].t-bars[i-1].t===tf*MIN||state.historyPolicy?.calendar===true&&knownClosureBetween(bars[i-1].t+tf*MIN,bars[i].t,tf*MIN))count++;else break;}return [tf,{count:bars.length,contiguous:count,lastClosed:bars.at(-1)?.t??null}];})),rows};
 }
 // Seed only complete closed broker bid bars. M5 from M1; H4 from H1.
 export function brokerSeed(rows,at,calendar=false){
