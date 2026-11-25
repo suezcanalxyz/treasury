@@ -40,7 +40,7 @@ export default async function handler(req,res){
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
    if(raw.length>1100000)throw new RangeError('Invalid request');
    const b=JSON.parse(raw);
-   if(b.action==='start')payload={arena:await startArena(db,subject,b)};
+   if(b.action==='start'){if(!['baseline','paper_optimized'].includes(b.variant??'baseline'))throw new RangeError('Choose Baseline or Optimized for a new demo. Refresh the dashboard.');payload={arena:await startArena(db,subject,b)};}
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
    else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
    else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}

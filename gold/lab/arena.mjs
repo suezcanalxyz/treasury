@@ -40,6 +40,7 @@ const reject=(l,r)=>{l.reason=r;l.decisions[r]=(l.decisions[r]||0)+1;};
 function close(l,q,result,costs){
  const p=l.position,v=pnl(p,result.fill,costs);
  l.realized+=v;l.equity=l.capital+l.realized;l.trades++;if(v>0){l.wins++;l.grossWin+=v;}else l.grossLoss-=v;
+ const stats=l.exitStats??={closed:0,losers:0,losersPreviouslyNetFavorable:0,byReason:{}};stats.closed++;if(v<0){stats.losers++;if((p.mfe??0)>2*costs.commissionPerSide)stats.losersPreviouslyNetFavorable++;}const bucket=stats.byReason[result.reason]??={count:0,pnl:0};bucket.count++;bucket.pnl+=v;
  l.recent.unshift({openedAt:p.openedAt,closedAt:q.at,side:p.side,entry:p.entry,exit:result.fill,ounces:p.ounces,pnl:v,reason:result.reason,entryRegime:p.entryRegime??null,entryRiskPct:p.entryRiskPct??null,mfe:p.mfe??null,mae:p.mae??null});l.recent=l.recent.slice(0,100);l.position=null;l.reason=result.reason;
 }
 // Independent research accounts, NOT a jointly managed portfolio. No broker order path.
@@ -74,7 +75,7 @@ export function advanceArena(state,q){
   const dailyBlocked=l.dayHalted===true;
   if(l.position){
    const closed=state.bars[s.tf].closed,atr=l.position.trailATR&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
-   const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN});
+   const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research','paper_optimized'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN});
    if(x.action==='close')close(l,q,x,costs);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
    continue;
   }
@@ -91,7 +92,7 @@ export function advanceArena(state,q){
   const budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
   const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
   if(oz<.001){reject(l,'virtual_minimum_size');continue;}
-  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:s.risk.holdMin,trailATR:s.risk.trailATR??null,entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
+  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
   l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
  }
  state.lastTick=q.at;state.quotes++;return state;

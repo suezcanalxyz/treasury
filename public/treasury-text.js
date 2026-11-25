@@ -1,5 +1,10 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Optimized · experimental paper":"محسّن · تجربة فقط",
+"Optimized is an experimental paper snapshot with early profit protection. Profitability is unverified. Seven strategies require external evidence.":"نسخة تجريبية محسّنة لحماية الأرباح مبكرا. الربحية مازالت موش مثبتة. سبعة استراتيجيات تستحق بيانات خارجية.",
+"Previous paper profile · saved session unchanged":"النسخة السابقة · الجلسة المحفوظة ما تبدلتش",
+"Saved snapshot":"نسخة محفوظة",
+"Optimized snapshot":"نسخة محسّنة",
 "V3 quality research · unvalidated":"V3 بحث الجودة · مازال موش مثبت",
 "V3 is an unvalidated fixed research snapshot. Historical results are not proof of profit. Seven strategies need external evidence and may not trade.":"V3 نسخة بحث ثابتة مازالت موش مثبتة. نتائج الماضي ما تضمنش الربح. سبعة استراتيجيات تستحق بيانات خارجية وتنجم ما تعملش صفقات.",
 "V2 matched risk · paper only":"V2 بنفس المخاطر · تجربة فقط",

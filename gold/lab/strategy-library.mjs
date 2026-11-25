@@ -178,8 +178,17 @@ export function evaluateExit(position,quote,context={}){
  const move=(mark-entry)*side;
  const expired=at-openedAt>=holdMin*M;
  const reason=context.deadlineFirst===true&&context.gap===true?'data_gap':context.deadlineFirst===true&&expired?'time_stop':side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':expired?'time_stop':null;
- if(reason)return {action:'close',reason,fill:mark};
+ if(reason)return {action:'close',reason:reason==='stop'&&position.protection&&side*(stop-initial)>1e-9?'protected_stop':reason,fill:mark};
  let nextStop=stop;
+ // Advance the stop only after the current executable observation has passed exit checks.
+ // No same-tick retroactive fill; the next observation may gap through the stop.
+ const protection=position.protection,fee=2*context.commissionPerSide,R=stopUsdPerOz;
+ if(protection&&[protection.breakEvenR,protection.lockR,protection.lockedProfitR,protection.trailDistanceR,protection.bufferR,fee].every(Number.isFinite)&&fee>=0&&protection.breakEvenR>0&&protection.lockR>=protection.breakEvenR&&protection.lockedProfitR>=0&&protection.trailDistanceR>0&&protection.bufferR>=0){
+  const netMove=move-fee;let candidate=null;
+  if(netMove>=R*protection.breakEvenR)candidate=entry+side*(fee+R*protection.bufferR);
+  if(netMove>=R*protection.lockR){const profitLock=Math.max(fee+R*protection.lockedProfitR,move-R*protection.trailDistanceR);candidate=entry+side*profitLock;}
+  if(candidate!==null&&side*(mark-candidate)>0)nextStop=side===1?Math.max(nextStop,candidate):Math.min(nextStop,candidate);
+ }
  if(context.deadlineFirst===true&&Number.isFinite(context.commissionPerSide)&&context.commissionPerSide>=0&&move>=stopUsdPerOz){const be=entry+side*2*context.commissionPerSide;nextStop=side===1?Math.max(nextStop,be):Math.min(nextStop,be);}
  if(Number.isFinite(trailATR)&&trailATR>0&&Number.isFinite(context.closedATR)&&context.closedATR>0&&context.closedATRKnownAt<=at&&move>=stopUsdPerOz){
   const candidate=mark-side*trailATR*context.closedATR;
