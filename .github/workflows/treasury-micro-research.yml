@@ -1,0 +1,71 @@
+name: Treasury micro flow research
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'gold/lab/micro-experiment.mjs'
+      - '.github/workflows/treasury-micro-research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: treasury-micro-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/micro-flow-adaptive-target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {id: 2025-q1, from: '2025-01-22', split: '2025-02-24', to: '2025-04-01'}
+          - {id: 2025-q2, from: '2025-04-01', split: '2025-05-16', to: '2025-07-01'}
+          - {id: 2025-q3, from: '2025-07-01', split: '2025-08-16', to: '2025-10-01'}
+          - {id: 2025-q4, from: '2025-10-01', split: '2025-11-16', to: '2026-01-01'}
+          - {id: 2026-q1, from: '2026-01-01', split: '2026-02-15', to: '2026-04-01'}
+          - {id: 2026-q2, from: '2026-04-01', split: '2026-05-16', to: '2026-07-01'}
+          - {id: 2026-q3, from: '2026-07-01', split: '2026-08-16', to: '2026-10-01'}
+          - {id: 2026-q4, from: '2026-10-01', split: '2026-10-27', to: '2026-11-23'}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test gold/test/micro-experiment.test.js
+      - name: Verify historical ticks
+        env:
+          FROM: ${{ matrix.from }}
+          TO: ${{ matrix.to }}
+        run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/treasury-archive" --from "$FROM" --to "$TO"
+      - name: Matched comparison
+        env:
+          FROM: ${{ matrix.from }}
+          SPLIT: ${{ matrix.split }}
+          TO: ${{ matrix.to }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          cp "$RUNNER_TEMP/treasury-archive/manifest.json" reports/manifest.json
+          for arm in old entry dynamic stress; do
+            case "$arm" in
+              old) flags=(--optimized);;
+              entry) flags=(--micro-entry);;
+              dynamic) flags=(--micro-dynamic);;
+              stress) flags=(--micro-dynamic --stress);;
+            esac
+            node gold/lab/arena-replay.mjs --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from "${FROM}T00:00:00Z" --split "${SPLIT}T00:00:00Z" --to "${TO}T00:00:00Z" --out "reports/$arm.json" --micro-only "${flags[@]}"
+          done
+          node gold/lab/micro-compare.mjs reports/old.json reports/entry.json reports/dynamic.json reports/stress.json reports/comparison.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: micro-research-${{ matrix.id }}
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
