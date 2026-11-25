@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   replay:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/micro-flow-adaptive-target'
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/micro-flow-adaptive-target-trial'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
