@@ -5,6 +5,7 @@ import {accountIdentity,isToken} from '../../gold/device-pairing.js';
 import {loadCalibratedHistory} from '../../gold/lab/history-continuity.mjs';
 import {authorizeAccountFeed} from '../../gold/account-feed.js';
 import {warmRunningDemo} from '../../gold/lab/paper-basket.js';
+import {storeSilverBars} from '../../gold/lab/external-evidence.mjs';
 import {validateBars,storeBars} from '../../gold/history-archive.js';
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export default async function history(req,res){
@@ -27,6 +28,10 @@ export default async function history(req,res){
    offset=7200;
   }
   const bars=validateBars(input,Date.now(),offset);
+  if(input.symbol!==undefined&&input.symbol!=='XAUUSD'){
+   if(input.symbol!=='XAGUSD'||input.resolution!=='M15'||account.environment!=='demo')throw new RangeError('Unsupported auxiliary instrument');
+   await storeSilverBars(db,account.connection_id,bars);await db.query('COMMIT');return reply(200,{ok:true,count:bars.length,source:'XAGUSD_M15'});
+  }
   await storeBars(db,account.connection_id,input.resolution,bars);await db.query('COMMIT');
   let warmed=0;
   // History stays durable even if the running demo cannot be initialized.

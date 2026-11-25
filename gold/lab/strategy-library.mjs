@@ -97,7 +97,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
  if(![at,bid,ask,quoteAt].every(Number.isFinite)||bid<=0||ask<bid||quoteAt>at||at-quoteAt>15000)return no('stale_or_invalid_quote');
  let effectiveHold=s.risk.holdMin;
  if(priceOnly){
-  if(['event','intermarket','vwap'].includes(s.signal))return no('external_evidence_unavailable');
+  if(['event','intermarket','vwap'].includes(s.signal)&&!(s.id==='IM-02'&&s.externalSilver===true&&evidence(context.intermarket,at,5*M)&&context.intermarket.kind==='silver'&&context.intermarket.aligned===true))return no('external_evidence_unavailable');
   // Conservative analytical hours only; not a verified broker calendar.
   for(let t=at;t<=at+effectiveHold*M;t+=M){const d=new Date(t),h=d.getUTCHours();if(d.getUTCDay()===0||d.getUTCDay()===6||(h>=21&&h<23)){
    // Swing paper candidate: shorten only, exit before the existing analytical closure.
