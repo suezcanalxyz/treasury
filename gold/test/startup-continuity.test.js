@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createArena,advanceArena} from '../lab/arena.mjs';
+import {evaluatePriceOnly,STRATEGIES} from '../lab/strategy-library.mjs';
+import {OPTIMIZED_STRATEGIES} from '../lab/optimized-profile.mjs';
+const M=60000,at=Date.UTC(2026,10,25,15,3),q=t=>({at:t,bid:3500,ask:3500.15});
+const bars=(tf,end)=>Array.from({length:100},(_,i)=>({t:end-(100-i)*tf*M,o:3500,h:3501,l:3499,c:3500}));
+test('fresh seeded bars are evaluated immediately, without synthetic ticks or retroactive entries',()=>{const a=createArena({ids:['TR-01','EV-01'],capital:100,at,seed:{5:bars(5,at-3*M)}});a.startupPolicy='latest_closed_v1';advanceArena(a,q(at+1000));assert.equal(a.quotes,1);assert.equal(a.legs[0].lastEvaluatedBar,at-8*M);assert.equal(a.legs[0].trades,0);assert.equal(a.legs[1].reason,'external_evidence_unavailable');const decisions=JSON.stringify(a.legs[0].decisions);advanceArena(a,q(at+2000));assert.equal(JSON.stringify(a.legs[0].decisions),decisions);});
+test('stale history cannot trigger a startup signal; old snapshots are unchanged',()=>{for(const fresh of [false,true]){const a=createArena({ids:['TR-01'],capital:100,at,seed:{5:bars(5,at-(fresh?3:13)*M)}});if(!fresh)a.startupPolicy='latest_closed_v1';advanceArena(a,q(at+1000));assert.equal(a.legs[0].lastEvaluatedBar,undefined);}});
+test('swing candidate only shortens hold with corroborated closure calendar; no risk expansion',()=>{const t=Date.UTC(2026,10,25,15),s=OPTIMIZED_STRATEGIES.find(s=>s.id==='SW-02'),input={...q(t),quoteAt:t,bars:[],context:{historyCalendar:true},riskState:{allowed:true}};assert.equal(evaluatePriceOnly(s.id,input,s).reason,'warmup_or_bar_gap');assert.equal(evaluatePriceOnly(s.id,{...input,context:{}},s).reason,'analytical_hours');assert.equal(evaluatePriceOnly(s.id,input,STRATEGIES.find(x=>x.id===s.id)).reason,'analytical_hours');assert.equal(evaluatePriceOnly(s.id,{...input,at:Date.UTC(2026,10,25,20,30),quoteAt:Date.UTC(2026,10,25,20,30)},s).reason,'analytical_hours');});
