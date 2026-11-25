@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 0,
+  "revision": 1,
   "status": "ready",
   "base_master": "40ff2115f563eb2eef6cd02e6b1b98c3a72ce796",
   "protocol": "docs/automation/TREASURY_HANDOFF_PROTOCOL.md",
@@ -26,7 +26,7 @@
   "next_action": {
     "id": "feed-and-replay-readiness",
     "priority": "P0",
-    "description": "Read current scoped feed/checkpoint and history; classify gaps and broker rollover. Verify PR62 diff, prior runs, actual runner budget and archive availability; choose bounded matched SC-01/BO-06 control vs isolated challenger replay, or technical regression if unavailable. Record actual evidence and next executable action.",
+    "description": "Read current scoped feed/checkpoint and history; classify gaps and broker rollover. Verify PR62 diff, prior runs, actual runner budget and archive availability; choose bounded matched SC-01/BO-06 control vs isolated challenger replay, or technical regression if unavailable. Record actual evidence and next executable action. Make current-session deltas and persistent-source readiness mandatory; identify a concrete data ingestion improvement before selecting the replay task.",
     "acceptance": "Fresh scoped read or explicit blocker; verified code/CI/run references; no duplicate job; preregistered test or actual completed result, not a promise."
   },
   "queue": [
@@ -38,6 +38,12 @@
         "feed-and-replay-readiness"
       ],
       "action": "Isolate SC-01 cost, micro and Intrabar entry gates; BO-06 causal retest and gap attribution; report per-arm matched risk/cost, loss distribution and net expectancy."
+    },
+    {
+      "id": "persistent-evidence",
+      "priority": "P0",
+      "status": "pending",
+      "action": "Inventory authorized storage and schemas; design/test append-only receipt timestamps, historical macro vintages, intermarket and private session checkpoint/decision aggregates with retention, dedup, permissions and readback. Source registry is public metadata only."
     },
     {
       "id": "pr59-artifacts",
@@ -53,9 +59,9 @@
     },
     {
       "id": "external-data",
-      "priority": "P1",
+      "priority": "P0",
       "status": "pending",
-      "action": "IM-02 actual alignment; authorized macro actual/consensus, intraday USD/yields, GC basis and exchange volume adapters and evidence quality; fail closed."
+      "action": "IM-02 actual alignment; authorized macro actual/consensus, intraday USD/yields, GC basis and exchange volume adapters and evidence quality; fail closed. Establish versioned source registry and Treasury-only persistent, timestamped, deduplicated evidence ingestion. Verify actual readback; no subscription without approval."
     },
     {
       "id": "all32",
@@ -81,5 +87,17 @@
     "External provider access and licensing not verified.",
     "Authenticated browser verification of History not completed."
   ],
-  "privacy": "Public branch: no account or session identifiers, private quotes/ledger, credentials, or private portfolio metrics."
+  "privacy": "Public branch: no account or session identifiers, private quotes/ledger, credentials, or private portfolio metrics.",
+  "strategy_scope": {
+    "existing_ids_only": true,
+    "count": 32,
+    "new_strategies": false,
+    "optimization_target": "existing IDs; validated revisions for next paper session"
+  },
+  "every_cycle": [
+    "Read fresh running paper session; compare with prior private checkpoint and history; audit all 32 ID deltas and gate reasons; re-rank priorities.",
+    "Advance persistent external and market data coverage; record provenance, source availability and ingestion verification.",
+    "Execute one bounded implementation or test; commit evidence and next action."
+  ],
+  "policy_update": "Live-session feedback and persistent data mandatory in every cycle; fixed 32 existing strategy IDs."
 }
