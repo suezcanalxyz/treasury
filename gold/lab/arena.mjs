@@ -79,9 +79,9 @@ export function advanceArena(state,q){
   if(l.equity<=l.dayStart*(experimental?.97:.99))l.dayHalted=true;
   const dailyBlocked=l.dayHalted===true;
   if(l.position){
-   const closed=state.bars[s.tf].closed,atr=l.position.trailATR&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
+   const closed=state.bars[s.tf].closed,atr=(l.position.trailATR||l.position.dynamicTakeProfit===true)&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
    const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research','paper_optimized'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN});
-   if(x.action==='close')close(l,q,x,costs);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
+   if(x.action==='close')close(l,q,x,costs);else {if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;if(Number.isFinite(x.nextTarget))l.position.activeTarget=x.nextTarget;}
    continue;
   }
   if(needsExternal(s)&&s.externalSilver!==true){l.reason='external_evidence_unavailable';continue;}
@@ -94,12 +94,13 @@ export function advanceArena(state,q){
   if(gap>30000){reject(l,"quote_gap");continue;}
   const higher=s.tf===60?240:60;
   const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
+  if(s.microEntry===true)l.lastSignalDiagnostics={at:q.at,barAt:closedAt,reason:signal.reason,...(signal.diagnostics||{})};
   if(!signal.side){reject(l,signal.reason);continue;}
   const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
   const budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
   const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
   if(oz<.001){reject(l,'virtual_minimum_size');continue;}
-  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
+  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(s.dynamicTakeProfit===true?{dynamicTakeProfit:true,entryATR:signal.entryATR,entryCost:signal.estimatedCostUsdPerOz,activeTarget:signal.targetUsdPerOz}:{}),entrySetup:signal.setup??null,entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
   l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
  }
  state.lastTick=q.at;state.quotes++;return state;

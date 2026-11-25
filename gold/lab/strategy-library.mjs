@@ -1,3 +1,4 @@
+import {microSignal} from './micro-signal.mjs';
 import {knownClosureBetween} from './history-continuity.mjs';
 // Research-only strategy registry. No execution or broker order capability.
 const M=60000;
@@ -121,6 +122,12 @@ function evaluateCore(id,input,priceOnly,definition=null){
  const slippage=context.costs?.slippagePerSide,commission=context.costs?.commissionPerSide;
  if(![slippage,commission].every(v=>Number.isFinite(v)&&v>=0))return no('costs_unverified');
  const cost=ask-bid+2*(slippage+commission);
+ if(priceOnly&&s.microEntry===true){
+  if(s.id==='SC-01'&&!validBars(context.microHigherBars,5,at,60,continuity))return no('micro_m5_unavailable');
+  const higher=s.id==='SC-01'?features(context.microHigherBars):null,m=microSignal(s,bars,x,higher,bid,ask,cost);
+  if(!m.side)return no(m.reason,{regime:x.regime,diagnostics:m.diagnostics});
+  return {side:m.side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,setup:m.kind,diagnostics:m.diagnostics,entryATR:x.atr,stopUsdPerOz:m.stop,targetUsdPerOz:m.target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct,holdMin:effectiveHold},signalAt:at,barAt:x.p.t};
+ }
  if(cost>target*s.risk.maxCostFraction)return no('cost_gate',{regime:x.regime,cost,target});
  if(adaptive&&s.family==='SC'&&(ask-bid)>.2*x.atr)return no('spread_atr_gate',{regime:x.regime});
  let side=0;const p=x.p,hi=Math.max(...x.prior.slice(-12).map(v=>v.h)),lo=Math.min(...x.prior.slice(-12).map(v=>v.l));
@@ -180,7 +187,8 @@ export function evaluateExit(position,quote,context={}){
  const initial=entry-side*stopUsdPerOz,stop=Number.isFinite(armedStop)?(side===1?Math.max(initial,armedStop):Math.min(initial,armedStop)):initial;
  const move=(mark-entry)*side;
  const expired=at-openedAt>=holdMin*M;
- const reason=context.deadlineFirst===true&&context.gap===true?'data_gap':context.deadlineFirst===true&&expired?'time_stop':side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':expired?'time_stop':null;
+ const activeTarget=position.dynamicTakeProfit===true&&Number.isFinite(position.activeTarget)&&position.activeTarget>0?position.activeTarget:targetUsdPerOz;
+ const reason=context.deadlineFirst===true&&context.gap===true?'data_gap':context.deadlineFirst===true&&expired?'time_stop':side*(mark-stop)<=0?'stop':move>=activeTarget?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':expired?'time_stop':null;
  if(reason)return {action:'close',reason:reason==='stop'&&position.protection&&side*(stop-initial)>1e-9?'protected_stop':reason,fill:mark};
  let nextStop=stop;
  // Advance the stop only after the current executable observation has passed exit checks.
@@ -197,5 +205,12 @@ export function evaluateExit(position,quote,context={}){
   const candidate=mark-side*trailATR*context.closedATR;
   nextStop=side===1?Math.max(nextStop,candidate):Math.min(nextStop,candidate);
  }
- return {action:'hold',reason:'position_open',nextStop};
+ let nextTarget=activeTarget;
+ // Reprice target only on a genuinely closed, newly observed bar. Never lower past
+ // the cost-aware floor or increase beyond 1.25x initial target; apply next tick.
+ if(position.dynamicTakeProfit===true&&Number.isFinite(position.entryATR)&&position.entryATR>0&&Number.isFinite(position.entryCost)&&position.entryCost>=0&&Number.isFinite(context.closedATR)&&context.closedATR>0&&context.closedATRKnownAt<=at){
+  const floor=Math.max(.8*targetUsdPerOz,3*position.entryCost),cap=1.25*targetUsdPerOz;
+  if(floor<=cap){const candidate=Math.max(floor,Math.min(cap,targetUsdPerOz*context.closedATR/position.entryATR));nextTarget=move>=.5*R?Math.min(activeTarget,candidate):candidate;}
+ }
+ return {action:'hold',reason:'position_open',nextStop,...(position.dynamicTakeProfit===true?{nextTarget}: {})};
 }
