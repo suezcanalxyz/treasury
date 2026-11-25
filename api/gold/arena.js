@@ -1,3 +1,4 @@
+import {loadDemoHistory,loadDemoHistoryDetail} from '../../gold/lab/demo-history.mjs';
 import {saveResearch} from '../../gold/lab/strategy-research.mjs';
 import {loadSession} from '../../gold/session-view.js';
 import {saveObservation,listObservations,getObservation} from '../../gold/lab/observations.mjs';
@@ -22,6 +23,9 @@ export default async function handler(req,res){
   let payload;
   if(req.method==='GET'){
    const query=new URL(req.url||'/api/gold/arena',ORIGIN).searchParams;
+   if(query.get('view')==='history'){const result=await loadDemoHistory(db,subject,query);await db.query('COMMIT');return send(res,200,{ok:true,...result});}
+   if(query.get('view')==='history_detail'){const result=await loadDemoHistoryDetail(db,subject,query.get('kind'),query.get('id'));await db.query('COMMIT');return result?send(res,200,{ok:true,...result}):send(res,404,{ok:false,error:'Session not found'});}
+
    if(query.has('observation')||query.has('image')||query.has('file')){
     const r=await getObservation(db,query.get('observation')||query.get('image')||query.get('file'));await db.query('COMMIT');
     if(!r)return send(res,404,{ok:false,error:'Observation not found'});
