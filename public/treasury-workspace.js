@@ -77,7 +77,7 @@
     if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "fa19a1e1715721285c98cc798facb677c458179afa7702abe05bd6290818d278") { throw "Installer integrity check failed." }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup
   }`;
-  document.getElementById('copy-install-command')?.addEventListener('click',async()=>{const status=document.getElementById('copy-install-status');try{await navigator.clipboard.writeText(installerCommand);localized(status,'Copied. Paste into Windows PowerShell and press Enter. Setup installs and starts the connector.');}catch{const area=document.createElement('textarea');area.readOnly=true;area.value=installerCommand;delete status.dataset.text;status.replaceChildren(area);area.select();}});
+  for(const id of ['copy-install-command','demo-copy-install-command'])document.getElementById(id)?.addEventListener('click',async()=>{const status=document.getElementById(id==='copy-install-command'?'copy-install-status':'demo-copy-install-status');try{await navigator.clipboard.writeText(installerCommand);localized(status,'Copied. Paste into Windows PowerShell and press Enter. Setup installs and starts the connector.');}catch{const area=document.createElement('textarea');area.readOnly=true;area.value=installerCommand;delete status.dataset.text;status.replaceChildren(area);area.select();}});
   document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.closeDialog)?.close()));
   async function deviceAction(body){const response=await fetch('/api/gold/device',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const result=await response.json();if(!response.ok||!result.ok)throw new Error('Device request failed');return result;}
   const codeButton=document.getElementById('device-pair');
@@ -223,13 +223,13 @@
       put('desk-session-status',current.stopRequested?'Stop requested · awaiting a fresh quote':current.lastTick&&Date.now()-current.lastTick<60000?'Running · paper':'Waiting for fresh market data');
       put('desk-session-legs',current.positions.length+' '+tr('open')+' · '+current.tradeCount+' '+tr('closed'));
     }
-    if(s?.connectionId!==walletSelect?.value)s=null;
+    if(s?.connectionId!==walletSelect?.value||!s?.running)s=null;
     if(!s){
       equityCounter(null);
       window.dispatchEvent(new CustomEvent('treasury:session',{detail:null}));
       for(const id of ['session-top-pnl','session-capital','session-equity','session-realized','session-unrealized'])put(id,'—');
       put('session-pnl-percent','—');put('session-closed-count','0');put('session-open-count','0');put('session-trades-status','No paper session yet');
-      tradeRows('session-open-trades',[],false);tradeRows('session-closed-trades',history||[],true);return;
+      tradeRows('session-open-trades',[],false);tradeRows('session-closed-trades',[],true);return;
     }
     equityCounter(s);
     pnlDisplay('session-top-pnl',s.pnl);pnlDisplay('session-realized',s.realized);pnlDisplay('session-unrealized',s.unrealized);
@@ -239,7 +239,7 @@
     if(s.running){put('planned-session-total',usdSession(s.capital));put('desk-allocated',usdSession(s.capital));put('desk-allocation-status','Active paper capital');}
     put('session-closed-count',String(s.tradeCount));put('session-open-count',String(s.positions.length));
     put('session-trades-status',s.running?(s.stopRequested?'Stopping · waiting for fresh quote':fresh?'Paper · live feed':'Paper · stale marks'):'Last paper session · stopped');
-    groupedTradeRows('session-open-trades',s,history,false);groupedTradeRows('session-closed-trades',s,history,true);
+    groupedTradeRows('session-open-trades',s,[],false);groupedTradeRows('session-closed-trades',s,[],true);
     window.dispatchEvent(new CustomEvent('treasury:session',{detail:s}));
   }
   window.addEventListener('treasury:language',()=>{walletView();void pollWallet();});
