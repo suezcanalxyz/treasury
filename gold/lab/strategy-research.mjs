@@ -34,7 +34,7 @@ export async function saveResearch(db,actor,b){
  let revision=null,definition=null;
  if(id){
   const base=baseDefinition(id);if(!base)throw new RangeError('Unknown strategy');
-  if(base.family==='GOLD'){
+  if(['GOLD','IB'].includes(base.family)){
    revision=b.expectedRevision;
    if(!Number.isInteger(revision)||revision<1)throw new RangeError('Invalid revision');
    if(revision>1){const {rows}=await db.query('SELECT 1 FROM treasury.strategy_library_revision WHERE strategy_id=$1 AND revision=$2',[id,revision]);if(!rows.length)throw new RangeError('Revision not found');}

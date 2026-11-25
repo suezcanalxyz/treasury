@@ -1579,5 +1579,118 @@
       },
       "adaptiveEngine": "adaptive_v1"
     }
+  ],
+  "intrabar": [
+    {
+      "id": "IB-01",
+      "version": 1,
+      "family": "IB",
+      "title": "Intrabar momentum",
+      "tf": 1,
+      "desk": "GLOBAL",
+      "signal": "intrabar",
+      "params": {
+        "setup": "momentum",
+        "sampleMs": 1000,
+        "decisionMs": 5000,
+        "windowMs": 180000,
+        "maxGapMs": 12000,
+        "cooldownMs": 30000,
+        "minObservations": 20,
+        "fastMs": 15000,
+        "mediumMs": 60000,
+        "slowMs": 180000,
+        "minEfficiency": 0.55,
+        "maxSpreadFraction": 0.35,
+        "minStopUsd": 0.5,
+        "stopNoiseMultiple": 3,
+        "minTargetR": 1.6,
+        "maxCostFraction": 0.2
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1,
+        "targetR": 1.6,
+        "holdMin": 5,
+        "maxCostFraction": 0.2
+      },
+      "status": "experimental_paper_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "IB-02",
+      "version": 1,
+      "family": "IB",
+      "title": "Intrabar pullback",
+      "tf": 1,
+      "desk": "GLOBAL",
+      "signal": "intrabar",
+      "params": {
+        "setup": "pullback",
+        "sampleMs": 1000,
+        "decisionMs": 5000,
+        "windowMs": 180000,
+        "maxGapMs": 12000,
+        "cooldownMs": 30000,
+        "minObservations": 20,
+        "fastMs": 15000,
+        "mediumMs": 60000,
+        "slowMs": 180000,
+        "minEfficiency": 0.55,
+        "maxSpreadFraction": 0.35,
+        "minStopUsd": 0.5,
+        "stopNoiseMultiple": 3,
+        "minTargetR": 1.6,
+        "maxCostFraction": 0.2
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1,
+        "targetR": 1.6,
+        "holdMin": 5,
+        "maxCostFraction": 0.2
+      },
+      "status": "experimental_paper_only",
+      "autoEligible": false,
+      "liveEligible": false
+    },
+    {
+      "id": "IB-03",
+      "version": 1,
+      "family": "IB",
+      "title": "Intrabar range rejection",
+      "tf": 1,
+      "desk": "GLOBAL",
+      "signal": "intrabar",
+      "params": {
+        "setup": "rejection",
+        "sampleMs": 1000,
+        "decisionMs": 5000,
+        "windowMs": 180000,
+        "maxGapMs": 12000,
+        "cooldownMs": 30000,
+        "minObservations": 20,
+        "fastMs": 15000,
+        "mediumMs": 60000,
+        "slowMs": 180000,
+        "minEfficiency": 0.55,
+        "maxSpreadFraction": 0.35,
+        "minStopUsd": 0.5,
+        "stopNoiseMultiple": 3,
+        "minTargetR": 1.6,
+        "maxCostFraction": 0.2
+      },
+      "risk": {
+        "riskPct": 0.1,
+        "stopATR": 1,
+        "targetR": 1.6,
+        "holdMin": 5,
+        "maxCostFraction": 0.2
+      },
+      "status": "experimental_paper_only",
+      "autoEligible": false,
+      "liveEligible": false
+    }
   ]
 }

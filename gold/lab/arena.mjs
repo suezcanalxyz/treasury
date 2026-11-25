@@ -1,3 +1,4 @@
+import {ingestIntrabar,intrabarEntry} from './intrabar.mjs';
 import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
@@ -58,6 +59,7 @@ export function advanceArena(state,q){
  if(startup)for(const tf of FRAMES){const last=state.bars[tf].closed.at(-1);if(last&&last.t+tf*MIN<=q.at&&q.at-last.t-tf*MIN<=tf*MIN)boundaries.add(tf);}
  state.pendingHistoryFrames=[];
  const adaptiveMode=state.adaptivePolicy==='adaptive_v1',portfolio=adaptiveMode?adaptivePortfolio(state,q,costs):null;
+ if(adaptiveMode&&state.legs.some(l=>l.definition?.signal==='intrabar'))ingestIntrabar(state,q);
  for(const l of state.legs){
   const s=l.definition||BY_ID.get(l.id);if(!s)throw new Error('Unknown persisted variant');
   l.capital=state.capital;
@@ -90,12 +92,12 @@ export function advanceArena(state,q){
   if(l.halted||dailyBlocked||(l.dailyCount>=5&&!experimental)){l.reason='risk_limit';continue;}
   const externalSignal=s.externalSilver===true?silverEvidence(state.bars[15].closed,state.externalSilverBars,q.at):null;
   if(s.externalSilver===true&&!externalSignal){l.reason='external_evidence_unavailable';continue;}
-  if(!boundaries.has(s.tf)&&!externalSignal)continue;
-  const closedAt=state.bars[s.tf].closed.at(-1)?.t;if(!Number.isFinite(closedAt)||closedAt===l.lastEvaluatedBar)continue;
-  l.lastEvaluatedBar=closedAt;
+  const intra=s.signal==='intrabar';
+  if(intra){if(!adaptiveMode){reject(l,'intrabar_requires_adaptive_risk');continue;}if(!analyticalOpen(q.at)||!analyticalOpen(q.at+s.risk.holdMin*MIN)){reject(l,'analytical_hours');continue;}if(l.lastIntrabarAt&&q.at-l.lastIntrabarAt<s.params.decisionMs)continue;l.lastIntrabarAt=q.at;if(l.recent[0]&&q.at-l.recent[0].closedAt<s.params.cooldownMs){reject(l,'intrabar_cooldown');continue;}}
+  else{if(!boundaries.has(s.tf)&&!externalSignal)continue;const closedAt=state.bars[s.tf].closed.at(-1)?.t;if(!Number.isFinite(closedAt)||closedAt===l.lastEvaluatedBar)continue;l.lastEvaluatedBar=closedAt;}
   if(gap>30000){reject(l,"quote_gap");continue;}
   const higher=s.tf===60?240:60;
-  const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
+  const signal=intra?intrabarEntry(s,state.intrabarQuotes??[],q,costs):evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
   if(adaptiveMode)l.lastSignalDiagnostics={at:q.at,reason:signal.reason,regime:signal.regime??null,...(signal.diagnostics||{})};
   if(!signal.side){reject(l,signal.reason);continue;}
   const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
