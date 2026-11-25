@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "revision": 0,
+  "status": "ready",
+  "base_master": "40ff2115f563eb2eef6cd02e6b1b98c3a72ce796",
+  "protocol": "docs/automation/TREASURY_HANDOFF_PROTOCOL.md",
+  "last_cycle": null,
+  "active_claim": null,
+  "release_target": "next paper session; only validated and human-approved strategy changes",
+  "references": {
+    "history_pr": 64,
+    "history_deploy": "https://vercel.com/suezcanalxyz/treasury/gzoeqYrs2v7PaTo4bat8wsb8ptoc",
+    "audit_pr": 62,
+    "audit_head": "364272829221a49d1ee4fbf9e66845503cc004e3",
+    "audit_ci": [
+      45710606605,
+      45710606620
+    ],
+    "structure_pr": 59,
+    "structure_run": 45662173717
+  },
+  "completed": [
+    "history-merge-and-production-status",
+    "audit-pr62-technical-ci"
+  ],
+  "next_action": {
+    "id": "feed-and-replay-readiness",
+    "priority": "P0",
+    "description": "Read current scoped feed/checkpoint and history; classify gaps and broker rollover. Verify PR62 diff, prior runs, actual runner budget and archive availability; choose bounded matched SC-01/BO-06 control vs isolated challenger replay, or technical regression if unavailable. Record actual evidence and next executable action.",
+    "acceptance": "Fresh scoped read or explicit blocker; verified code/CI/run references; no duplicate job; preregistered test or actual completed result, not a promise."
+  },
+  "queue": [
+    {
+      "id": "sc01-bo06",
+      "priority": "P0",
+      "status": "pending",
+      "depends_on": [
+        "feed-and-replay-readiness"
+      ],
+      "action": "Isolate SC-01 cost, micro and Intrabar entry gates; BO-06 causal retest and gap attribution; report per-arm matched risk/cost, loss distribution and net expectancy."
+    },
+    {
+      "id": "pr59-artifacts",
+      "priority": "P1",
+      "status": "pending",
+      "action": "Verify all eight artifacts and aggregate per ID/arm; do not repeat negative global tuning."
+    },
+    {
+      "id": "intrabar",
+      "priority": "P1",
+      "status": "pending",
+      "action": "IB-01 gate diagnostics; IB-02/03 independent or prospective tests, cadence sensitivity and stress."
+    },
+    {
+      "id": "external-data",
+      "priority": "P1",
+      "status": "pending",
+      "action": "IM-02 actual alignment; authorized macro actual/consensus, intraday USD/yields, GC basis and exchange volume adapters and evidence quality; fail closed."
+    },
+    {
+      "id": "all32",
+      "priority": "P1",
+      "status": "pending",
+      "action": "Individualized gate and parameter matrix for every ID, matched control, isolated entry/exit/size, no risk increase."
+    },
+    {
+      "id": "history-memory",
+      "priority": "P2",
+      "status": "pending",
+      "action": "Authenticated History verification, scoped data completeness, persistent private research memory or explicit blocker."
+    },
+    {
+      "id": "release-review",
+      "priority": "P2",
+      "status": "pending",
+      "action": "Verify candidate technical and financial gates, CI, user approval and deploy status; no automatic promotion."
+    }
+  ],
+  "blockers": [
+    "Financial validation of PR62 not yet established; historical research workflow skipped.",
+    "External provider access and licensing not verified.",
+    "Authenticated browser verification of History not completed."
+  ],
+  "privacy": "Public branch: no account or session identifiers, private quotes/ledger, credentials, or private portfolio metrics."
+}
