@@ -68,6 +68,14 @@ export function features(bars){
  return {p,prior,atr,baseATR,fast,slow,prevFast,rsi,avg,std,up,regime:atr<=0?'invalid':atr>2.5*baseATR?'shock':trend?(up?'trend_up':'trend_down'):range?'range':'mixed'};
 }
 const trendSide=x=>x.regime==='trend_up'?1:x.regime==='trend_down'?-1:0;
+export function microTrendConfirmation(bars,side){
+ if(!Array.isArray(bars)||bars.length<60||![1,-1].includes(side))return false;
+ const c=bars.map(b=>b.c),p=bars.at(-1),prev=bars.at(-2),x=features(bars);
+ const e9=ema(c,9),e21=ema(c,21),prior9=ema(c.slice(0,-1),9);
+ const macd=c.map((_,i)=>ema(c.slice(0,i+1),12)-ema(c.slice(0,i+1),26)),hist=macd.at(-1)-ema(macd,9);
+ const span=p.h-p.l;
+ return span>0&&span<=2*x.atr&&side*(e9-e21)>0&&side*(e9-prior9)>0&&side*hist>0&&side*(p.c-p.o)>0&&side*(p.c-prev.c)>0&&Math.abs(p.c-p.o)/span>=.45&&(side===1?x.rsi>=52&&x.rsi<=72:x.rsi>=28&&x.rsi<=48);
+}
 const pull=x=>trendSide(x)===1&&x.p.l<=x.prevFast&&x.p.c>x.prevFast&&x.p.c>x.p.o?1:trendSide(x)===-1&&x.p.h>=x.prevFast&&x.p.c<x.prevFast&&x.p.c<x.p.o?-1:0;
 const evidence=(v,at,maxAge)=>v&&Number.isFinite(v.observedAt)&&Number.isFinite(v.knownAt)&&v.observedAt<=v.knownAt&&v.knownAt<=at&&at-v.observedAt<=maxAge&&v.verified===true;
 export function evaluate(id,input){return evaluateCore(id,input,false);}
@@ -91,11 +99,17 @@ function evaluateCore(id,input,priceOnly,definition=null){
  const continuity=priceOnly&&context.historyCalendar===true;
  if(!validBars(bars,s.tf,at,60,continuity))return no('warmup_or_bar_gap');
  const x=features(bars);if(x.regime==='shock'||x.regime==='invalid')return no('volatility_shock',{regime:x.regime});
- const stop=Math.max(.5,s.risk.stopATR*x.atr),target=stop*s.risk.targetR;
+ const stop=Math.max(.5,s.risk.stopATR*x.atr);
+ const adaptive=priceOnly&&s.profile==='paper_v2';
+ const multiplier=adaptive?(x.regime==='range'?.8:x.regime==='mixed'?.9:['trend_up','trend_down'].includes(x.regime)&&['TR','SW','BO'].includes(s.family)?1.2:1):1;
+ const volatility=x.baseATR>0?x.atr/x.baseATR:Infinity;
+ const riskPct=adaptive&&!s.fixedRisk?s.risk.riskPct*(volatility>1.8?.5:volatility>1.3?.75:x.regime==='range'?.7:x.regime==='mixed'?.8:1):s.risk.riskPct;
+ const target=stop*s.risk.targetR*multiplier;
  const slippage=context.costs?.slippagePerSide,commission=context.costs?.commissionPerSide;
  if(![slippage,commission].every(v=>Number.isFinite(v)&&v>=0))return no('costs_unverified');
  const cost=ask-bid+2*(slippage+commission);
  if(cost>target*s.risk.maxCostFraction)return no('cost_gate',{regime:x.regime,cost,target});
+ if(adaptive&&s.family==='SC'&&(ask-bid)>.2*x.atr)return no('spread_atr_gate',{regime:x.regime});
  let side=0;const p=x.p,hi=Math.max(...x.prior.slice(-12).map(v=>v.h)),lo=Math.min(...x.prior.slice(-12).map(v=>v.l));
  switch(s.signal){
  case 'pullback':side=pull(x);break;
@@ -105,14 +119,15 @@ function evaluateCore(id,input,priceOnly,definition=null){
  case 'bollinger':if(x.regime==='range'&&x.std>0){side=p.l<x.avg-2*x.std&&p.c>x.avg-2*x.std&&p.c<x.avg?1:p.h>x.avg+2*x.std&&p.c<x.avg+2*x.std&&p.c>x.avg?-1:0;}break;
  case 'rsi':if(x.regime==='range'){const prev=features(bars.slice(0,-1));side=prev.rsi<s.params.low&&x.rsi>=s.params.low?1:prev.rsi>s.params.high&&x.rsi<=s.params.high?-1:0;}break;
  case 'failed':if(x.regime==='range'){side=p.l<lo&&p.c>lo+.1*x.atr?1:p.h>hi&&p.c<hi-.1*x.atr?-1:0;if(s.params.side&&side!==s.params.side)side=0;}break;
- case 'compression':if(hi-lo<4*x.atr)side=p.c>hi+.1*x.atr?1:p.c<lo-.1*x.atr?-1:0;break;
+ case 'compression':if(adaptive){const prior=x.prior.slice(-13,-1),h=Math.max(...prior.map(b=>b.h)),l=Math.min(...prior.map(b=>b.l)),prev=x.prior.at(-1);if(h-l<4*x.atr){side=prev.c>h+.1*x.atr&&p.l<=h+.25*x.atr&&p.c>h+.1*x.atr&&trendSide(x)===1?1:prev.c<l-.1*x.atr&&p.h>=l-.25*x.atr&&p.c<l-.1*x.atr&&trendSide(x)===-1?-1:0;}}else if(hi-lo<4*x.atr)side=p.c>hi+.1*x.atr?1:p.c<lo-.1*x.atr?-1:0;break;
  case 'donchian':side=trendSide(x)===1&&p.c>Math.max(...x.prior.map(v=>v.h))?1:trendSide(x)===-1&&p.c<Math.min(...x.prior.map(v=>v.l))?-1:0;break;
  case 'orb':{
   const d=DESKS[s.desk],t=local(at,d.zone),count=s.params.openingMin/s.tf;
   const opening=bars.filter(b=>{const v=local(b.t,d.zone);return v.date===t.date&&v.minute>=d.start&&v.minute<d.start+s.params.openingMin;});
+  if(adaptive&&(t.minute<d.start+s.params.openingMin||t.minute>d.start+s.params.openingMin+90))return no('outside_opening_window');
   if(t.minute<d.start+s.params.openingMin||t.minute>d.start+s.params.openingMin+90||opening.length!==count||opening.some((b,i)=>local(b.t,d.zone).minute!==d.start+i*s.tf))return no('opening_range_unavailable');
   const h=Math.max(...opening.map(b=>b.h)),l=Math.min(...opening.map(b=>b.l));
-  const prev=x.prior.at(-1);side=p.c>h+.1*x.atr&&prev.c<=h+.1*x.atr?1:p.c<l-.1*x.atr&&prev.c>=l-.1*x.atr?-1:0;break;}
+  const prev=x.prior.at(-1);side=adaptive?(prev.c>h+.1*x.atr&&p.l<=h+.25*x.atr&&p.c>h+.1*x.atr&&trendSide(x)===1?1:prev.c<l-.1*x.atr&&p.h>=l-.25*x.atr&&p.c<l-.1*x.atr&&trendSide(x)===-1?-1:0):(p.c>h+.1*x.atr&&prev.c<=h+.1*x.atr?1:p.c<l-.1*x.atr&&prev.c>=l-.1*x.atr?-1:0);break;}
  case 'vwap':{
   const v=context.futuresVWAP;if(!evidence(v,at,5*M)||v.sourceType!=='exchange_traded_volume'||!Number.isFinite(v.value)||!Number.isFinite(v.basis)||v.basisVerified!==true)return no('futures_vwap_unavailable');
   const anchor=v.value-v.basis;if(x.regime==='range')side=p.l<anchor-1.5*x.atr&&p.c>anchor-1.5*x.atr?1:p.h>anchor+1.5*x.atr&&p.c<anchor+1.5*x.atr?-1:0;break;}
@@ -124,7 +139,12 @@ function evaluateCore(id,input,priceOnly,definition=null){
   side=trendSide(x);if(Math.sign(z.primaryReturn)!==side||Math.sign(z.confirmation)!==side)side=0;break;}
  }
  if(!side)return no('no_setup',{regime:x.regime});
- return {side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,stopUsdPerOz:stop,targetUsdPerOz:target,estimatedCostUsdPerOz:cost,risk:s.risk,signalAt:at,barAt:p.t};
+ if(adaptive&&s.id==='SC-01'){
+  if(!validBars(context.microHigherBars,5,at,60,continuity))return no('micro_m5_unavailable');
+  if(!microTrendConfirmation(bars,side)||trendSide(features(context.microHigherBars))!==side)return no('micro_trend_unconfirmed',{regime:x.regime});
+ }
+ if(adaptive&&s.family==='SC'&&s.id!=='SC-01'&&Math.abs(p.c-p.o)<.35*(p.h-p.l))return no('micro_reentry_unconfirmed',{regime:x.regime});
+ return {side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,stopUsdPerOz:stop,targetUsdPerOz:target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct},signalAt:at,barAt:p.t};
 }
 // Hypothetical conservative quantity, rounded down. Margin and broker lot constraints must be provided.
 export function sizeResearch({equity,riskPct,stopUsdPerOz,costUsdPerOz,price,contractOz,minLots,stepLots,maxLots,availableMargin,marginPerLot,aggregateRiskRemaining}){
@@ -145,12 +165,14 @@ export function evaluateExit(position,quote,context={}){
  const mark=side===1?bid-slippagePerSide:ask+slippagePerSide;
  const initial=entry-side*stopUsdPerOz,stop=Number.isFinite(armedStop)?(side===1?Math.max(initial,armedStop):Math.min(initial,armedStop)):initial;
  const move=(mark-entry)*side;
- const reason=side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':at-openedAt>=holdMin*M?'time_stop':null;
+ const expired=at-openedAt>=holdMin*M;
+ const reason=context.deadlineFirst===true&&context.gap===true?'data_gap':context.deadlineFirst===true&&expired?'time_stop':side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':expired?'time_stop':null;
  if(reason)return {action:'close',reason,fill:mark};
  let nextStop=stop;
+ if(context.deadlineFirst===true&&Number.isFinite(context.commissionPerSide)&&context.commissionPerSide>=0&&move>=stopUsdPerOz){const be=entry+side*2*context.commissionPerSide;nextStop=side===1?Math.max(nextStop,be):Math.min(nextStop,be);}
  if(Number.isFinite(trailATR)&&trailATR>0&&Number.isFinite(context.closedATR)&&context.closedATR>0&&context.closedATRKnownAt<=at&&move>=stopUsdPerOz){
   const candidate=mark-side*trailATR*context.closedATR;
-  nextStop=side===1?Math.max(stop,candidate):Math.min(stop,candidate);
+  nextStop=side===1?Math.max(nextStop,candidate):Math.min(nextStop,candidate);
  }
  return {action:'hold',reason:'position_open',nextStop};
 }

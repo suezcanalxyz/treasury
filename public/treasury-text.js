@@ -1,5 +1,9 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"V2 matched risk · paper only":"V2 بنفس المخاطر · تجربة فقط",
+"Baseline / reviewed":"النسخة الأصلية / المراجعة",
+"V2 higher risk · experimental only":"V2 مخاطر أعلى · تجربة فقط",
+"Paper profile":"نوع التجربة",
 "Session monitor":"متابعة التجربة",
 "Waiting for first fresh quote":"نستنّاو أول سعر جديد",
 "Position open":"صفقة مفتوحة",

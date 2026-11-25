@@ -2,23 +2,27 @@
 import {createReadStream,readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {createGunzip} from 'node:zlib';import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';import {resolve,dirname,basename} from 'node:path';
+import {CHALLENGERS,MATCHED_CHALLENGERS} from './challengers-v2.mjs';
 import {STRATEGIES} from './strategy-library.mjs';import {advanceArena,createArena,arenaSummary} from './arena.mjs';
 const args=process.argv.slice(2),opt=k=>args[args.indexOf(k)+1];
 const manifest=opt('--manifest'),out=opt('--out'),from=Date.parse(opt('--from')),split=Date.parse(opt('--split')),to=Date.parse(opt('--to'));
 if(!manifest||!out||![from,split,to].every(Number.isFinite)||!(from<split&&split<to))throw Error('Usage: --manifest path --out path --from ISO --split ISO --to ISO');
 const raw=readFileSync(manifest),m=JSON.parse(raw),sha=x=>createHash('sha256').update(x).digest('hex');
 if(m.schema!==2||m.source!=='dukascopy_third_party_archive'||m.symbol!=='XAUUSD'||from<Date.parse(m.fromUtc)||to>Date.parse(m.toUtc))throw Error('Invalid manifest');
-const warmFrom=from-10*86400000,files=m.files.filter(f=>Date.parse(f.date_to_exclusive)>warmFrom&&Date.parse(f.date_from)<to);
+const warmFrom=from-21*86400000,files=m.files.filter(f=>Date.parse(f.date_to_exclusive)>warmFrom&&Date.parse(f.date_from)<to);
 if(!files.length||files.some(f=>f.status!=='ok'||basename(f.path)!==f.path||!/^[a-f0-9]{64}$/.test(f.sha256)))throw Error('Incomplete archive');
 for(let i=1;i<files.length;i++)if(files[i-1].date_to_exclusive!==files[i].date_from)throw Error('Noncontiguous files');
+if(args.includes('--v2')&&args.includes('--v2-matched'))throw Error('Choose a single variant');
+const variant=args.includes('--v2-matched')?'v2_matched':args.includes('--v2')?'v2':'baseline';
+const definitions=variant==='v2'?CHALLENGERS:variant==='v2_matched'?MATCHED_CHALLENGERS:null;
 const ids=STRATEGIES.map(x=>x.id),capital=100,periods=[];let state=null,phase=-1,ticks=0,evalTicks=0,last=null;
 function transition(at,next){
  if(state&&phase>=0)periods.push({phase:phase===0?'development':'later',from:phase===0?from:split,to:phase===0?split:to,summary:arenaSummary(state)});
  const seed=state?Object.fromEntries(Object.entries(state.bars).map(([k,b])=>[k,b.closed])):{};
- state=createArena({ids,capital,at,seed});state.barBasis='archive_bid';state.mode='historical_price_only';
+ state=createArena({ids,capital,at,seed,definitions});if(variant==='v2')state.researchUnlimitedTrades=true;if(variant==='v2_matched')state.researchMatchedRisk=true;state.barBasis='archive_bid';state.mode='historical_price_only';
  if(next<0)state.legs=[];phase=next;
 }
-console.log('PREDECLARED',JSON.stringify({from,split,to,capital,ids,source:m.source,manifestSha256:sha(raw)}));
+console.log('PREDECLARED',JSON.stringify({variant,from,split,to,capital,ids,source:m.source,manifestSha256:sha(raw)}));
 for(const f of files){
  const input=createReadStream(resolve(dirname(manifest),f.path)),h=createHash('sha256');input.on('data',b=>h.update(b));let n=0,header=false;
  for await(const line of createInterface({input:input.pipe(createGunzip()),crlfDelay:Infinity})){
@@ -35,6 +39,6 @@ for(const f of files){
  console.log('FILE',f.path,n);
 }
 if(!state||phase!==1)throw Error('Missing later period');transition(to,2);
-const report={schema:1,kind:'arena_replay',validation:'internal_exploratory_only',source:m.source,sourceCommit:m.sourceCommit,manifestSha256:sha(raw),ticks,evalTicks,from,split,to,capital,periods,warnings:['Independent archive, not broker verified','No independent out-of-sample: dates already explored','No verified macro/market calendar; seven external strategies blocked','Virtual fractional unlevered size; not broker-lot simulation','Open marks retained at segment boundaries; no artificial fills','No Auto or live approval']};
+const report={schema:1,kind:'arena_replay',variant,riskPolicy:variant==='v2'?'exploratory_1pct_relaxed_limits':'original_per_strategy_risk_and_limits',validation:'internal_exploratory_only',source:m.source,sourceCommit:m.sourceCommit,manifestSha256:sha(raw),ticks,evalTicks,from,split,to,capital,periods,warnings:['Independent archive, not broker verified','No independent out-of-sample: dates already explored','No verified macro/market calendar; seven external strategies blocked','Virtual fractional unlevered size; not broker-lot simulation','Open marks retained at segment boundaries; no artificial fills','No Auto or live approval']};
 writeFileSync(out+'.tmp',JSON.stringify(report));renameSync(out+'.tmp',out);
 for(const p of periods){const r=p.summary;console.log('PERIOD',p.phase,'trades',r.trades,'equity',r.equity,'open',r.open,'quotes',r.quotes);console.log('LEADERS',JSON.stringify(r.rows.filter(x=>x.trades>0).sort((a,b)=>b.returnPct-a.returnPct).slice(0,6).map(x=>({id:x.id,trades:x.trades,returnPct:x.returnPct,profitFactor:x.profitFactor,winRate:x.winRate,maxDD:x.maxDD}))));}

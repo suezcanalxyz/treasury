@@ -1,3 +1,4 @@
+import {CHALLENGERS} from './challengers-v2.mjs';
 import {STRATEGIES,DESKS} from './strategy-library.mjs';
 import {GOLD_CANDIDATES,candidateConfig} from './paper-basket.js';
 export const LIBRARY=Object.freeze([...STRATEGIES,...GOLD_CANDIDATES.map(c=>{const x=candidateConfig(c.id);return Object.freeze({id:c.id,version:1,family:'GOLD',title:c.title,tf:15,desk:'GLOBAL',sessionLabel:'London + New York',signal:'legacy_gold',params:{signalMode:c.signalMode,lookback:c.lookback},risk:{riskPct:x.riskPct,stopATR:x.atrMultiple,targetR:x.targetR,holdMin:x.maxHoldMinutes,maxCostFraction:x.maxSpreadFraction},status:'research_only',autoEligible:false,liveEligible:false});})]);
@@ -6,23 +7,25 @@ export const baseDefinition=id=>bases.get(id);
 const text=(v,max)=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw new RangeError('Missing or invalid review text');return v.trim();};
 export function revisedDefinition(id,revision,input){
  const base=bases.get(id);if(!base||!Number.isInteger(revision)||revision<2)throw new RangeError('Unknown strategy or revision');
- const risk={...base.risk};const ranges={riskPct:[.01,.5],stopATR:[.5,3],targetR:[.5,4],holdMin:[1,720],maxCostFraction:[.01,.2]};
+ const v2=input?.profile==='paper_v2'&&base.family!=='GOLD';
+ const template=v2?CHALLENGERS.find(s=>s.id===id):base;
+ const risk={...template.risk};const ranges={riskPct:[.01,v2?1:.5],stopATR:[.5,3],targetR:[.5,4],holdMin:[1,720],maxCostFraction:[.01,.2]};
  if(!input||typeof input!=='object'||!input.risk||typeof input.risk!=='object')throw new RangeError('Invalid revision');
  for(const [k,[lo,hi]] of Object.entries(ranges)){const v=input.risk[k];if(typeof v!=='number'||!Number.isFinite(v)||v<lo||v>hi||k==='holdMin'&&!Number.isInteger(v))throw new RangeError(k);risk[k]=v;}
  const desk=String(input.desk||base.desk);
  if(!Object.hasOwn(DESKS,desk)||base.signal==='orb'&&desk!==base.desk||base.family==='GOLD'&&desk!==base.desk)throw new RangeError('Desk incompatible with strategy');
  if(base.family==='GOLD')candidateConfig(id,{riskPct:risk.riskPct,atrMultiple:risk.stopATR,targetR:risk.targetR,maxHoldMinutes:risk.holdMin,maxSpreadFraction:risk.maxCostFraction});
- return {...base,version:revision,title:text(input.title,100),desk,risk,thesis:text(input.thesis,4000),entryNotes:String(input.entryNotes||'').trim().slice(0,4000),exitNotes:String(input.exitNotes||'').trim().slice(0,4000),status:'research_only',autoEligible:false,liveEligible:false};
+ return {...template,version:revision,title:text(input.title,100),desk,risk,thesis:text(input.thesis,4000),entryNotes:String(input.entryNotes||'').trim().slice(0,4000),exitNotes:String(input.exitNotes||'').trim().slice(0,4000),status:'research_only',autoEligible:false,liveEligible:false};
 }
 export async function listLibrary(db){
  const {rows}=await db.query("SELECT r.*,v.kind decision FROM treasury.strategy_library_revision r LEFT JOIN treasury.strategy_library_review v ON v.strategy_id=r.strategy_id AND v.revision=r.revision AND v.kind IN ('approve_demo','request_changes') ORDER BY r.strategy_id,r.revision DESC");
- return LIBRARY.map(base=>{const revisions=rows.filter(r=>r.strategy_id===base.id);const approved=revisions.find(r=>r.decision==='approve_demo');return {...base,archived:base.family==='GOLD',definition:approved?.definition||base,head:revisions[0]?.revision||1,activeRevision:approved?.revision||1,headStatus:revisions[0]?(revisions[0].decision||'pending_review'):'baseline',pending:revisions[0]&&!revisions[0].decision?revisions[0].revision:null};});
+ return LIBRARY.map(base=>{const revisions=rows.filter(r=>r.strategy_id===base.id);const approved=revisions.find(r=>r.decision==='approve_demo'&&r.definition?.profile!=='paper_v2');const approvedV2=revisions.find(r=>r.decision==='approve_demo'&&r.definition?.profile==='paper_v2');return {...base,paperV2:approvedV2?.definition||CHALLENGERS.find(s=>s.id===base.id)||null,paperV2Revision:approvedV2?.revision??null,archived:base.family==='GOLD',definition:approved?.definition||base,head:revisions[0]?.revision||1,activeRevision:approved?.revision||1,headStatus:revisions[0]?(revisions[0].decision||'pending_review'):'baseline',pending:revisions[0]&&!revisions[0].decision?revisions[0].revision:null};});
 }
 export async function libraryDetail(db,id,actor){
  const base=bases.get(id);if(!base)throw new RangeError('Unknown strategy');
  const {rows:revisions}=await db.query('SELECT revision,author_subject,definition,rationale,created_at FROM treasury.strategy_library_revision WHERE strategy_id=$1 ORDER BY revision DESC LIMIT 100',[id]);
  const {rows:reviews}=await db.query('SELECT revision,author_subject,kind,content,created_at FROM treasury.strategy_library_review WHERE strategy_id=$1 ORDER BY created_at DESC LIMIT 200',[id]);
- return {base,revisions:revisions.map(r=>({...r,own:r.author_subject===actor})),reviews:reviews.map(r=>({...r,own:r.author_subject===actor}))};
+ return {base,paperV2:CHALLENGERS.find(s=>s.id===id)||null,revisions:revisions.map(r=>({...r,own:r.author_subject===actor})),reviews:reviews.map(r=>({...r,own:r.author_subject===actor}))};
 }
 export async function saveLibraryRevision(db,actor,b){
  const id=b.strategyId;if(bases.get(id)?.family==='GOLD')throw new RangeError('Archived strategy');if(!bases.has(id)||!Number.isInteger(b.expectedRevision)||b.expectedRevision<1)throw new RangeError('Invalid revision');
@@ -42,7 +45,7 @@ export async function reviewLibrary(db,actor,b){
  if(kind!=='note'){const {rows:[r]}=await db.query("SELECT kind FROM treasury.strategy_library_review WHERE strategy_id=$1 AND revision=$2 AND kind IN ('approve_demo','request_changes')",[id,rev]);if(r)throw new RangeError('Review already decided; create a new revision');}
  await db.query('INSERT INTO treasury.strategy_library_review(strategy_id,revision,author_subject,kind,content) VALUES($1,$2,$3,$4,$5)',[id,rev,actor,kind,text(b.content,4000)]);
 }
-export async function resolveSelection(db,ids){
+export async function resolveSelection(db,ids,variant='baseline'){
  if(!Array.isArray(ids)||!ids.length||ids.length>LIBRARY.length||new Set(ids).size!==ids.length||ids.some(id=>!bases.has(id)))throw new RangeError('Select one or more valid strategies');
- const lib=await listLibrary(db),m=new Map(lib.map(x=>[x.id,x.definition]));return ids.map(id=>m.get(id));
+ const lib=await listLibrary(db),m=new Map(lib.map(x=>[x.id,variant==='paper_v2'?x.paperV2:variant==='paper_v2_matched'?(x.paperV2?{...x.paperV2,fixedRisk:true,risk:{...x.paperV2.risk,riskPct:x.definition.risk.riskPct},autoEligible:false,liveEligible:false}:null):x.definition]));const definitions=ids.map(id=>m.get(id));if(definitions.some(d=>!d))throw new RangeError('Strategy unavailable in selected profile');return definitions;
 }
