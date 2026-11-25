@@ -1,5 +1,16 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Prepare demo data in a second PowerShell window. Keep the paired connector running.":"حضّر بيانات التجربة في نافذة PowerShell ثانية. خلّي الربط يخدم.",
+"Copy demo prompt":"انسخ أمر تحضير التجربة",
+"Waiting for data detection":"نستنّاو التثبّت من البيانات",
+"Detected · demo ready":"تم التثبّت · التجربة جاهزة",
+"Waiting for verified market history":"نستنّاو تاريخ السوق الموثّق",
+"data-ready strategies":"استراتيجيات بياناتها جاهزة",
+"Detected":"تم التثبّت",
+"Waiting for aligned candles":"نستنّاو شموع متزامنة",
+"Waiting for source":"نستنّاو المصدر",
+"external strategies waiting":"استراتيجيات تستنّى مصادر خارجية",
+"Copied. Open a second PowerShell window, paste and press Enter.":"تم النسخ. افتح نافذة PowerShell ثانية، الصق واضغط Enter.",
 "Optimized · experimental paper":"محسّن · تجربة فقط",
 "Optimized is an experimental paper snapshot with early profit protection. Profitability is unverified. Seven strategies require external evidence.":"نسخة تجريبية محسّنة لحماية الأرباح مبكرا. الربحية مازالت موش مثبتة. سبعة استراتيجيات تستحق بيانات خارجية.",
 "Previous paper profile · saved session unchanged":"النسخة السابقة · الجلسة المحفوظة ما تبدلتش",

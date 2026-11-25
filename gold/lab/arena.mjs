@@ -1,3 +1,4 @@
+import {silverEvidence} from './external-evidence.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
 import {STRATEGIES,evaluatePriceOnly,evaluateExit,features} from './strategy-library.mjs';
 import {LIBRARY} from './library-review.mjs';
@@ -83,14 +84,16 @@ export function advanceArena(state,q){
    if(x.action==='close')close(l,q,x,costs);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
    continue;
   }
-  if(needsExternal(s)){l.reason='external_evidence_unavailable';continue;}
+  if(needsExternal(s)&&s.externalSilver!==true){l.reason='external_evidence_unavailable';continue;}
   if(l.halted||dailyBlocked||(l.dailyCount>=5&&!experimental)){l.reason='risk_limit';continue;}
-  if(!boundaries.has(s.tf))continue;
+  const externalSignal=s.externalSilver===true?silverEvidence(state.bars[15].closed,state.externalSilverBars,q.at):null;
+  if(s.externalSilver===true&&!externalSignal){l.reason='external_evidence_unavailable';continue;}
+  if(!boundaries.has(s.tf)&&!externalSignal)continue;
   const closedAt=state.bars[s.tf].closed.at(-1)?.t;if(!Number.isFinite(closedAt)||closedAt===l.lastEvaluatedBar)continue;
   l.lastEvaluatedBar=closedAt;
   if(gap>30000){reject(l,"quote_gap");continue;}
   const higher=s.tf===60?240:60;
-  const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,historyCalendar:state.historyPolicy?.calendar===true},riskState:{allowed:true}},s);
+  const signal=evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
   if(!signal.side){reject(l,signal.reason);continue;}
   const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
   const budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
@@ -140,6 +143,7 @@ export function brokerSeed(rows,at,calendar=false){
 }
 
 export function refreshArenaHistory(state,history,at){
+ state.externalSilverBars=history.clock?(history.silver??[]):[];
  if(!history.clock){
   if(!state.historyPolicy){for(const tf of FRAMES)state.bars[tf].closed=state.bars[tf].closed.filter(b=>b.t>=state.startedAt);state.historyPolicy={version:2,calendar:false,clock:null,refreshedAt:at};}
   else state.historyPolicy={...state.historyPolicy,calendar:false,refreshedAt:at};
