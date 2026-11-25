@@ -12,7 +12,7 @@ export async function startArena(db,subject,input){
  if(!UUID.test(connectionId||'')||!Number.isFinite(capital)||capital<100||capital>10000||Math.round(capital*100)/100!==capital)throw new RangeError('Select a demo feed and $100–10,000 per strategy');
  const ids=input.ids??arenaSelection(family,desk,strategy).map(x=>x.id);
  const variant=input.variant??'baseline';
- if(!['baseline','paper_v2','paper_v2_matched'].includes(variant))throw new RangeError('Unknown paper variant');
+ if(!['baseline','paper_v2','paper_v2_matched','paper_v3_research'].includes(variant))throw new RangeError('Unknown paper variant');
  const definitions=await resolveSelection(db,ids,variant);
  if(definitions.some(s=>s.family==="GOLD"))throw new RangeError("Original GOLD strategies are archived; select current research strategies");
  const {rows:[wallet]}=await db.query("SELECT c.id,q.tick_at,c.broker_server,now() AS start_at FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject LEFT JOIN treasury.account_quote q ON q.connection_id=c.id AND q.device_id=d.id WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL",[connectionId,subject]);
@@ -20,7 +20,7 @@ export async function startArena(db,subject,input){
  const {rows:classic}=await db.query('SELECT id FROM treasury.treasury_demo WHERE author_subject=$1 AND stopped_at IS NULL LIMIT 1',[subject]);if(classic.length)throw new RangeError('Stop the existing classic demo first');
  const at=Date.parse(wallet.start_at);
  const history=await loadCalibratedHistory(db,connectionId,at,wallet.broker_server);
- const state=createArena({ids,capital,at,definitions});if(variant==='paper_v2'){state.mode='paper_v2_exploratory';state.researchUnlimitedTrades=true;}else if(variant==='paper_v2_matched'){state.mode='paper_v2_matched';state.researchMatchedRisk=true;}refreshArenaHistory(state,history,at);
+ const state=createArena({ids,capital,at,definitions});if(variant==='paper_v2'){state.mode='paper_v2_exploratory';state.researchUnlimitedTrades=true;}else if(variant==='paper_v2_matched'){state.mode='paper_v2_matched';state.researchMatchedRisk=true;}else if(variant==='paper_v3_research'){state.mode='paper_v3_research';state.researchMatchedRisk=true;}refreshArenaHistory(state,history,at);
  const {rows:[row]}=await db.query("INSERT INTO treasury.gold_arena(author_subject,connection_id,state,started_at) VALUES($1,$2,$3,$4) ON CONFLICT (author_subject) WHERE stopped_at IS NULL DO NOTHING RETURNING *",[subject,connectionId,JSON.stringify(state),new Date(at)]);
  if(!row)throw new RangeError('Stop the existing arena first');return presentArena(row);
 }

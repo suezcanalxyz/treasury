@@ -1,5 +1,7 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"V3 quality research · unvalidated":"V3 بحث الجودة · مازال موش مثبت",
+"V3 is an unvalidated fixed research snapshot. Historical results are not proof of profit. Seven strategies need external evidence and may not trade.":"V3 نسخة بحث ثابتة مازالت موش مثبتة. نتائج الماضي ما تضمنش الربح. سبعة استراتيجيات تستحق بيانات خارجية وتنجم ما تعملش صفقات.",
 "V2 matched risk · paper only":"V2 بنفس المخاطر · تجربة فقط",
 "Baseline / reviewed":"النسخة الأصلية / المراجعة",
 "V2 higher risk · experimental only":"V2 مخاطر أعلى · تجربة فقط",
