@@ -1,3 +1,4 @@
+import {refinementGate} from './refinement-gates.mjs';
 import {adaptiveEntry,adaptiveExit} from './adaptive-engine.mjs';
 import {knownClosureBetween} from './history-continuity.mjs';
 // Research-only strategy registry. No execution or broker order capability.
@@ -126,6 +127,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
   const tf=s.tf===1?5:s.tf===5?15:s.tf===15?60:240;
   if(!validBars(context.adaptiveHigherBars,tf,at,60,continuity))return no('adaptive_context_unavailable');
   const a=adaptiveEntry(s,x,bars,features(context.adaptiveHigherBars),{bid,ask},cost);
+  if(a.side&&s.refinement?.rsiCross){const prev=features(bars.slice(0,-1));if(a.side===1?!(prev.rsi<s.params.low&&x.rsi>=s.params.low):!(prev.rsi>s.params.high&&x.rsi<=s.params.high))return no('v5_rsi_cross',{regime:x.regime});}
   if(!a.side)return no(a.reason,{regime:x.regime,diagnostics:a.diagnostics});
   return {side:a.side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,setup:a.setup,score:a.score,diagnostics:a.diagnostics,stopUsdPerOz:a.stop,targetUsdPerOz:a.target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct:riskPct*Math.min(1,volatility>1.5?.65:1),holdMin:effectiveHold},signalAt:at,barAt:x.p.t};
  }
@@ -165,6 +167,7 @@ function evaluateCore(id,input,priceOnly,definition=null){
   if(!microTrendConfirmation(bars,side)||trendSide(features(context.microHigherBars))!==side)return no('micro_trend_unconfirmed',{regime:x.regime});
  }
  if(adaptive&&s.family==='SC'&&s.id!=='SC-01'&&Math.abs(p.c-p.o)<.35*(p.h-p.l))return no('micro_reentry_unconfirmed',{regime:x.regime});
+ if(priceOnly&&s.refinement){const gate=refinementGate(s,x,bars,side,cost,target);if(gate)return no(gate,{regime:x.regime});}
  if(priceOnly&&s.qualityFilter===true&&!qualityConfirmation(s.family,x,side,cost,target))return no('v3_quality_gate',{regime:x.regime});
  return {side,reason:'research_signal',strategy:s.id,version:s.version,regime:x.regime,stopUsdPerOz:stop,targetUsdPerOz:target,estimatedCostUsdPerOz:cost,risk:{...s.risk,riskPct,holdMin:effectiveHold},signalAt:at,barAt:p.t};
 }

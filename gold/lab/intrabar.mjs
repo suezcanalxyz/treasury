@@ -141,8 +141,15 @@ export function intrabarEntry(s,quotes,q,costs){
  if(setup==='pullback'&&Math.abs(slow)>=Math.max(6*noise,4*cost)&&Math.sign(medium)===Math.sign(slow)&&Math.sign(fast)===Math.sign(slow)&&Math.abs(fast)>=noise&&Math.abs(medium)<Math.abs(slow)){const k=Math.sign(slow);if(k===1&&rlo<atAge(p.mediumMs)||k===-1&&rhi>atAge(p.mediumMs)){side=k;level=k===1?rlo:rhi;}}
  if(setup==='rejection'&&efficiency<.35&&hi-lo>=Math.max(8*noise,6*cost)){if(rlo<lo&&now>lo+noise&&fast>noise){side=1;level=rlo;}else if(rhi>hi&&now<hi-noise&&fast< -noise){side=-1;level=rhi;}}
  if(!side)return no('intrabar_no_setup',d);
+ const r=s.refinement;
+ if(r){
+  if(a.some((x,i)=>!Number.isFinite(x.mid)||!Number.isFinite(x.at)||(i>0&&x.at<=a[i-1].at))||q.at-a.at(-1).at>p.sampleMs)return no('v5_intrabar_stale',d);
+  if(r.persistence){const previousFast=atAge(p.fastMs)-atAge(2*p.fastMs);if(side*previousFast<noise||side*fast<.5*side*previousFast)return no('v5_intrabar_persistence',d);}
+  if(r.pullDepth){const depth=side===1?hi-rlo:rhi-lo;if(depth<2*noise||depth>.65*Math.abs(slow)||side*fast<noise)return no('v5_intrabar_pull_depth',d);}
+  if(r.reclaim){const boundary=side===1?lo:hi;if(side*(now-boundary)<2*noise||side*(now-boundary)>.35*(hi-lo))return no('v5_intrabar_reclaim',d);}
+ }
  const stop=Math.max(p.minStopUsd,p.stopNoiseMultiple*noise,side*(now-level)+noise),target=stop*s.risk.targetR;
- if(q.ask-q.bid>p.maxSpreadFraction*stop||cost>target*p.maxCostFraction)return no('intrabar_cost_gate',{...d,stop,target});
+ if(q.ask-q.bid>p.maxSpreadFraction*stop||cost>target*Math.min(p.maxCostFraction,r?.cost??p.maxCostFraction))return no('intrabar_cost_gate',{...d,stop,target});
  if(setup==='rejection'&&target>Math.abs((side===1?hi:lo)-now))return no('intrabar_range_target',d);
  return {side,reason:'research_signal',setup:'intrabar_'+setup,regime:setup==='rejection'?'range':side===1?'trend_up':'trend_down',stopUsdPerOz:stop,targetUsdPerOz:target,estimatedCostUsdPerOz:cost,risk:s.risk,signalAt:q.at,diagnostics:{...d,stop,target}};
 }

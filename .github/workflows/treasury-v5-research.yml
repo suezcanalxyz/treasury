@@ -1,0 +1,70 @@
+name: Treasury v5 matched research
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/treasury-v5-research.yml'
+      - 'gold/lab/refined-profile.mjs'
+      - 'gold/lab/refinement-gates.mjs'
+      - 'gold/lab/arena-replay.mjs'
+      - 'gold/lab/adaptive-engine.mjs'
+      - 'gold/lab/intrabar.mjs'
+      - 'gold/lab/strategy-library.mjs'
+      - 'gold/test/refined-profile.test.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: treasury-v5-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/strategy-refinement-v5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {id: 2025-oct, from: '2025-10-06', split: '2025-10-13', to: '2025-10-20'}
+          - {id: 2026-nov, from: '2026-11-09', split: '2026-11-16', to: '2026-11-23'}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: node --test gold/test/refined-profile.test.js gold/test/adaptive-engine.test.js gold/test/intrabar.test.js
+      - name: Verify archive
+        env:
+          FROM: ${{ matrix.from }}
+          TO: ${{ matrix.to }}
+        run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/treasury-archive" --from "$FROM" --to "$TO"
+      - name: Matched control, candidate and cost stress
+        env:
+          FROM: ${{ matrix.from }}
+          SPLIT: ${{ matrix.split }}
+          TO: ${{ matrix.to }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          cp "$RUNNER_TEMP/treasury-archive/manifest.json" reports/manifest.json
+          for arm in control candidate control-stress candidate-stress; do
+            case "$arm" in
+              control) flags=(--intrabar-all);;
+              candidate) flags=(--refined);;
+              control-stress) flags=(--intrabar-all --stress);;
+              candidate-stress) flags=(--refined --stress);;
+            esac
+            node gold/lab/arena-replay.mjs --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from "${FROM}T00:00:00Z" --split "${SPLIT}T00:00:00Z" --to "${TO}T00:00:00Z" --out "reports/$arm.json" --sample-2s "${flags[@]}"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: v5-matched-${{ matrix.id }}
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,3 +1,4 @@
+import {refinementGate,compressionRetest} from './refinement-gates.mjs';
 // Experimental paper only. Scores describe evidence, not calibrated probabilities.
 export const ADAPTIVE_POLICY=Object.freeze({version:'adaptive_v1',maxOpen:3,maxSameSide:2,maxRiskFraction:.003,dailyLossFraction:.01,drawdownFraction:.03,learningMin:20});
 const trend=x=>x.regime==='trend_up'?1:x.regime==='trend_down'?-1:0;
@@ -16,7 +17,7 @@ export function adaptiveEntry(s,x,bars,higher,quote,cost){
   if(!dir||hd!==dir)return no('adaptive_trend_context');
   const pull=dir===1?p.l<=x.prevFast+.15*atr&&p.c>x.prevFast:p.h>=x.prevFast-.15*atr&&p.c<x.prevFast;
   const momentum=dir===1?p.c>h+.03*atr:p.c<l-.03*atr;
-  if(dir*body>=.20*atr&&location(dir)>=.60&&(pull||momentum)&&(dir===1?x.rsi<78:x.rsi>22)){side=dir;setup=pull?'trend_pullback':'trend_continuation';structuralStop=side===1?p.c-p.l:p.h-p.c;}
+  if(dir*body>=.20*atr&&location(dir)>=.60&&(pull||(!s.refinement?.pullOnly&&momentum))&&(dir===1?x.rsi<78:x.rsi>22)){side=dir;setup=pull?'trend_pullback':'trend_continuation';structuralStop=side===1?p.c-p.l:p.h-p.c;}
  }else if(['bollinger','rsi','failed'].includes(s.signal)){
   if(!['range','mixed'].includes(x.regime)||hd!==0)return no('adaptive_range_context');
   const lower=x.avg-1.6*x.std,upper=x.avg+1.6*x.std;
@@ -30,8 +31,9 @@ export function adaptiveEntry(s,x,bars,higher,quote,cost){
   if(side)structuralStop=side===1?p.c-p.l:p.h-p.c;
  }else if(s.signal==='compression'){
   const prev=recent.slice(0,-1),hh=Math.max(...prev.map(b=>b.h)),ll=Math.min(...prev.map(b=>b.l)),last=recent.at(-1);
+  if(s.refinement?.retest){side=compressionRetest(bars,atr,hd);}else{
   if(hh-ll>4*atr)return no('adaptive_no_compression');
-  side=last.c<=hh&&p.c>hh+.08*atr&&body>.25*atr?1:last.c>=ll&&p.c<ll-.08*atr&&body<-.25*atr?-1:0;
+  side=last.c<=hh&&p.c>hh+.08*atr&&body>.25*atr?1:last.c>=ll&&p.c<ll-.08*atr&&body<-.25*atr?-1:0;}
   if(side&&hd===-side)side=0;
   setup='volatility_breakout';if(side)structuralStop=side===1?p.c-p.l:p.h-p.c;
  }
@@ -40,8 +42,9 @@ export function adaptiveEntry(s,x,bars,higher,quote,cost){
  const stop=Math.max(.5,.75*originalStop,structuralStop+.12*atr);
  if(stop>originalStop)return no('adaptive_structural_risk');
  const directional=['trend_pullback','trend_continuation','volatility_breakout'].includes(setup);
- const target=directional?stop*1.65:Math.min(stop*1.35,Math.abs(x.avg-p.c));
+ const target=directional?stop*(s.refinement?.targetR??1.65):Math.min(stop*1.35,Math.abs(x.avg-p.c));
  if(target<stop*1.1||cost>target*.22||target<=cost)return no('adaptive_cost_reward');
+ const gate=refinementGate(s,x,bars,side,cost,target);if(gate)return no(gate);
  const score=clamp(.5+.18*Math.min(1,Math.abs(body)/atr)+.12*location(side)+.10*(1-cost/target)+.10*(hd===side?1:0),0,1);
  return {side,setup,stop,target,score,diagnostics:{...d,target,stop,score}};
 }

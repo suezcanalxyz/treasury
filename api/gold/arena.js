@@ -45,7 +45,7 @@ export default async function handler(req,res){
    if(raw.length>1100000)throw new RangeError('Invalid request');
    const b=JSON.parse(raw);
    if(b.action==='prepare_status')payload={preparation:await getDemoPreparation(db,subject,b)};
-   else if(b.action==='start'){if(!['baseline','paper_optimized'].includes(b.variant??'baseline'))throw new RangeError('Choose Baseline or Optimized for a new demo. Refresh the dashboard.');payload={arena:await startArena(db,subject,{...b,requirePrepared:true})};}
+   else if(b.action==='start'){if(!['baseline','paper_optimized','paper_refined'].includes(b.variant??'baseline'))throw new RangeError('Choose Baseline, Optimized or Refined V5 for a new demo. Refresh the dashboard.');payload={arena:await startArena(db,subject,{...b,requirePrepared:true})};}
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
    else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
    else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}
