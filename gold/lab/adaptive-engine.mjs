@@ -1,27 +1,49 @@
 // Experimental paper only. Scores describe evidence, not calibrated probabilities.
-export const ADAPTIVE_POLICY=Object.freeze({version:'adaptive_v1',maxOpen:3,maxSameSide:2,maxRiskFraction:.003,dailyLossFraction:.01,drawdownFraction:.03,learningMin:20});
+export const ADAPTIVE_POLICY=Object.freeze({version:'adaptive_v2_candidate',maxOpen:3,maxSameSide:2,maxRiskFraction:.003,dailyLossFraction:.01,drawdownFraction:.03,learningMin:20});
 const trend=x=>x.regime==='trend_up'?1:x.regime==='trend_down'?-1:0;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+// Preregistered experimental thresholds, not optimized or financially validated.
+// Preserve the original signal families and never increase portfolio risk.
+const baseline=Object.freeze({spread:.35,displacement:.45,body:.20,location:.60,cost:.22,reward:1.65,rangeReward:1.35,band:1.6,sweep:.08});
+export const ENTRY_CANDIDATES=Object.freeze({
+ 'TR-01':Object.freeze({body:.30,location:.70,displacement:.30}),
+ 'TR-02':Object.freeze({body:.25,location:.65,displacement:.35}),
+ 'TR-03':Object.freeze({body:.25,location:.65,displacement:.30}),
+ 'TR-04':Object.freeze({body:.25,location:.65}),
+ 'MR-01':Object.freeze({band:1.8,cost:.18}),
+ 'MR-02':Object.freeze({band:1.7,cost:.18}),
+ 'MR-03':Object.freeze({band:1.8,cost:.18}),
+ 'BO-06':Object.freeze({displacement:.30,cost:.18,retest:true}),
+ 'FB-01':Object.freeze({sweep:.12,cost:.18}),
+ 'FB-02':Object.freeze({sweep:.12,cost:.18}),
+ 'FB-03':Object.freeze({sweep:.12,cost:.18}),
+ 'SC-01':Object.freeze({spread:.20,displacement:.25,body:.25,location:.65,cost:.15,pullOnly:true}),
+ 'SC-02':Object.freeze({spread:.20,displacement:.25,cost:.15,band:1.8}),
+ 'SC-03':Object.freeze({spread:.20,displacement:.25,cost:.15,sweep:.12})
+});
+export function entryThresholds(id){return {...baseline,...ENTRY_CANDIDATES[id]};}
 export function adaptiveEntry(s,x,bars,higher,quote,cost){
+ const cfg=entryThresholds(s.id);
  const p=x.p,span=p.h-p.l,body=p.c-p.o,atr=x.atr,ratio=atr/x.baseATR,dir=trend(x),hd=higher?trend(higher):0;
  const d={regime:x.regime,atr,ratio,rsi:x.rsi,spread:quote.ask-quote.bid,cost,contextDirection:hd,signalDirection:dir};
  const no=reason=>({side:0,reason,diagnostics:d});
- if(![span,atr,ratio,cost,quote.bid,quote.ask,x.rsi].every(Number.isFinite)||span<=0||atr<=0||ratio>2||span>2.2*atr)return no('adaptive_volatility');
- if(quote.ask-quote.bid>.35*atr)return no('adaptive_spread');
- if(Math.abs(quote.bid-p.c)>.45*atr)return no('adaptive_displaced');
+ if(![span,atr,ratio,cost,quote.bid,quote.ask,x.rsi].every(Number.isFinite)||span<=0||atr<=0||cost<0||quote.ask<quote.bid||ratio>2||span>2.2*atr)return no('adaptive_volatility');
+ if(quote.ask-quote.bid>cfg.spread*atr)return no('adaptive_spread');
+ if(Math.abs((quote.bid+quote.ask)/2-p.c)>cfg.displacement*atr)return no('adaptive_displaced');
  let side=0,setup='',structuralStop=0;
+ if(bars.length<7)return no('adaptive_insufficient_history');
  const recent=bars.slice(-7,-1),h=Math.max(...recent.map(b=>b.h)),l=Math.min(...recent.map(b=>b.l));
  const location=k=>k===1?(p.c-p.l)/span:(p.h-p.c)/span;
  if(['pullback','mtf'].includes(s.signal)){
   if(!dir||hd!==dir)return no('adaptive_trend_context');
   const pull=dir===1?p.l<=x.prevFast+.15*atr&&p.c>x.prevFast:p.h>=x.prevFast-.15*atr&&p.c<x.prevFast;
   const momentum=dir===1?p.c>h+.03*atr:p.c<l-.03*atr;
-  if(dir*body>=.20*atr&&location(dir)>=.60&&(pull||momentum)&&(dir===1?x.rsi<78:x.rsi>22)){side=dir;setup=pull?'trend_pullback':'trend_continuation';structuralStop=side===1?p.c-p.l:p.h-p.c;}
+  if(dir*body>=cfg.body*atr&&location(dir)>=cfg.location&&(pull||(!cfg.pullOnly&&momentum))&&(dir===1?x.rsi<78:x.rsi>22)){side=dir;setup=pull?'trend_pullback':'trend_continuation';structuralStop=side===1?p.c-p.l:p.h-p.c;}
  }else if(['bollinger','rsi','failed'].includes(s.signal)){
   if(!['range','mixed'].includes(x.regime)||hd!==0)return no('adaptive_range_context');
-  const lower=x.avg-1.6*x.std,upper=x.avg+1.6*x.std;
+  const lower=x.avg-cfg.band*x.std,upper=x.avg+cfg.band*x.std;
   if(s.signal==='failed'){
-   side=p.l<l&&p.c>l+.08*atr&&body>0?1:p.h>h&&p.c<h-.08*atr&&body<0?-1:0;setup='range_sweep';
+   side=p.l<l&&p.c>l+cfg.sweep*atr&&body>0?1:p.h>h&&p.c<h-cfg.sweep*atr&&body<0?-1:0;setup='range_sweep';
   }else{
    side=p.l<lower&&p.c>lower&&p.c<x.avg&&body>0?1:p.h>upper&&p.c<upper&&p.c>x.avg&&body<0?-1:0;setup='range_reentry';
    if(s.signal==='rsi'&&side&&(side===1?x.rsi>48:x.rsi<52))side=0;
@@ -32,6 +54,10 @@ export function adaptiveEntry(s,x,bars,higher,quote,cost){
   const prev=recent.slice(0,-1),hh=Math.max(...prev.map(b=>b.h)),ll=Math.min(...prev.map(b=>b.l)),last=recent.at(-1);
   if(hh-ll>4*atr)return no('adaptive_no_compression');
   side=last.c<=hh&&p.c>hh+.08*atr&&body>.25*atr?1:last.c>=ll&&p.c<ll-.08*atr&&body<-.25*atr?-1:0;
+  if(cfg.retest){
+   const box=recent.slice(0,-1),top=Math.max(...box.map(b=>b.h)),bottom=Math.min(...box.map(b=>b.l));
+   side=last.c>top+.08*atr&&p.l<=top+.15*atr&&p.c>top+.03*atr&&body>0?1:last.c<bottom-.08*atr&&p.h>=bottom-.15*atr&&p.c<bottom-.03*atr&&body<0?-1:0;
+  }
   if(side&&hd===-side)side=0;
   setup='volatility_breakout';if(side)structuralStop=side===1?p.c-p.l:p.h-p.c;
  }
@@ -40,8 +66,8 @@ export function adaptiveEntry(s,x,bars,higher,quote,cost){
  const stop=Math.max(.5,.75*originalStop,structuralStop+.12*atr);
  if(stop>originalStop)return no('adaptive_structural_risk');
  const directional=['trend_pullback','trend_continuation','volatility_breakout'].includes(setup);
- const target=directional?stop*1.65:Math.min(stop*1.35,Math.abs(x.avg-p.c));
- if(target<stop*1.1||cost>target*.22||target<=cost)return no('adaptive_cost_reward');
+ const target=directional?stop*cfg.reward:Math.min(stop*cfg.rangeReward,Math.abs(x.avg-p.c));
+ if(target<stop*1.1||cost>target*cfg.cost||target<=cost)return no('adaptive_cost_reward');
  const score=clamp(.5+.18*Math.min(1,Math.abs(body)/atr)+.12*location(side)+.10*(1-cost/target)+.10*(hd===side?1:0),0,1);
  return {side,setup,stop,target,score,diagnostics:{...d,target,stop,score}};
 }
