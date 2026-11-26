@@ -6,18 +6,18 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // Preserve the original signal families and never increase portfolio risk.
 const baseline=Object.freeze({spread:.35,displacement:.45,body:.20,location:.60,cost:.22,reward:1.65,rangeReward:1.35,band:1.6,sweep:.08});
 export const ENTRY_CANDIDATES=Object.freeze({
- 'TR-01':Object.freeze({body:.30,location:.70,displacement:.30}),
- 'TR-02':Object.freeze({body:.25,location:.65,displacement:.35}),
- 'TR-03':Object.freeze({body:.25,location:.65,displacement:.30}),
+ 'TR-01':Object.freeze({body:.20,location:.60,displacement:.30,pullOnly:true,structure:true,reward:2.2}),
+ 'TR-02':Object.freeze({body:.20,location:.60,displacement:.35,pullOnly:true,structure:true,reward:2}),
+ 'TR-03':Object.freeze({body:.20,location:.60,displacement:.30,pullOnly:true,structure:true,reward:2}),
  'TR-04':Object.freeze({body:.25,location:.65}),
  'MR-01':Object.freeze({band:1.8,cost:.18}),
  'MR-02':Object.freeze({band:1.7,cost:.18}),
- 'MR-03':Object.freeze({band:1.8,cost:.18}),
- 'BO-06':Object.freeze({displacement:.30,cost:.18,retest:true}),
- 'FB-01':Object.freeze({sweep:.12,cost:.18}),
- 'FB-02':Object.freeze({sweep:.12,cost:.18}),
+ 'MR-03':Object.freeze({band:1.8,cost:.18,rsiTurn:true,rangeReward:2}),
+ 'BO-06':Object.freeze({displacement:.35,cost:.20,retest:true,compression:true,reward:2.2}),
+ 'FB-01':Object.freeze({sweep:.08,cost:.22}),
+ 'FB-02':Object.freeze({sweep:.08,cost:.22}),
  'FB-03':Object.freeze({sweep:.12,cost:.18}),
- 'SC-01':Object.freeze({spread:.20,displacement:.25,body:.25,location:.65,cost:.15,pullOnly:true}),
+ 'SC-01':Object.freeze({spread:.20,displacement:.30,body:.15,location:.60,cost:.18,pullOnly:true,structure:true,reward:2}),
  'SC-02':Object.freeze({spread:.20,displacement:.25,cost:.15,band:1.8}),
  'SC-03':Object.freeze({spread:.20,displacement:.25,cost:.15,sweep:.12})
 });
@@ -38,6 +38,7 @@ export function adaptiveEntry(s,x,bars,higher,quote,cost){
   if(!dir||hd!==dir)return no('adaptive_trend_context');
   const pull=dir===1?p.l<=x.prevFast+.15*atr&&p.c>x.prevFast:p.h>=x.prevFast-.15*atr&&p.c<x.prevFast;
   const momentum=dir===1?p.c>h+.03*atr:p.c<l-.03*atr;
+  if(cfg.structure){const prev=recent.at(-1),anchor=recent.slice(0,-1);const swing=dir===1?Math.min(...anchor.map(b=>b.l)):Math.max(...anchor.map(b=>b.h));const reclaim=dir===1?prev.c<=x.prevFast+.25*atr&&p.c>prev.h&&p.l>=swing-.10*atr:prev.c>=x.prevFast-.25*atr&&p.c<prev.l&&p.h<=swing+.10*atr;if(!reclaim)return no('adaptive_pullback_structure');}
   if(dir*body>=cfg.body*atr&&location(dir)>=cfg.location&&(pull||(!cfg.pullOnly&&momentum))&&(dir===1?x.rsi<78:x.rsi>22)){side=dir;setup=pull?'trend_pullback':'trend_continuation';structuralStop=side===1?p.c-p.l:p.h-p.c;}
  }else if(['bollinger','rsi','failed'].includes(s.signal)){
   if(!['range','mixed'].includes(x.regime)||hd!==0)return no('adaptive_range_context');
@@ -47,12 +48,14 @@ export function adaptiveEntry(s,x,bars,higher,quote,cost){
   }else{
    side=p.l<lower&&p.c>lower&&p.c<x.avg&&body>0?1:p.h>upper&&p.c<upper&&p.c>x.avg&&body<0?-1:0;setup='range_reentry';
    if(s.signal==='rsi'&&side&&(side===1?x.rsi>48:x.rsi<52))side=0;
+   if(cfg.rsiTurn&&side){const closes=bars.slice(-16,-1).map(b=>b.c),changes=closes.slice(1).map((v,i)=>v-closes[i]);const gains=changes.reduce((n,v)=>n+Math.max(0,v),0),losses=changes.reduce((n,v)=>n+Math.max(0,-v),0),priorRsi=gains+losses?100*gains/(gains+losses):50;if(side===1?priorRsi>35||x.rsi<=priorRsi:priorRsi<65||x.rsi>=priorRsi)side=0;}
   }
   if(s.params.side&&side!==s.params.side)side=0;
   if(side)structuralStop=side===1?p.c-p.l:p.h-p.c;
  }else if(s.signal==='compression'){
   const prev=recent.slice(0,-1),hh=Math.max(...prev.map(b=>b.h)),ll=Math.min(...prev.map(b=>b.l)),last=recent.at(-1);
   if(hh-ll>4*atr)return no('adaptive_no_compression');
+  if(cfg.compression){const older=bars.slice(-13,-7);if(older.length!==6)return no('adaptive_insufficient_history');const oldSpan=Math.max(...older.map(b=>b.h))-Math.min(...older.map(b=>b.l));if(hh-ll>oldSpan*.8||hh-ll>2.5*atr)return no('adaptive_no_relative_compression');}
   side=last.c<=hh&&p.c>hh+.08*atr&&body>.25*atr?1:last.c>=ll&&p.c<ll-.08*atr&&body<-.25*atr?-1:0;
   if(cfg.retest){
    const box=recent.slice(0,-1),top=Math.max(...box.map(b=>b.h)),bottom=Math.min(...box.map(b=>b.l));
@@ -63,7 +66,9 @@ export function adaptiveEntry(s,x,bars,higher,quote,cost){
  }
  if(!side)return no('adaptive_no_setup');
  const originalStop=Math.max(.5,s.risk.stopATR*atr);
- const stop=Math.max(.5,.75*originalStop,structuralStop+.12*atr);
+ // Price structural distance from actual executable entry, not the signal close.
+ const adverseEntry=Math.max(0,side*((side===1?quote.ask:quote.bid)-p.c));
+ const stop=Math.max(.5,.75*originalStop,structuralStop+adverseEntry+.12*atr);
  if(stop>originalStop)return no('adaptive_structural_risk');
  const directional=['trend_pullback','trend_continuation','volatility_breakout'].includes(setup);
  const target=directional?stop*cfg.reward:Math.min(stop*cfg.rangeReward,Math.abs(x.avg-p.c));
