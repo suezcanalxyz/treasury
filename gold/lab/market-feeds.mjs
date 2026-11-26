@@ -19,3 +19,24 @@ export async function fetchFredDaily({apiKey,asOf=Date.now(),days=90,fetcher=fet
  }
  return {status:errors.length===FRED_SERIES.length?'unavailable':errors.length?'partial':'ok',observations,errors};
 }
+
+// BLS public V1 monthly series; historical revisions are context, not event surprises.
+export const BLS_SERIES=Object.freeze({CUSR0000SA0:'CPI_INDEX',CES0000000001:'PAYROLLS',LNS14000000:'UNEMPLOYMENT'});
+export async function fetchBlsMonthly({fetcher=fetch}={}){
+ const observations=[],errors=[];
+ for(const [id,series] of Object.entries(BLS_SERIES)){
+  try{
+   const res=await fetcher(new URL('https://api.bls.gov/publicAPI/v1/timeseries/data/'+id),{signal:AbortSignal.timeout(15000)});
+   if(!res.ok)throw Error('HTTP '+res.status);
+   const b=await res.json();if(b.status!=='REQUEST_SUCCEEDED'||!Array.isArray(b.Results?.series?.[0]?.data))throw Error('invalid response');
+   const knownAt=Date.now();
+   for(const row of b.Results.series[0].data){
+    if(!/^M(0[1-9]|1[0-2])$/.test(row.period)||!/^\d{4}$/.test(row.year)||String(row.value).trim()==='')continue;
+    const value=Number(row.value),observedAt=Date.UTC(Number(row.year),Number(row.period.slice(1))-1,1);
+    if(!Number.isFinite(value)||observedAt>knownAt)continue;
+    observations.push({series,value,observedAt,knownAt,cadence:'monthly',source:'BLS',verified:true,contextOnly:true});
+   }
+  }catch{errors.push({series,reason:'fetch_or_schema_error'});}
+ }
+ return {status:errors.length===3?'unavailable':errors.length?'partial':'ok',observations,errors};
+}

@@ -6,12 +6,14 @@ import {INTRABAR_STRATEGIES} from './intrabar.mjs';
 import {OPTIMIZED_STRATEGIES,ADAPTIVE_STRATEGIES} from './optimized-profile.mjs';
 import {V3_CHALLENGERS} from './challengers-v3.mjs';
 import {CHALLENGERS,MATCHED_CHALLENGERS} from './challengers-v2.mjs';
+import {parseObservationBundle,observationCursor} from './market-observations.mjs';
 import {STRATEGIES} from './strategy-library.mjs';import {advanceArena,createArena,arenaSummary} from './arena.mjs';
 const args=process.argv.slice(2),opt=k=>args.includes(k)?args[args.indexOf(k)+1]:null;
 const manifest=opt('--manifest'),out=opt('--out'),from=Date.parse(opt('--from')),split=Date.parse(opt('--split')),to=Date.parse(opt('--to'));
 if(!manifest||!out||![from,split,to].every(Number.isFinite)||!(from<split&&split<to))throw Error('Usage: --manifest path --out path --from ISO --split ISO --to ISO');
 const raw=readFileSync(manifest),m=JSON.parse(raw),sha=x=>createHash('sha256').update(x).digest('hex');
 if(m.schema!==2||m.source!=='dukascopy_third_party_archive'||m.symbol!=='XAUUSD'||from<Date.parse(m.fromUtc)||to>Date.parse(m.toUtc))throw Error('Invalid manifest');
+const externalPath=opt('--external-context'),externalRaw=externalPath?readFileSync(externalPath):null,externalRows=externalRaw?parseObservationBundle(JSON.parse(externalRaw)):[],externalAt=observationCursor(externalRows);
 const warmFrom=from-21*86400000,files=m.files.filter(f=>Date.parse(f.date_to_exclusive)>warmFrom&&Date.parse(f.date_from)<to);
 if(!files.length||files.some(f=>f.status!=='ok'||basename(f.path)!==f.path||!/^[a-f0-9]{64}$/.test(f.sha256)))throw Error('Incomplete archive');
 for(let i=1;i<files.length;i++)if(files[i-1].date_to_exclusive!==files[i].date_from)throw Error('Noncontiguous files');
@@ -23,7 +25,7 @@ const ids=(definitions??STRATEGIES).map(x=>x.id),capital=100,periods=[],sampleMs
 function transition(at,next){
  if(state&&phase>=0)periods.push({phase:phase===0?'development':'later',from:phase===0?from:split,to:phase===0?split:to,summary:arenaSummary(state)});
  const seed=state?Object.fromEntries(Object.entries(state.bars).map(([k,b])=>[k,b.closed])):{};
- state=createArena({ids,capital,at,seed,definitions});if(variant==='v2')state.researchUnlimitedTrades=true;if(['v2_matched','v3','optimized','adaptive','intrabar_only','intrabar_all'].includes(variant))state.researchMatchedRisk=true;if(['adaptive','intrabar_only','intrabar_all'].includes(variant))state.adaptivePolicy='adaptive_v1';state.researchRegimeGate=args.includes('--market-regime');state.researchCostStress=stress;state.barBasis='archive_bid';state.mode='historical_price_only';
+ state=createArena({ids,capital,at,seed,definitions});if(variant==='v2')state.researchUnlimitedTrades=true;if(['v2_matched','v3','optimized','adaptive','intrabar_only','intrabar_all'].includes(variant))state.researchMatchedRisk=true;if(['adaptive','intrabar_only','intrabar_all'].includes(variant))state.adaptivePolicy='adaptive_v1';state.researchRegimeGate=args.includes('--market-regime');state.researchLearningRank=args.includes('--learning-rank');state.researchCostStress=stress;state.barBasis='archive_bid';state.mode='historical_price_only';
  if(next<0)state.legs=[];phase=next;
 }
 console.log('PREDECLARED',JSON.stringify({variant,stress,from,split,to,capital,ids,source:m.source,manifestSha256:sha(raw)}));
@@ -39,12 +41,13 @@ for(const f of files){
   if(next>=0)evalTicks++;
   if(sampleMs){const bucket=Math.floor(at/sampleMs);if(bucket===lastSampleBucket)continue;lastSampleBucket=bucket;}
   if(next>=0)processedTicks++;
+  if(externalRaw){const context=externalAt(at);state.researchExternal=context.external;state.researchMacro=context.macro;state.researchDailyContext=context.daily;}
   advanceArena(state,{at,bid,ask});
  }
  if(n!==f.rows||h.digest('hex')!==f.sha256)throw Error('Archive integrity failure '+f.path);
  console.log('FILE',f.path,n);
 }
 if(!state||phase!==1)throw Error('Missing later period');transition(to,2);
-const report={schema:1,kind:'arena_replay',variant,stress,marketRegime:args.includes('--market-regime'),riskPolicy:variant==='v2'?'exploratory_1pct_relaxed_limits':'original_per_strategy_risk_and_limits',validation:'internal_exploratory_only',source:m.source,sourceCommit:m.sourceCommit,manifestSha256:sha(raw),ticks,evalTicks,processedTicks,sampleMs,from,split,to,capital,periods,warnings:['Publisher mirror, not independent broker verified','No independent out-of-sample claim; dates may have been inspected','No verified macro/market calendar; seven external strategies blocked','Virtual fractional unlevered size; not broker-lot simulation','Open marks retained at segment boundaries; no artificial fills','No Auto or live approval']};
+const report={schema:1,kind:'arena_replay',variant,stress,marketRegime:args.includes('--market-regime'),learningRank:args.includes('--learning-rank'),externalContextSha256:externalRaw?sha(externalRaw):null,externalObservations:externalRows.length,riskPolicy:variant==='v2'?'exploratory_1pct_relaxed_limits':'original_per_strategy_risk_and_limits',validation:'internal_exploratory_only',source:m.source,sourceCommit:m.sourceCommit,manifestSha256:sha(raw),ticks,evalTicks,processedTicks,sampleMs,from,split,to,capital,periods,warnings:['Publisher mirror, not independent broker verified','No independent out-of-sample claim; dates may have been inspected','No verified macro/market calendar; seven external strategies blocked','Virtual fractional unlevered size; not broker-lot simulation','Open marks retained at segment boundaries; no artificial fills','No Auto or live approval']};
 writeFileSync(out+'.tmp',JSON.stringify(report));renameSync(out+'.tmp',out);
 for(const p of periods){const r=p.summary;console.log('PERIOD',p.phase,'trades',r.trades,'equity',r.equity,'open',r.open,'quotes',r.quotes);console.log('LEADERS',JSON.stringify(r.rows.filter(x=>x.trades>0).sort((a,b)=>b.returnPct-a.returnPct).slice(0,6).map(x=>({id:x.id,trades:x.trades,returnPct:x.returnPct,profitFactor:x.profitFactor,winRate:x.winRate,maxDD:x.maxDD}))));}
