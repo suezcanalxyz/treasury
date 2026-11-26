@@ -63,15 +63,17 @@ export function advanceArena(state,q){
  state.pendingHistoryFrames=[];
  const adaptiveMode=state.adaptivePolicy==='adaptive_v1',portfolio=adaptiveMode?adaptivePortfolio(state,q,costs):null;
  if(adaptiveMode&&state.legs.some(l=>l.definition?.signal==='intrabar'))ingestIntrabar(state,q);
- const ranked=state.mode==='historical_price_only'&&state.researchLearningRank===true;
+ const independent=state.mode==='historical_price_only'&&state.researchShadowIndependent===true;
+ const ranked=state.mode==='historical_price_only'&&state.researchLearningRank===true&&!independent;
+ const learnEnabled=ranked||independent;
  const proposals=[];
  const openCandidate=({l,s,signal,learning,forecast})=>{
   const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
   let budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
-  if(adaptiveMode){const learn=adaptiveLearning(l,signal.regime);l.adaptiveLearning=learn;budget*=learn.scale;if(budget<=0){reject(l,'adaptive_negative_expectancy');return;}const room=adaptiveCapacity(state,signal.side,entry,signal.stopUsdPerOz,signal.estimatedCostUsdPerOz,budget);budget=room.budget;if(budget<=0){reject(l,room.reason);return;}}
+  if(independent){budget*=.65;}else if(adaptiveMode){const learn=adaptiveLearning(l,signal.regime);l.adaptiveLearning=learn;budget*=learn.scale;if(budget<=0){reject(l,'adaptive_negative_expectancy');return;}const room=adaptiveCapacity(state,signal.side,entry,signal.stopUsdPerOz,signal.estimatedCostUsdPerOz,budget);budget=room.budget;if(budget<=0){reject(l,room.reason);return;}}
   const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
   if(oz<.001){reject(l,'virtual_minimum_size');return;}
-  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(adaptiveMode?{adaptive:{tf:s.tf,setup:signal.setup??s.signal},entryCost:signal.estimatedCostUsdPerOz,initialRiskUsd:oz*(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz)}:{}),...(ranked?{learningFeatures:learning,entryForecast:forecast}:{}),entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
+  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(adaptiveMode?{adaptive:{tf:s.tf,setup:signal.setup??s.signal},entryCost:signal.estimatedCostUsdPerOz,initialRiskUsd:oz*(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz)}:{}),...(learnEnabled?{learningFeatures:learning,entryForecast:forecast}:{}),entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
   l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
  };
  for(const l of state.legs){
@@ -98,7 +100,7 @@ export function advanceArena(state,q){
   const dailyBlocked=l.dayHalted===true;
   if(l.position){
    const closed=state.bars[s.tf].closed,atr=l.position.trailATR&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
-   const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||portfolio?.halted||portfolio?.dayHalted||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research','paper_optimized'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN,closedBar:boundaries.has(s.tf)?closed.at(-1):null});
+   const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||(!independent&&(portfolio?.halted||portfolio?.dayHalted))||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research','paper_optimized'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN,closedBar:boundaries.has(s.tf)?closed.at(-1):null});
    if(x.action==='close')close(l,q,x,costs);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
    continue;
   }
@@ -116,7 +118,7 @@ export function advanceArena(state,q){
   if(!signal.side){reject(l,signal.reason);continue;}
   // Opt-in historical challenger only; existing paper sessions retain their frozen path.
   let entryContext=null;
-  if(state.mode==='historical_price_only'&&(state.researchRegimeGate===true||ranked)){
+  if(state.mode==='historical_price_only'&&(state.researchRegimeGate===true||learnEnabled)){
    const tf=s.tf,higherTf=tf===1?5:tf===5?15:tf===15?60:240;
    const fastBars=state.bars[tf].closed,higherBars=state.bars[higherTf].closed;
    const calendar=state.historyPolicy?.calendar===true;
@@ -129,7 +131,7 @@ export function advanceArena(state,q){
    if(state.researchRegimeGate===true&&compatibility==='observe'){reject(l,'market_regime_incompatible');continue;}
    if(state.researchRegimeGate===true&&regime.externalDirection!==null&&regime.externalDirection!==0&&['TR','SW','BO'].includes(s.family)&&regime.externalDirection!==signal.side){reject(l,'market_intermarket_conflict');continue;}
   }
-  const learning=learningFeatures(signal,entryContext),forecast=forecastOutcome(l.marketLearning,learning);
+  const learning=learningFeatures(signal,entryContext),forecast=forecastOutcome(state.researchShadowModels?.[l.id]??l.marketLearning,learning);
   const proposal={id:s.id,l,s,signal,learning,forecast,costFraction:signal.estimatedCostUsdPerOz/signal.targetUsdPerOz};
   if(ranked)proposals.push(proposal);else openCandidate(proposal);
  }
