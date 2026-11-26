@@ -1,0 +1,57 @@
+name: Strict edge discovery
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'gold/lab/edge_discovery.py'
+      - 'gold/test/test_edge_discovery.py'
+      - '.github/workflows/edge-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: edge-discovery-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scan:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/edge-discovery-20261126'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {id: price-2025q2, from: '2025-04-01', split: '2025-05-16', to: '2025-07-01', external: false}
+          - {id: price-2026q2, from: '2026-04-01', split: '2026-05-16', to: '2026-07-01', external: false}
+          - {id: price-2026q4, from: '2026-10-01', split: '2026-10-27', to: '2026-11-23', external: false}
+          - {id: external-2026q4, from: '2026-10-01', split: '2026-10-27', to: '2026-11-23', external: true}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 gold/test/test_edge_discovery.py
+      - name: Verified XAUUSD archive
+        run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/treasury-archive" --from "${{ matrix.from }}" --to "${{ matrix.to }}"
+      - name: External context (strict source coverage, no synthetic replacement)
+        if: matrix.external
+        run: |
+          set -euo pipefail
+          python3 gold/lab/import_intermarket.py --series XAGUSD,DXY,USTBOND --from "${{ matrix.from }}" --to "${{ matrix.to }}" --out "$RUNNER_TEMP/intermarket.json"
+          python3 gold/lab/import_intermarket.py --series US500_PROXY,VOL_PROXY --from "${{ matrix.from }}" --to "${{ matrix.to }}" --out "$RUNNER_TEMP/risk.json"
+          python3 gold/lab/import_treasury_rates.py --from "${{ matrix.from }}" --to "${{ matrix.to }}" --out "$RUNNER_TEMP/rates.json"
+          python3 -c 'import json,sys; a=[json.load(open(p)) for p in sys.argv[1:4]]; json.dump({"schema":1,"observations":[r for b in a for r in b["observations"]]},open(sys.argv[4],"w"))' "$RUNNER_TEMP/intermarket.json" "$RUNNER_TEMP/risk.json" "$RUNNER_TEMP/rates.json" "$RUNNER_TEMP/context.json"
+      - name: Predeclared causal hypothesis scan
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          flags=()
+          if [[ "${{ matrix.external }}" == true ]]; then flags=(--external "$RUNNER_TEMP/context.json"); fi
+          python3 gold/lab/edge_discovery.py --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from "${{ matrix.from }}T00:00:00Z" --split "${{ matrix.split }}T00:00:00Z" --to "${{ matrix.to }}T00:00:00Z" --out reports/edge.json "${flags[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: edge-discovery-${{ matrix.id }}
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
