@@ -2,7 +2,7 @@ import {ingestIntrabar,intrabarEntry} from './intrabar.mjs';
 import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
 import {marketRegime,regimeCompatibility} from './market-intelligence.mjs';
-import {learningFeatures,observeOutcome,forecastOutcome,rankCandidates} from './market-learning.mjs';
+import {learningFeatures,observeOutcome,forecastOutcome,rankCandidates,qualityEvidence} from './market-learning.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
 import {STRATEGIES,evaluatePriceOnly,evaluateExit,features,validBars} from './strategy-library.mjs';
 import {LIBRARY} from './library-review.mjs';
@@ -132,6 +132,11 @@ export function advanceArena(state,q){
    if(state.researchRegimeGate===true&&regime.externalDirection!==null&&regime.externalDirection!==0&&['TR','SW','BO'].includes(s.family)&&regime.externalDirection!==signal.side){reject(l,'market_intermarket_conflict');continue;}
   }
   const learning=learningFeatures(signal,entryContext),forecast=forecastOutcome(state.researchShadowModels?.[l.id]??l.marketLearning,learning);
+  if(ranked&&state.researchQualityGate===true){
+   const quality=qualityEvidence(state.researchFrozenModels?.[l.id],learning);
+   l.lastQualityEvidence={at:q.at,...quality};
+   if(!quality.allowed){reject(l,quality.reason);continue;}
+  }
   const proposal={id:s.id,l,s,signal,learning,forecast,costFraction:signal.estimatedCostUsdPerOz/signal.targetUsdPerOz};
   if(ranked)proposals.push(proposal);else openCandidate(proposal);
  }

@@ -18,13 +18,21 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/shadow-learning-20261126'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {id: 2025q2, from: '2025-04-01', split: '2025-05-16', to: '2025-07-01'}
+          - {id: 2026q2, from: '2026-04-01', split: '2026-05-16', to: '2026-07-01'}
+          - {id: 2026q4, from: '2026-10-01', split: '2026-10-27', to: '2026-11-23'}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 4408846ca836d7e617e5133476acd4761c6ff352
+          ref: 0094afb587ee50eadf0309f01d17719b30aa718d
           path: control
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -35,7 +43,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - name: Historical archive
-        run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/treasury-archive" --from 2026-10-01 --to 2026-11-23
+        run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/treasury-archive" --from "${{ matrix.from }}" --to "${{ matrix.to }}"
       - name: Matched two-second sampled replay
         run: |
           set -euo pipefail
@@ -43,19 +51,20 @@ jobs:
           cp "$RUNNER_TEMP/treasury-archive/manifest.json" reports/manifest.json
           for arm in control candidate stress; do
             script=gold/lab/arena-replay.mjs
-            flags=(--market-regime --learning-rank)
-            if [[ "$arm" == control ]]; then script=control/$script; else flags+=(--shadow-learning); fi
+            flags=(--market-regime --learning-rank --shadow-learning)
+            if [[ "$arm" == control ]]; then script=control/$script; else flags+=(--quality-gate); fi
             if [[ "$arm" == stress ]]; then flags+=(--stress); fi
-            node "$script" --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from 2026-10-01T00:00:00Z --split 2026-10-27T00:00:00Z --to 2026-11-23T00:00:00Z --out "reports/$arm.json" --intrabar-all --sample-2s "${flags[@]}"
+            node "$script" --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from "${{ matrix.from }}T00:00:00Z" --split "${{ matrix.split }}T00:00:00Z" --to "${{ matrix.to }}T00:00:00Z" --out "reports/$arm.json" --intrabar-all --sample-2s "${flags[@]}"
           done
       - name: Per-strategy evidence and eligibility
         run: |
           set -euo pipefail
           node gold/lab/adaptive-compare.mjs reports/control.json reports/candidate.json reports/stress.json reports/per-strategy.json
+          node gold/lab/quality-evaluation.mjs reports/control.json reports/candidate.json reports/stress.json reports/quality-evaluation.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: shadow-learning-matched-2026q4
+          name: shadow-quality-${{ matrix.id }}
           path: reports/
           if-no-files-found: ignore
           retention-days: 14

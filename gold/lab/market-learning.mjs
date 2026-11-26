@@ -22,3 +22,18 @@ export function rankCandidates(candidates){
  // Prefer higher posterior expectancy, then smaller cost/target; deterministic ties.
  return [...candidates].sort((a,b)=>b.forecast.meanR-a.forecast.meanR||a.costFraction-b.costFraction||a.id.localeCompare(b.id));
 }
+
+// Research-only screening, frozen before evaluation. Small samples never qualify.
+// Pool only the same regime; do not infer directional edge from the entire strategy.
+export function qualityEvidence(model,features){
+ if(!features)return {allowed:false,reason:'quality_features_missing',n:0};
+ const exact=model?.[key(features)],same=Object.entries(model??{}).filter(([k])=>k.startsWith(features.regime+':'+features.side+':')).map(([,v])=>v);
+ const pooled=same.reduce((a,s)=>({n:a.n+s.n,sum:a.sum+s.sum,sumSq:a.sumSq+s.sumSq,wins:a.wins+s.wins}),{n:0,sum:0,sumSq:0,wins:0});
+ const s=exact?.n>=20?exact:pooled;
+ if(s.n<20)return {allowed:false,reason:'quality_insufficient_training',n:s.n};
+ const mean=s.sum/s.n,variance=Math.max(0,(s.sumSq-s.sum*s.sum/s.n)/(s.n-1));
+ // Heuristic screening bound, not a calibrated confidence interval; trades may be dependent.
+ const shrunk=s.sum/(s.n+20),uncertainty=Math.sqrt((variance*s.n+20)/(s.n+20)**2);
+ const lowerR=shrunk-uncertainty;
+ return {allowed:mean>0&&lowerR>0,reason:mean>0&&lowerR>0?'quality_positive_training':'quality_nonpositive_or_uncertain',n:s.n,meanR:mean,lowerR,scope:exact?.n>=20?'exact':'same_regime_direction'};
+}

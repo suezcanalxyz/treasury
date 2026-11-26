@@ -22,7 +22,8 @@ const stress=args.includes('--stress');
 const variant=args.includes('--intrabar-only')?'intrabar_only':args.includes('--intrabar-all')?'intrabar_all':args.includes('--adaptive')?'adaptive':args.includes('--optimized')?'optimized':args.includes('--v3')?'v3':args.includes('--v2-matched')?'v2_matched':args.includes('--v2')?'v2':'baseline';
 const definitions=variant==='intrabar_only'?INTRABAR_STRATEGIES:variant==='intrabar_all'?[...ADAPTIVE_STRATEGIES,...INTRABAR_STRATEGIES]:variant==='adaptive'?ADAPTIVE_STRATEGIES:variant==='optimized'?OPTIMIZED_STRATEGIES:variant==='v3'?V3_CHALLENGERS:variant==='v2'?CHALLENGERS:variant==='v2_matched'?MATCHED_CHALLENGERS:null;
 const ids=(definitions??STRATEGIES).map(x=>x.id),capital=100,periods=[],sampleMs=args.includes('--sample-2s')?2000:0;let state=null,shadow=null,phase=-1,ticks=0,evalTicks=0,processedTicks=0,last=null,lastSampleBucket=null;
-const shadowLearning=args.includes('--shadow-learning');
+const shadowLearning=args.includes('--shadow-learning'),qualityGate=args.includes('--quality-gate');
+if(qualityGate&&!shadowLearning)throw Error('Quality gate requires independent shadow learning');
 if(shadowLearning&&(!args.includes('--learning-rank')||!['adaptive','intrabar_only','intrabar_all'].includes(variant)))throw Error('Shadow learning requires adaptive ranked replay');
 function transition(at,next){
  if(state&&phase>=0)periods.push({phase:phase===0?'development':'later',from:phase===0?from:split,to:phase===0?split:to,summary:arenaSummary(state),...(shadow?{shadowEvidence:shadow.legs.map(l=>({id:l.id,trades:l.trades,model:l.marketLearning??{},open:!!l.position}))}:{})});
@@ -36,6 +37,8 @@ function transition(at,next){
   shadow.researchCostStress=stress;shadow.researchRegimeGate=state.researchRegimeGate;shadow.researchShadowIndependent=true;
   for(const l of shadow.legs)l.marketLearning=shadowModels[l.id]??{};
   state.researchShadowModels=Object.fromEntries(shadow.legs.map(l=>[l.id,l.marketLearning]));
+  // Evaluation uses the pre-split frozen training model, never its later outcomes.
+  if(qualityGate&&next===1){state.researchQualityGate=true;state.researchFrozenModels=structuredClone(shadowModels);}
  }else shadow=null;
  phase=next;
 }
@@ -61,6 +64,6 @@ for(const f of files){
  console.log('FILE',f.path,n);
 }
 if(!state||phase!==1)throw Error('Missing later period');transition(to,2);
-const report={schema:1,kind:'arena_replay',variant,stress,marketRegime:args.includes('--market-regime'),learningRank:args.includes('--learning-rank'),shadowLearning,externalContextSha256:externalRaw?sha(externalRaw):null,externalObservations:externalRows.length,riskPolicy:variant==='v2'?'exploratory_1pct_relaxed_limits':'original_per_strategy_risk_and_limits',validation:'internal_exploratory_only',source:m.source,sourceCommit:m.sourceCommit,manifestSha256:sha(raw),ticks,evalTicks,processedTicks,sampleMs,from,split,to,capital,periods,warnings:['Publisher mirror, not independent broker verified','No independent out-of-sample claim; dates may have been inspected','No verified macro/market calendar; seven external strategies blocked','Virtual fractional unlevered size; not broker-lot simulation','Open marks retained at segment boundaries; no artificial fills','No Auto or live approval']};
+const report={schema:1,kind:'arena_replay',variant,stress,marketRegime:args.includes('--market-regime'),learningRank:args.includes('--learning-rank'),shadowLearning,qualityGate,externalContextSha256:externalRaw?sha(externalRaw):null,externalObservations:externalRows.length,riskPolicy:variant==='v2'?'exploratory_1pct_relaxed_limits':'original_per_strategy_risk_and_limits',validation:'internal_exploratory_only',source:m.source,sourceCommit:m.sourceCommit,manifestSha256:sha(raw),ticks,evalTicks,processedTicks,sampleMs,from,split,to,capital,periods,warnings:['Publisher mirror, not independent broker verified','No independent out-of-sample claim; dates may have been inspected','No verified macro/market calendar; seven external strategies blocked','Virtual fractional unlevered size; not broker-lot simulation','Open marks retained at segment boundaries; no artificial fills','No Auto or live approval']};
 writeFileSync(out+'.tmp',JSON.stringify(report));renameSync(out+'.tmp',out);
 for(const p of periods){const r=p.summary;console.log('PERIOD',p.phase,'trades',r.trades,'equity',r.equity,'open',r.open,'quotes',r.quotes);console.log('LEADERS',JSON.stringify(r.rows.filter(x=>x.trades>0).sort((a,b)=>b.returnPct-a.returnPct).slice(0,6).map(x=>({id:x.id,trades:x.trades,returnPct:x.returnPct,profitFactor:x.profitFactor,winRate:x.winRate,maxDD:x.maxDD}))));}
