@@ -1,0 +1,56 @@
+name: Adaptive candidate matched replay
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/adaptive-candidate-replay.yml'
+      - 'gold/lab/adaptive-engine.mjs'
+      - 'gold/test/adaptive-candidate.test.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: adaptive-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/adaptive-v2-20261126'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 40ff2115f563eb2eef6cd02e6b1b98c3a72ce796
+          path: control
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix control
+      - run: npm run check
+      - run: node --test gold/test/adaptive-candidate.test.js gold/test/public-parameters.test.js
+      - name: Historical archive
+        run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/treasury-archive" --from 2026-10-01 --to 2026-11-23
+      - name: Matched two-second sampled replay
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          cp "$RUNNER_TEMP/treasury-archive/manifest.json" reports/manifest.json
+          for arm in control candidate stress; do
+            script=gold/lab/arena-replay.mjs
+            flags=()
+            if [[ "$arm" == control ]]; then script=control/$script; fi
+            if [[ "$arm" == stress ]]; then flags=(--stress); fi
+            node "$script" --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from 2026-10-01T00:00:00Z --split 2026-10-27T00:00:00Z --to 2026-11-23T00:00:00Z --out "reports/$arm.json" --adaptive --sample-2s "${flags[@]}"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: adaptive-candidate-matched-2026q4
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
