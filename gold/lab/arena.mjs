@@ -1,8 +1,9 @@
 import {ingestIntrabar,intrabarEntry} from './intrabar.mjs';
 import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
+import {marketRegime,regimeCompatibility} from './market-intelligence.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
-import {STRATEGIES,evaluatePriceOnly,evaluateExit,features} from './strategy-library.mjs';
+import {STRATEGIES,evaluatePriceOnly,evaluateExit,features,validBars} from './strategy-library.mjs';
 import {LIBRARY} from './library-review.mjs';
 import {advanceResearchPaper,seedResearchPaper} from './paper-basket.js';
 const MIN=60000,FRAMES=[1,5,15,60,240],BY_ID=new Map(LIBRARY.map(s=>[s.id,s]));
@@ -100,6 +101,19 @@ export function advanceArena(state,q){
   const signal=intra?intrabarEntry(s,state.intrabarQuotes??[],q,costs):evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
   if(adaptiveMode)l.lastSignalDiagnostics={at:q.at,reason:signal.reason,regime:signal.regime??null,...(signal.diagnostics||{})};
   if(!signal.side){reject(l,signal.reason);continue;}
+  // Opt-in historical challenger only; existing paper sessions retain their frozen path.
+  if(state.mode==='historical_price_only'&&state.researchRegimeGate===true){
+   const tf=s.tf,higherTf=tf===1?5:tf===5?15:tf===15?60:240;
+   const fastBars=state.bars[tf].closed,higherBars=state.bars[higherTf].closed;
+   const calendar=state.historyPolicy?.calendar===true;
+   const fast=validBars(fastBars,tf,q.at,60,calendar)?features(fastBars):null;
+   const contextHigher=validBars(higherBars,higherTf,q.at,60,calendar)?features(higherBars):null;
+   const regime=marketRegime({fast,higher:contextHigher,at:q.at,external:state.researchExternal??{},macro:state.researchMacro??[]});
+   const compatibility=regimeCompatibility(s.family,regime.regime);
+   l.lastMarketContext={at:q.at,...regime,compatibility};
+   if(compatibility==='observe'){reject(l,'market_regime_incompatible');continue;}
+   if(regime.externalDirection!==null&&regime.externalDirection!==0&&['TR','SW','BO'].includes(s.family)&&regime.externalDirection!==signal.side){reject(l,'market_intermarket_conflict');continue;}
+  }
   const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
   let budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
   if(adaptiveMode){const learn=adaptiveLearning(l,signal.regime);l.adaptiveLearning=learn;budget*=learn.scale;if(budget<=0){reject(l,'adaptive_negative_expectancy');continue;}const room=adaptiveCapacity(state,signal.side,entry,signal.stopUsdPerOz,signal.estimatedCostUsdPerOz,budget);budget=room.budget;if(budget<=0){reject(l,room.reason);continue;}}
