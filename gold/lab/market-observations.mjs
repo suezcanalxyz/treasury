@@ -1,6 +1,6 @@
 import {MARKET_SOURCES} from './market-intelligence.mjs';
 const extra=new Set(['T10YIE','DCOILWTICO','SP500','CPI_INDEX','PAYROLLS','UNEMPLOYMENT']);
-const intraday=new Set(['DXY','US2Y','US10Y','XAGUSD','GC']);
+const intraday=new Set(['DXY','US2Y','US10Y','XAGUSD','GC','USTBOND']);
 const macro=new Set(['CPI','NFP','PCE','FOMC']);
 export function parseObservationBundle(bundle){
  if(bundle?.schema!==1||!Array.isArray(bundle.observations)||bundle.observations.length>500000)throw Error('Invalid observation bundle');
