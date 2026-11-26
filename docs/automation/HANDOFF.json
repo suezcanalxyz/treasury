@@ -1,11 +1,16 @@
 {
   "schema": 1,
   "revision": 2,
-  "status": "ready",
+  "status": "running",
   "base_master": "40ff2115f563eb2eef6cd02e6b1b98c3a72ce796",
   "protocol": "docs/automation/TREASURY_HANDOFF_PROTOCOL.md",
   "last_cycle": null,
-  "active_claim": null,
+  "active_claim": {
+    "key": "2026-11-26T00:00:00Z",
+    "task": "feed-and-replay-readiness / PR65 CI diagnosis",
+    "prior_head": "26874f313433e386948a8f81b1e5848d20484e53",
+    "base_master": "40ff2115f563eb2eef6cd02e6b1b98c3a72ce796"
+  },
   "release_target": "next paper session; only validated and human-approved strategy changes",
   "references": {
     "history_pr": 64,
