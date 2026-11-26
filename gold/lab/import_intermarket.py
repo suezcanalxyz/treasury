@@ -4,7 +4,7 @@ Integer feed prices are retained in native encoded units; only within-series dir
 No credentials, orders, interpolation or yield substitution. Do not publish raw data.
 """
 import argparse, concurrent.futures, datetime as dt, hashlib, json, lzma, math, pathlib, struct, time, urllib.request, urllib.error
-SYMBOLS={"XAGUSD":"XAGUSD","DXY":"DOLLARIDXUSD","USTBOND":"USTBONDTRUSD"}
+SYMBOLS={"XAGUSD":"XAGUSD","DXY":"DOLLARIDXUSD","USTBOND":"USTBONDTRUSD","US500_PROXY":"USA500IDXUSD","VOL_PROXY":"VOLIDXUSD"}
 DAY=86400000
 STEP=900000
 def decode(data,day,series):
@@ -38,15 +38,17 @@ def fetch_one(item):
         time.sleep(attempt+1)
     return [],dict(series=series,date=str(date),status="error")
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--from",dest="start",required=True);p.add_argument("--to",required=True);p.add_argument("--out",required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--from",dest="start",required=True);p.add_argument("--to",required=True);p.add_argument("--out",required=True);p.add_argument("--series",default="XAGUSD,DXY,USTBOND");a=p.parse_args()
     start,end=map(dt.date.fromisoformat,(a.start,a.to))
     if not 0<(end-start).days<=100 or end>dt.datetime.now(dt.timezone.utc).date():raise ValueError("invalid completed date range")
-    tasks=[(s,start+dt.timedelta(days=i)) for i in range((end-start).days) for s in SYMBOLS]
+    selected=a.series.split(",")
+    if not selected or len(set(selected))!=len(selected) or any(s not in SYMBOLS for s in selected):raise ValueError("invalid series")
+    tasks=[(s,start+dt.timedelta(days=i)) for i in range((end-start).days) for s in selected]
     rows=[];status=[]
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         for obs,meta in pool.map(fetch_one,tasks):rows.extend(obs);status.append(meta)
-    counts={s:sum(r["series"]==s for r in rows) for s in SYMBOLS}
-    coverage={s:sum(r["series"]==s and r["status"]=="ok" for r in status) for s in SYMBOLS}
+    counts={s:sum(r["series"]==s for r in rows) for s in selected}
+    coverage={s:sum(r["series"]==s and r["status"]=="ok" for r in status) for s in selected}
     print("INTERMARKET_IMPORT",json.dumps(dict(counts=counts,days=coverage,status=status),separators=(",",":")),flush=True)
     if min(counts.values())<100 or min(coverage.values())<int((end-start).days*.45):raise RuntimeError("insufficient intermarket coverage")
     out=pathlib.Path(a.out);out.parent.mkdir(parents=True,exist_ok=True);tmp=out.with_suffix(".tmp")
