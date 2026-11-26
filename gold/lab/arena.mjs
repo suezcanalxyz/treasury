@@ -1,3 +1,4 @@
+import {transformHorizonSignal} from './direction-horizon.mjs';
 import {ingestIntrabar,intrabarEntry} from './intrabar.mjs';
 import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
@@ -80,6 +81,7 @@ export function advanceArena(state,q){
   const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
   if(oz<.001){reject(l,'virtual_minimum_size');return;}
   l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(state.mode==='historical_price_only'&&state.researchFamilyExits===true?{exitFamily:s.family}:{}),...(adaptiveMode?{adaptive:{tf:s.tf,setup:signal.setup??s.signal},entryCost:signal.estimatedCostUsdPerOz,initialRiskUsd:oz*(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz)}:{}),...(learnEnabled?{learningFeatures:learning,entryForecast:forecast}:{}),entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
+  if(state.mode==='historical_price_only'&&state.researchHorizonConfig){l.position.researchHardExit=true;l.position.protection=null;l.position.trailATR=null;}
   if(state.mode==='historical_price_only'&&state.researchTradeTrace===true){Object.assign(l.position,{entryBid:q.bid,entryAsk:q.ask,traceDiagnostics:signal.diagnostics??null,traceMarketContext:l.lastMarketContext??null});}
   l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
  };
@@ -120,7 +122,7 @@ export function advanceArena(state,q){
   else{if(!boundaries.has(s.tf)&&!externalSignal)continue;const closedAt=state.bars[s.tf].closed.at(-1)?.t;if(!Number.isFinite(closedAt)||closedAt===l.lastEvaluatedBar)continue;l.lastEvaluatedBar=closedAt;}
   if(gap>30000){reject(l,"quote_gap");continue;}
   const higher=s.tf===60?240:60;
-  const signal=intra?intrabarEntry(s,state.intrabarQuotes??[],q,costs):evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
+  let signal=intra?intrabarEntry(s,state.intrabarQuotes??[],q,costs):evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
   if(adaptiveMode)l.lastSignalDiagnostics={at:q.at,reason:signal.reason,regime:signal.regime??null,...(signal.diagnostics||{})};
   if(!signal.side){reject(l,signal.reason);continue;}
   // Opt-in historical challenger only; existing paper sessions retain their frozen path.
@@ -138,6 +140,10 @@ export function advanceArena(state,q){
    if(state.researchRegimeGate===true&&compatibility==='observe'){reject(l,'market_regime_incompatible');continue;}
    if(state.researchIntermarketGate===true){const counts=state.intermarketCoverage??={evaluated:0,withTwoSources:0,conflicts:0};counts.evaluated++;if(regime.externalCoverage>=2)counts.withTwoSources++;if(regime.externalDirection&&regime.externalDirection!==signal.side&&['TR','SW','BO'].includes(s.family))counts.conflicts++;}
    if(state.researchIntermarketGate===true&&regime.externalDirection!==null&&regime.externalDirection!==0&&['TR','SW','BO'].includes(s.family)&&regime.externalDirection!==signal.side){reject(l,'market_intermarket_conflict');continue;}
+  }
+  if(state.mode==='historical_price_only'&&state.researchHorizonConfig){
+   if(!analyticalOpen(q.at+state.researchHorizonConfig.minutes*MIN)){reject(l,'horizon_outside_hours');continue;}
+   signal=transformHorizonSignal(signal,state.researchHorizonConfig);
   }
   const learning=learningFeatures(signal,entryContext);
   if(learning&&state.mode==='historical_price_only'&&state.researchMacroConditioning===true){

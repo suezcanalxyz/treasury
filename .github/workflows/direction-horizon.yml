@@ -1,0 +1,59 @@
+name: Direction and horizon matched research
+on:
+  pull_request:
+    branches: [master]
+    paths: ['gold/lab/direction-horizon.mjs','gold/lab/direction-horizon-report.mjs','gold/test/direction-horizon.test.js','.github/workflows/direction-horizon.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: direction-horizon-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/direction-horizon-20261126'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {id: 2025q2, from: '2025-04-01', split: '2025-05-16', to: '2025-07-01'}
+          - {id: 2026q2, from: '2026-04-01', split: '2026-05-16', to: '2026-07-01'}
+          - {id: 2026q4, from: '2026-10-01', split: '2026-10-27', to: '2026-11-23'}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm run check && npm test
+      - run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/archive" --from "${{ matrix.from }}" --to "${{ matrix.to }}"
+      - name: Matched control, continuation and contrarian replay
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          for direction in control same reverse; do
+            horizons="15 30 60"
+            if [[ "$direction" == control ]]; then horizons="0"; fi
+            for h in $horizons; do
+              for cost in normal stress; do
+                arm="$direction"
+                flags=()
+                if [[ "$direction" != control ]]; then arm="${direction}_${h}"; flags+=(--direction "$direction" --horizon "$h"); fi
+                if [[ "$cost" == stress ]]; then arm="${arm}_stress"; flags+=(--stress); fi
+                node gold/lab/arena-replay.mjs --manifest "$RUNNER_TEMP/archive/manifest.json" --from "${{ matrix.from }}T00:00:00Z" --split "${{ matrix.split }}T00:00:00Z" --to "${{ matrix.to }}T00:00:00Z" --out "reports/$arm.json" --intrabar-all --forensic-subset --market-regime --sample-2s "${flags[@]}"
+              done
+            done
+          done
+          node gold/lab/direction-horizon-report.mjs reports
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: direction-horizon-${{ matrix.id }}
+          path: reports/
+          retention-days: 14
+          if-no-files-found: ignore

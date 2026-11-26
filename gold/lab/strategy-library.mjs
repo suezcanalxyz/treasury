@@ -191,6 +191,8 @@ export function evaluateExit(position,quote,context={}){
  const expired=at-openedAt>=holdMin*M;
  const reason=context.deadlineFirst===true&&context.gap===true?'data_gap':context.deadlineFirst===true&&expired?'time_stop':side*(mark-stop)<=0?'stop':move>=targetUsdPerOz?'target':context.forceFlat===true?'risk_flat':context.gap===true?'data_gap':expired?'time_stop':null;
  if(reason)return {action:'close',reason:reason==='stop'&&position.protection&&side*(stop-initial)>1e-9?'protected_stop':reason,fill:mark};
+ // The research challenger preserves hard stop, target, risk and deadline checks above.
+ if(position.researchHardExit===true)return {action:'hold',reason:'position_open',nextStop:stop};
  const adaptiveReason=FAMILY_EXIT_POLICIES[position.exitFamily]?familyExit(position,mark,at,2*context.commissionPerSide,context.closedBar):adaptiveExit(position,mark,at,2*context.commissionPerSide,context.closedBar);
  if(adaptiveReason)return {action:'close',reason:adaptiveReason,fill:mark};
  let nextStop=stop;
