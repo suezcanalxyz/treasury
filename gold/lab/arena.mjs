@@ -42,12 +42,18 @@ function updateBars(state,q){
  return boundaries;
 }
 const reject=(l,r)=>{l.reason=r;l.decisions[r]=(l.decisions[r]||0)+1;};
-function close(l,q,result,costs){
+function close(l,q,result,costs,state){
  const p=l.position,v=pnl(p,result.fill,costs);recordAdaptive(l,p,v);
  if(p.learningFeatures&&p.initialRiskUsd>0)observeOutcome(l.marketLearning??={},p.learningFeatures,v/p.initialRiskUsd);
  l.realized+=v;l.equity=l.capital+l.realized;l.trades++;if(v>0){l.wins++;l.grossWin+=v;}else l.grossLoss-=v;
  const stats=l.exitStats??={closed:0,losers:0,losersPreviouslyNetFavorable:0,byReason:{}};stats.closed++;if(v<0){stats.losers++;if((p.mfe??0)>2*costs.commissionPerSide)stats.losersPreviouslyNetFavorable++;}const bucket=stats.byReason[result.reason]??={count:0,pnl:0};bucket.count++;bucket.pnl+=v;
- l.recent.unshift({openedAt:p.openedAt,closedAt:q.at,side:p.side,entry:p.entry,exit:result.fill,ounces:p.ounces,pnl:v,reason:result.reason,entryRegime:p.entryRegime??null,entryRiskPct:p.entryRiskPct??null,learningFeatures:p.learningFeatures??null,entryForecast:p.entryForecast??null,initialRiskUsd:p.initialRiskUsd??null,mfe:p.mfe??null,mae:p.mae??null});l.recent=l.recent.slice(0,100);l.position=null;l.reason=result.reason;
+ l.recent.unshift({openedAt:p.openedAt,closedAt:q.at,side:p.side,entry:p.entry,exit:result.fill,ounces:p.ounces,pnl:v,reason:result.reason,entryRegime:p.entryRegime??null,entryRiskPct:p.entryRiskPct??null,learningFeatures:p.learningFeatures??null,entryForecast:p.entryForecast??null,initialRiskUsd:p.initialRiskUsd??null,mfe:p.mfe??null,mae:p.mae??null});l.recent=l.recent.slice(0,100);
+ if(state?.mode==='historical_price_only'&&state.researchTradeTrace===true){
+  const trace=state.tradeTrace??=[];
+  if(trace.length>=200000)throw Error('Trade trace limit exceeded');
+  trace.push({...l.recent[0],id:l.id,family:l.definition?.family??null,stopUsdPerOz:p.stopUsdPerOz,targetUsdPerOz:p.targetUsdPerOz,entryBid:p.entryBid,entryAsk:p.entryAsk,exitBid:q.bid,exitAsk:q.ask,signalDiagnostics:p.traceDiagnostics??null,marketContext:p.traceMarketContext??null,feePerSide:costs.commissionPerSide,slippagePerSide:costs.slippagePerSide});
+ }
+ l.position=null;l.reason=result.reason;
 }
 // Independent research accounts, NOT a jointly managed portfolio. No broker order path.
 // All calculations are on observed samples and modeled costs; no leverage.
@@ -74,6 +80,7 @@ export function advanceArena(state,q){
   const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
   if(oz<.001){reject(l,'virtual_minimum_size');return;}
   l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(state.mode==='historical_price_only'&&state.researchFamilyExits===true?{exitFamily:s.family}:{}),...(adaptiveMode?{adaptive:{tf:s.tf,setup:signal.setup??s.signal},entryCost:signal.estimatedCostUsdPerOz,initialRiskUsd:oz*(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz)}:{}),...(learnEnabled?{learningFeatures:learning,entryForecast:forecast}:{}),entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
+  if(state.mode==='historical_price_only'&&state.researchTradeTrace===true){Object.assign(l.position,{entryBid:q.bid,entryAsk:q.ask,traceDiagnostics:signal.diagnostics??null,traceMarketContext:l.lastMarketContext??null});}
   l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
  };
  for(const l of state.legs){
@@ -101,7 +108,7 @@ export function advanceArena(state,q){
   if(l.position){
    const closed=state.bars[s.tf].closed,atr=l.position.trailATR&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
    const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||(!independent&&(portfolio?.halted||portfolio?.dayHalted))||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research','paper_optimized'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN,closedBar:boundaries.has(s.tf)?closed.at(-1):null});
-   if(x.action==='close')close(l,q,x,costs);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
+   if(x.action==='close')close(l,q,x,costs,state);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
    continue;
   }
   if(needsExternal(s)&&s.externalSilver!==true){l.reason='external_evidence_unavailable';continue;}
