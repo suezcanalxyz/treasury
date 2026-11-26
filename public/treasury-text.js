@@ -1,5 +1,8 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Paper profile":"ملف التجربة الافتراضية",
+"Adaptive V4 · control":"Adaptive V4 · مرجع المقارنة",
+"Refined V5 · experimental":"Refined V5 · تجريبي",
 "No recorded observations":"لا توجد ملاحظات مسجلة",
 "Open positions":"المراكز المفتوحة",
 "Average win":"متوسط الربح",
