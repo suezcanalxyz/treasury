@@ -47,6 +47,8 @@ jobs:
             if [[ "$arm" == stress ]]; then flags=(--stress); fi
             node "$script" --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from 2026-10-01T00:00:00Z --split 2026-10-27T00:00:00Z --to 2026-11-23T00:00:00Z --out "reports/$arm.json" --adaptive --sample-2s "${flags[@]}"
           done
+      - name: Per-strategy evidence and eligibility
+        run: node gold/lab/adaptive-compare.mjs reports/control.json reports/candidate.json reports/stress.json reports/per-strategy.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
