@@ -1,5 +1,9 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Copy setup command":"انسخ أمر التركيب",
+"Setup command copied. It downloads and opens the script for review.":"الأمر تنسخ. يهبّط السكريبت ويفتحه للمراجعة.",
+"Idea saved · manual review available":"الفكرة تسجّلت · المراجعة اليدوية متاحة",
+
 "Documentation":"الدليل",
 "Quick walkthrough":"جولة سريعة",
 "Scheduled review paused":"المراجعة المبرمجة موقوفة",
