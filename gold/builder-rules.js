@@ -14,7 +14,7 @@ function attachments(main){
 
 function ruleFields(main){
   const attr=key=>main?`id="observation-${key}"`:`data-rule-field="${key}"`;
-  const select=(key,label,options)=>`<label><span data-text>${label}</span><select ${attr(key)}>
+  const select=(key,label,options)=>`<label><span ${key==='timeframe'?'data-technical-term="Timeframe"':'data-text'}>${label}</span><select ${attr(key)}>
     ${options.map(([value,text])=>`<option value="${value}" data-text>${text}</option>`).join('')}
   </select></label>`;
   const input=(key,label,list,max,placeholder)=>`<label><span data-text>${label}</span>

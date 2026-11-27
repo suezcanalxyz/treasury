@@ -1,0 +1,27 @@
+.catalogue-term {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: help;
+  text-align: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: .22em;
+}
+.catalogue-definition {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(19rem, calc(100vw - 16px));
+  padding: 9px 11px;
+  border: 1px solid #4c5b60;
+  border-radius: 6px;
+  color: #edf1f2;
+  background: #232d31;
+  box-shadow: 0 5px 16px #0008;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}

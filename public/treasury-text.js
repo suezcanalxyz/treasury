@@ -1,5 +1,16 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Archived gold strategy kept for comparison with historical Demo results.":"استراتيجية ذهب مؤرشفة نحتفظو بيها للمقارنة مع نتائج الديمو القديمة.",
+"A rule that closes a position when the price moves against it by the configured amount.":"قاعدة تسكّر الصفقة كان السعر يمشي ضدّها بالمسافة المحدّدة.",
+"A rule that closes a position at the specified profit level.":"قاعدة تسكّر الصفقة كي توصل للربح المحدّد.",
+"Open, high, low and close prices for the selected candle.":"سعر الافتتاح، أعلى سعر، أدنى سعر، وسعر الإغلاق متاع الشمعة.",
+"An average of recent candle closes. The fast line uses fewer candles than the slow line.":"متوسّط أسعار الإغلاق الأخيرة. الخطّ السريع يستعمل شمعات أقلّ من الخطّ البطيء.",
+"Winning closed trades divided by all closed trades.":"عدد الصفقات الرابحة مقسوم على كلّ الصفقات المسكّرة.",
+"Gross profit divided by gross loss across closed trades.":"مجموع الأرباح مقسوم على مجموع الخساير في الصفقات المسكّرة.",
+"Net profit or loss from positions that have closed.":"الربح الصافي ولا الخسارة الصافية من الصفقات المسكّرة.",
+"Profit or loss including open positions valued at the last available price.":"الربح ولا الخسارة مع حساب الصفقات المفتوحة بآخر سعر متوفّر.",
+"Average realized profit or loss per closed trade.":"متوسّط الربح ولا الخسارة المحقّقة في كل صفقة مسكّرة.",
+"The largest measured drop from a previous equity peak.":"أكبر هبوط تِقاس من قمّة سابقة في قيمة الحساب.",
 "Media usage":"استعمال المصادر الإعلامية",
 "Which source or profile informs this rule, and how do you use it?":"شنوّة المصدر ولا الحساب اللي تعتمد عليه في القاعدة هاذي، وكيفاش تستعمله؟",
 "Source URL":"رابط المصدر",
