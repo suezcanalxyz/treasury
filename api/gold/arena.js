@@ -1,6 +1,6 @@
 import {loadTeamAuthors} from '../../gold/team-authors.js';
 import {loadDemoHistory,loadDemoHistoryDetail} from '../../gold/lab/demo-history.mjs';
-import {saveResearch} from '../../gold/lab/strategy-research.mjs';
+import {archiveObservation,saveResearch} from '../../gold/lab/strategy-research.mjs';
 import {loadSession} from '../../gold/session-view.js';
 import {saveObservation,listObservations,getObservation} from '../../gold/lab/observations.mjs';
 import {listDrafts,readDraft,saveDraft,DraftConflict} from '../../gold/draft-store.js';
@@ -33,7 +33,7 @@ export default async function handler(req,res){
     if(query.has('image')||query.has('file')){const index=Number(query.get('index')||0),x=query.has('file')?r.payload.files?.[index]:r.payload.files?.[index]?.mime==='image/jpeg'?r.payload.files[index]:r.payload.screenshot;if(!x)return send(res,404,{ok:false,error:'No image'});res.setHeader('Content-Type',query.has('file')?'application/octet-stream':'image/jpeg');if(query.has('file'))res.setHeader('Content-Disposition','attachment');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, no-store');res.statusCode=200;return res.end(Buffer.from(x.base64,'base64'));}
     return send(res,200,{ok:true,observation:r});
    }
-   if(query.has('observations')){const author=await loadTeamAuthors(db);const observations=(await listObservations(db,query.get('observations')||null)).map(x=>({...x,author:author(x.author_subject)}));await db.query('COMMIT');return send(res,200,{ok:true,observations});}
+   if(query.has('observations')){const author=await loadTeamAuthors(db);const observations=(await listObservations(db,query.get('observations')||null)).map(x=>({...x,author:author(x.author_subject),own:x.author_subject===subject}));await db.query('COMMIT');return send(res,200,{ok:true,observations});}
    const {rows}=await db.query('SELECT * FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1',[subject]);
    if(new URL(req.url||'/api/gold/arena',ORIGIN).searchParams.get('view')==='summary'){
     const a=presentArena(rows[0]);payload={arena:a?{id:a.id,stoppedAt:a.stoppedAt,equity:a.equity,allocated:a.allocated,trades:a.trades,open:a.open,lastTick:a.lastTick,strategies:a.rows.length,external:a.rows.filter(r=>r.external).length}:null,connections:await arenaConnections(db,subject)};
@@ -51,6 +51,7 @@ export default async function handler(req,res){
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
    else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
    else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}
+   else if(b.action==='archive_observation'){await archiveObservation(db,subject,b.id);payload={archived:true};}
    else if(b.action==='save_research')payload={research:await saveResearch(db,subject,b)};
    else if(b.action==='save_observation')payload={observation:await saveObservation(db,subject,b.observation)};
    else if(b.action==='library_detail')payload={detail:await libraryDetail(db,b.strategyId,subject)};

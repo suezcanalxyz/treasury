@@ -20,7 +20,7 @@ test('strategy draft POST saves complete JSON and export returns exact revision'
  const db={async connect(){return this},release(){},async query(sql,args){
  if(sql.startsWith('SELECT current_revision'))return {rows:[{current_revision:0}]};
  if(sql.startsWith('INSERT INTO treasury.strategy_draft_revision')){revision=args[1];payload=JSON.parse(args[3]);}
- if(sql.startsWith('SELECT revision,author_subject,payload'))return {rows:[{revision,payload,created_at:'2026-11-24T15:00:00Z'}]};
+ if(sql.startsWith('SELECT r.revision,r.author_subject,r.payload'))return {rows:[{revision,payload,created_at:'2026-11-24T15:00:00Z'}]};
  return {rows:[]};
  }};
  const handler=makeDraftHandler({authenticate:async()=> 'member',db:()=>db});

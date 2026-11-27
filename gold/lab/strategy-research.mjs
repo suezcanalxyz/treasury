@@ -1,6 +1,15 @@
 import {createHash} from 'node:crypto';
 import {baseDefinition,saveLibraryRevision} from './library-review.mjs';
 const bounded=(v,max,required=false)=>{if(typeof v!=='string'||v.length>max||required&&!v.trim())throw new RangeError('Invalid field');return v.trim();};
+function tradingContext(value){
+ const context=Object.fromEntries(Object.entries({timeframe:80,timezone:80,window:200,entry:2000,exit:2000,direction:8,avoid:2000,risk:2000,counterexample:2000}).map(([key,max])=>[key,bounded(value?.[key]??'',max)]));
+ if(context.direction&&!['buy','sell','both'].includes(context.direction))throw new RangeError('Invalid trade direction');
+ if(context.timezone) {
+  try { new Intl.DateTimeFormat('en',{timeZone:context.timezone}); }
+  catch { throw new RangeError('Use a time zone such as Africa/Tunis or Europe/London'); }
+ }
+ return context;
+}
 export function validateResearch(input){
  if(!input||typeof input!=='object')throw new RangeError('Invalid research');
  const title=bounded(input.title,120,true),note=bounded(input.note??'',12000);
@@ -24,22 +33,31 @@ export function validateResearch(input){
   if(mime==='application/json'){try{JSON.parse(bytes.toString('utf8'));}catch{throw new RangeError('Invalid JSON attachment');}}
   const marker=f.marker??null;
   if(marker!==null&&(mime!=='image/jpeg'||!['x','y'].every(k=>Number.isFinite(marker[k])&&marker[k]>=0&&marker[k]<=1)))throw new RangeError('Invalid screenshot marker');
-  return {name,note,marker:marker?{x:marker.x,y:marker.y}:null,mime,base64:f.base64,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  return {name,note,groupId:bounded(f.groupId??'',80),marker:marker?{x:marker.x,y:marker.y}:null,mime,base64:f.base64,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
  });
- const context=Object.fromEntries(Object.entries({timeframe:80,timezone:80,window:200,entry:2000,exit:2000,direction:8,avoid:2000,risk:2000,counterexample:2000}).map(([key,max])=>[key,bounded(input.context?.[key]??'',max)]));
- if(!note&&!cleanFiles.length&&!Object.values(context).some(Boolean))throw new RangeError('Add a note, screenshot or trading rule');
- if(context.direction&&!['buy','sell','both'].includes(context.direction))throw new RangeError('Invalid trade direction');
- if(context.timezone) {
-  try { new Intl.DateTimeFormat('en',{timeZone:context.timezone}); }
-  catch { throw new RangeError('Use a time zone such as Africa/Tunis or Europe/London'); }
- }
- const result={schemaVersion:2,context,kind:'strategy_research',title,note,parameters:cleanParams,files:cleanFiles,executable:false};
+ const context=tradingContext(input.context);
+ const groups=input.groups??[];
+ if(!Array.isArray(groups)||groups.length>8)throw new RangeError('Maximum 8 rule groups');
+ const groupIds=new Set();
+ const cleanGroups=groups.map(group=>{
+  const id=bounded(group.id,80,true);
+  if(groupIds.has(id))throw new RangeError('Duplicate rule group');
+  groupIds.add(id);
+  return {id,name:bounded(group.name,120,true),context:tradingContext(group.context)};
+ });
+ for(const file of cleanFiles)if(file.groupId&&!groupIds.has(file.groupId))throw new RangeError('Unknown attachment group');
+ if(!note&&!cleanFiles.length&&!cleanGroups.length&&!Object.values(context).some(Boolean))throw new RangeError('Add a note, screenshot or trading rule');
+ const result={schemaVersion:2,context,groups:cleanGroups,kind:'strategy_research',title,note,parameters:cleanParams,files:cleanFiles,executable:false};
  if(Buffer.byteLength(JSON.stringify(result),'utf8')>1000000)throw new RangeError('Research exceeds storage limit');
  return result;
 }
 // Caller owns the SQL transaction. A failing observation rolls back the revision too.
 export async function saveResearch(db,actor,b){
  const research=validateResearch(b.research),id=b.strategyId||null;
+ if(b.replaces){
+  const prior=await archiveObservation(db,actor,b.replaces);
+  if((prior.payload.strategyId??null)!==id)throw new RangeError('Strategy link cannot change');
+ }
  let revision=null,definition=null;
  if(id){
   const base=baseDefinition(id);if(!base)throw new RangeError('Unknown strategy');
@@ -56,4 +74,11 @@ export async function saveResearch(db,actor,b){
  if(Buffer.byteLength(JSON.stringify(payload),'utf8')>1050000)throw new RangeError('Research exceeds storage limit');
  const {rows:[row]}=await db.query('INSERT INTO treasury.strategy_observation(author_subject,payload) VALUES($1,$2) RETURNING id,created_at',[actor,JSON.stringify(payload)]);
  return {id:row.id,created_at:row.created_at,revision};
+}
+
+export async function archiveObservation(db,actor,id){
+ if(typeof id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))throw new RangeError('Invalid strategy idea');
+ const {rows:[row]}=await db.query('UPDATE treasury.strategy_observation SET archived_at=now() WHERE id=$1 AND author_subject=$2 AND archived_at IS NULL RETURNING payload',[id,actor]);
+ if(!row)throw new RangeError('Only the author can manage an active strategy idea');
+ return row;
 }
