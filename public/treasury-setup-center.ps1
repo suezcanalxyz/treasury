@@ -1,4 +1,4 @@
-﻿# Treasury Setup Center v0.7.2. Windows x64, current user, local browser only.
+﻿# Treasury Setup Center v0.7.3. Windows x64, current user, local browser only.
 param([switch]$SelfTest,[switch]$LauncherManaged,[switch]$Reconnect)
 $ErrorActionPreference='Stop'
 if($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64'){throw 'Windows x64 required'}
@@ -170,7 +170,7 @@ $html=@'
 main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:14px 0 0}.steps .current{color:#d9b969;font-weight:650}.choice-heading h2{font-size:25px;letter-spacing:-.4px;margin:6px 0 8px}.choice-heading p{font-size:14px;margin:0 0 16px}.eyebrow{font-size:11px;font-weight:650;letter-spacing:.07em;color:#aabcb9}.scan-summary{display:flex;align-items:center;gap:8px;border:1px solid #35464b;background:#111b20;border-radius:8px;padding:10px 12px;margin-bottom:14px;flex-wrap:wrap}.scan-summary strong{font-size:12px;flex:1}.scan-dot{width:8px;height:8px;border-radius:50%;background:#d9b969}.scan-dot.ready{background:#81c8a8}.quiet{padding:7px 10px;font-size:11px;background:transparent}.package{padding:18px;gap:10px}.package[data-selected=true]{padding:17px}.package-top{display:flex;justify-content:space-between;align-items:center;gap:5px}.package-icon{display:grid;place-items:center;width:42px;height:42px;border:1px solid #405259;border-radius:9px;background:#25353b;color:#d9b969}.package .tag{align-self:center;padding:4px 7px;border:1px solid #405259;border-radius:5px}.package h3{font-size:20px;line-height:1.25;letter-spacing:-.2px}.feature-list{padding:0;margin:3px 0;list-style:none;font-size:13px;line-height:1.55;display:grid;gap:5px;color:#e8efec}.feature-list li:before{content:'✓';color:#81c8a8;margin-inline-end:8px}.package .requirements{margin-top:auto;min-height:64px}.compat-detail{min-height:35px;font-size:12px!important;color:#aabcb9!important}.package[data-compatible=false] .compat-detail{color:#f1aa90!important}.package[data-compatible=true] .pick{background:#d9b969;color:#142025;border-color:#d9b969}.package[data-compatible=true]#card-core .pick{background:#25353b;color:#e8efec;border-color:#52666a}.package[data-selected=true]#card-core .pick{background:#d9b969;color:#142025;border-color:#d9b969}.scan-details{margin-top:14px;border-top:1px solid #35464b;padding-top:12px;font-size:12px;color:#aabcb9}.scan-details summary{cursor:pointer;margin-bottom:10px}.safety-note{font-size:12px;margin:12px 0 0;color:#aabcb9}.package[data-compatible=false]{opacity:1;border-style:dashed}.package[data-compatible=false] .pick{background:#25353b;color:#aabcb9;opacity:.55}.scan-details .grid{margin-top:12px}
 .scan-permission-card{border:1px solid #405259;border-radius:10px;background:#111b20;padding:18px;display:grid;gap:12px;margin:14px 0}.scan-permission-card h3{font-size:17px}.scan-privacy{border-top:1px solid #35464b;padding-top:12px;font-size:13px;line-height:1.55;color:#aabcb9}.consent-row{display:flex;align-items:flex-start;gap:10px;padding:12px 0;font-size:13px;line-height:1.5}.consent-row input{margin-top:3px;flex:none}.consent-row span{flex:1}#scan-feedback{font-size:12px;margin-bottom:0}#scan-section{max-width:680px;margin-inline:auto}#change-package{margin-bottom:12px}.steps span.current{color:#d9b969;font-weight:650}
 .package-components{border-top:1px solid #34464c;padding-top:12px;display:grid;gap:8px;font-size:13px}.preview-list{display:grid;gap:6px}.preview-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:12px;line-height:1.4}.preview-row span:first-child{min-width:0;overflow-wrap:anywhere}.preview-state{font-size:11px;text-align:end;color:#d9b969;flex:none;max-width:55%}.preview-state.ok{color:#81c8a8}.model-inventory{border:1px solid #34464c;background:#172126;border-radius:7px;padding:10px;display:grid;gap:6px}.model-inventory strong{font-size:12px}.model-inventory p{font-size:11px!important;color:#aabcb9}.model-inventory .preview-row{font-size:11px}.model-inventory .preview-state{font-size:10px}.package .requirements{min-height:0}.package-top .tag{max-width:66%;text-align:end}.package[data-compatible=false] .tag.pending{color:#d9b969}
-</style></head><body><main><header><div><small>SUEZ / TREASURY</small><h1>Setup Center</h1><small>Local installation · Windows x64 · v0.7.2</small></div><button id="close">Close</button></header>
+</style></head><body><main><header><div><small>SUEZ / TREASURY</small><h1>Setup Center</h1><small>Local installation · Windows x64 · v0.7.3</small></div><button id="close">Close</button></header>
 <div class="steps" aria-label="Setup progress"><span id="step-scan" class="current">01 Scan</span><span>→</span><span id="step-choose">02 Choose</span><span>→</span><span id="step-review">03 Install</span><span>→</span><span id="step-finish">04 Connect</span></div>
 <section id="workstation-status"><h2 id="workstation-path">Checking this PC…</h2><p id="workstation-mt5" role="status">Checking MetaTrader 5…</p><div id="launcher-update" class="muted" hidden><p id="launcher-update-message"></p><a href="https://treasury.suezcanal.xyz/treasury-guide.html#setup-center" target="_blank" rel="noopener noreferrer">Get launcher update</a></div></section>
 <section id="reconnect-section" hidden><h2>Reconnect this PC</h2><p>Authorize Treasury to open MetaTrader 5, start the connector, and start local AI if configured. Treasury will reopen to show the updated connection and market data.</p><div class="actions"><button id="reconnect" class="primary">Authorize reconnect</button><button id="guided">Open guided setup</button></div><p id="reconnect-status" role="status"></p></section>
@@ -190,7 +190,7 @@ main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:1
 <h3 style="margin-top:18px">Installation plan</h3><p>Only missing or incompatible components will be installed. Existing compatible components are retained.</p><div id="plan" class="list"></div><p id="block" role="status"></p><label id="install-consent-row" class="consent-row"><input type="checkbox" id="consent"> <span>I approve the listed installation and local service startup. No private AI analysis or broker orders are authorized.</span></label><div class="actions"><button class="primary full" id="install" disabled>Install selected package</button></div>
 <div id="progress" hidden><h3 style="margin-top:18px">Installation status</h3><p id="state" role="status"></p><button id="retry-scan" class="quiet">Verify installed components again</button><details><summary>Technical details / installer log</summary><pre id="log"></pre></details></div></section>
 <section id="finish-section" hidden><small class="eyebrow">READY TO CONNECT</small><h2>Finish setup</h2><p id="finish-info">The selected components have been verified. Open MetaTrader and sign in before finishing. Saved pairings are reused. Keep the service terminals open and check the connection in Treasury.</p><div id="finish-components" class="preview-list" style="margin-bottom:16px"></div><button class="primary full" id="finish" disabled>Connect</button><p id="finish-status" role="status"></p></section>
-<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.7.2</footer>
+<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.7.3</footer>
 </main><script nonce="NONCE">
 const token=location.hash.slice(1)||sessionStorage.getItem('treasury-setup-token')||'';if(location.hash)sessionStorage.setItem('treasury-setup-token',token);history.replaceState(null,'',location.pathname);
 const $=id=>document.getElementById(id);let reconnect=__RECONNECT_MODE__;
@@ -233,7 +233,7 @@ function render(s){
   $('workstation-mt5').textContent=mt5.running?'MetaTrader 5 is running.':mt5.detected?'MetaTrader 5 is installed. Treasury can open it when you connect.':'MetaTrader 5 was not found on this PC.';
   if(reconnect&&!s.workstation.profile){reconnect=false;$('reconnect-section').hidden=true}
  }
- coreRunning=s.coreRunning;activeAgentModel=s.activeAgentModel;scan=s.scan;busy=s.busy;status=s.status;const initial=stage==='scan';if(scan&&initial)stage='choose';if(scan&&s.installMode&&(busy||initial)){mode=s.installMode;selected=s.installModel||selected;stage='review';hadInstall=true;}$('state').textContent=status;$('log').textContent=s.log||'';$('progress').hidden=!hadInstall&&!busy;const sig=JSON.stringify(scan);if(scan&&sig!==signature){signature=sig;$('hardware').replaceChildren();for(const [k,v] of [['RAM',scan.ram+' GB'],['Free RAM',scan.freeRam+' GB'],['System disk',scan.systemDisk+' GB'],['Model disk',scan.disk+' GB']]){const d=node('div','');d.className='metric';d.append(node('small',k),node('strong',v));$('hardware').append(d)}$('inventory').textContent='CPU: '+scan.cpu.join(', ')+' · GPU: '+scan.gpu.join(', ')+' · Windows: '+(scan.windowsOK?'supported':'unsupported');if(!scan.models.some(m=>m.name===selected&&m.eligible))selected=scan.recommended||'';$('models').replaceChildren();for(const m of scan.models){const r=document.createElement('tr'),c=document.createElement('td'),i=document.createElement('input');i.type='radio';i.name='model';i.value=m.name;i.disabled=!m.eligible;i.checked=m.name===selected;i.onchange=()=>{selected=m.name;$('consent').checked=false;controls()};c.append(i);r.append(c,node('td',m.name),node('td',m.installed?'Installed · '+m.size+' GB':'Download '+m.download+' GB'),node('td',m.minRam+' GB'),node('td',!m.eligible?'Not compatible':m.name===scan.recommended?'Recommended':m.experimental?'Existing · test required':'Compatible'));$('models').append(r)}}controls()}
+ coreRunning=s.coreRunning;activeAgentModel=s.activeAgentModel;scan=s.scan;busy=s.busy;status=[s.status,s.marketNotice].filter(Boolean).join(' · ');const initial=stage==='scan';if(scan&&initial)stage='choose';if(scan&&s.installMode&&(busy||initial)){mode=s.installMode;selected=s.installModel||selected;stage='review';hadInstall=true;}$('state').textContent=status;$('log').textContent=s.log||'';$('progress').hidden=!hadInstall&&!busy;const sig=JSON.stringify(scan);if(scan&&sig!==signature){signature=sig;$('hardware').replaceChildren();for(const [k,v] of [['RAM',scan.ram+' GB'],['Free RAM',scan.freeRam+' GB'],['System disk',scan.systemDisk+' GB'],['Model disk',scan.disk+' GB']]){const d=node('div','');d.className='metric';d.append(node('small',k),node('strong',v));$('hardware').append(d)}$('inventory').textContent='CPU: '+scan.cpu.join(', ')+' · GPU: '+scan.gpu.join(', ')+' · Windows: '+(scan.windowsOK?'supported':'unsupported');if(!scan.models.some(m=>m.name===selected&&m.eligible))selected=scan.recommended||'';$('models').replaceChildren();for(const m of scan.models){const r=document.createElement('tr'),c=document.createElement('td'),i=document.createElement('input');i.type='radio';i.name='model';i.value=m.name;i.disabled=!m.eligible;i.checked=m.name===selected;i.onchange=()=>{selected=m.name;$('consent').checked=false;controls()};c.append(i);r.append(c,node('td',m.name),node('td',m.installed?'Installed · '+m.size+' GB':'Download '+m.download+' GB'),node('td',m.minRam+' GB'),node('td',!m.eligible?'Not compatible':m.name===scan.recommended?'Recommended':m.experimental?'Existing · test required':'Compatible'));$('models').append(r)}}controls()}
 async function refresh(){if(inFlight)return;try{render(await api('/state'))}catch(e){if(!scan)$('scan-feedback').textContent=e.message;else{$('state').textContent=e.message;$('progress').hidden=false}}}
 async function act(action,extra={}){if(inFlight)return;inFlight=true;controls();try{const s=await api('/action',{action,...extra});if(action==='finish'){returnToTreasury();return}render(s)}catch(e){if(action==='finish')$('finish-status').textContent=e.message;else if(!scan)$('scan-feedback').textContent=e.message;else{$('state').textContent=e.message;$('progress').hidden=false}}finally{inFlight=false;controls()}}
 function choose(m){if(!scan||!scan[m+'Compatible']||busy||inFlight)return;mode=m;stage='review';$('consent').checked=false;controls();window.scrollTo({top:0,behavior:'smooth'})}
@@ -282,9 +282,7 @@ function Open-MT5 {
  }
  throw 'MetaTrader 5 did not start. Open your broker terminal and retry.'
 }
-function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
- if($mode -cnotin @('core','ai')){throw 'Select a package in guided setup first'}
- $script:scan=Scan
+function Start-MarketConnector {
  if(-not $script:scan.coreReady){throw 'Treasury Connect needs attention. Open guided setup.'}
  if(-not $script:scan.mt5Running){Open-MT5}
  $py=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\venv\Scripts\python.exe'
@@ -293,6 +291,21 @@ function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
   & $py -c "import MetaTrader5 as mt5; ready = mt5.initialize(timeout=10000) and mt5.account_info() is not None; mt5.shutdown(); raise SystemExit(0 if ready else 1)"
   if($LASTEXITCODE -ne 0){throw 'MetaTrader 5 is open. Sign in to your broker account, then retry.'}
  }
+ if(-not (Test-CoreRunning)){
+  $file=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\mt5_start.py'
+  Start-Process -FilePath $py -ArgumentList ('-u "'+$file+'"')
+ }
+ }
+function Start-MarketDuringSetup {
+ $script:marketNotice=''
+ try{Start-MarketConnector}
+ catch{$script:marketNotice=$_.Exception.Message}
+}
+function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
+ if($mode -cnotin @('core','ai')){throw 'Select a package in guided setup first'}
+ $script:scan=Scan
+ Start-MarketConnector
+ try{
  $agentPath=$null
  if($mode -eq 'ai'){
   if($ReuseProfile -and $script:scan.ollama -and -not $script:scan.ollamaOnline){
@@ -305,11 +318,11 @@ function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
   if($active -and $active -cne $model){throw 'Close the current Research Agent terminal before switching models.'}
   if(-not $active){$agentPath=Get-Package agent}
  }
- if(-not (Test-CoreRunning)){
-  $file=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\mt5_start.py'
-  Start-Process -FilePath $py -ArgumentList ('-u "'+$file+'"')
- }
  if($agentPath){Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "'+$agentPath+'" -Connect -Model "'+$model+'"')}
+ }catch{
+  if(-not $ReuseProfile){throw}
+  Write-Warning ('Market connector started. Local AI needs attention: '+$_.Exception.Message)
+ }
  if(-not $ReuseProfile){Save-Workstation $mode $model}
  $script:done=$true
 }
@@ -331,7 +344,7 @@ function Get-ActiveAgentModel {
   }
  }catch [IO.IOException]{}
 }
-$script:scan=$null;$script:scanAuthorized=$false;$script:installMode=$null;$script:proc=$null;$script:queue=@();$script:model=$null;$script:status='Ready';$script:log='';$script:done=$false;$script:step=''
+$script:scan=$null;$script:scanAuthorized=$false;$script:installMode=$null;$script:proc=$null;$script:queue=@();$script:model=$null;$script:status='Ready';$script:marketNotice='';$script:log='';$script:done=$false;$script:step=''
 function Get-State {
  if($script:proc){
   if(Test-Path -LiteralPath $script:stdout){$script:log=(Get-Content -LiteralPath $script:stdout -Tail 35 -ErrorAction SilentlyContinue|Out-String)}
@@ -344,12 +357,12 @@ function Get-State {
     $script:scan=Scan
     if($code -ne 0){$script:queue=@();$script:status="Failed: $($script:step) (exit $code)"}
     elseif(-not (Test-StepEvidence $script:step $script:scan $script:model)){$script:queue=@();$script:status="Verification failed: $($script:step) · installed components could not be confirmed. Scan again."}
-    else{$script:status="Completed: $($script:step) · verified";if($script:queue.Count){Start-Next}}
+    else{$script:status="Completed: $($script:step) · verified";if($script:step -eq 'core'){Start-MarketDuringSetup};if($script:queue.Count){Start-Next}}
    }catch{$script:queue=@();$script:status='Verification failed: '+$_.Exception.Message+' · scan again before retrying';try{$script:scan=Scan}catch{}}
    finally{$child.Dispose()}
   }
  }
- return @{workstation=$script:workstation;scan=$script:scan;busy=[bool]$script:proc;status=$script:status;log=$script:log;installMode=$script:installMode;installModel=$script:model;coreRunning=if($script:scanAuthorized){Test-CoreRunning}else{$false};activeAgentModel=if($script:scanAuthorized){Get-ActiveAgentModel}else{$null}}
+ return @{workstation=$script:workstation;scan=$script:scan;busy=[bool]$script:proc;status=$script:status;marketNotice=$script:marketNotice;log=$script:log;installMode=$script:installMode;installModel=$script:model;coreRunning=if($script:scanAuthorized){Test-CoreRunning}else{$false};activeAgentModel=if($script:scanAuthorized){Get-ActiveAgentModel}else{$null}}
 }
 function Assert-Choice($model){
  if(-not (Valid-Model $model) -or -not @($script:scan.models|Where-Object {$_.name -ceq $model -and $_.eligible}).Count){throw 'Select a compatible detected model'}
@@ -358,7 +371,7 @@ function Start-Next {
  if(-not $script:queue.Count){return}
  $step=$script:queue[0];$script:queue=@($script:queue|Select-Object -Skip 1)
  $script:step=$step
- if($step -eq 'core'){if(-not $script:scan.coreCompatible){throw 'Core requirements no longer met'};if($script:scan.coreReady){Start-Next;return};$path=Get-Package core;$flags='-InstallOnly'}
+ if($step -eq 'core'){if(-not $script:scan.coreCompatible){throw 'Core requirements no longer met'};if($script:scan.coreReady){Start-MarketDuringSetup;Start-Next;return};$path=Get-Package core;$flags='-InstallOnly'}
  elseif($step -eq 'runtime'){if($script:scan.openCode -and $script:scan.ollamaOnline){Start-Next;return};$path=Get-Package agent;$flags='-Wizard -RuntimeOnly -ApprovedRuntimes -ApprovedStart'}
  elseif($step -eq 'model'){Assert-Choice $script:model;if(-not $script:scan.openCode -or -not $script:scan.ollamaOnline){throw 'Approve runtimes before model setup'};if(Test-StepEvidence 'model' $script:scan $script:model){$script:status='Existing model verified · no download';Start-Next;return};$path=Get-Package agent;$flags='-Wizard -InstallOnly -ApprovedModel -Model "'+$script:model+'"'}
  else{throw 'Unknown step'}

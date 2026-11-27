@@ -1,4 +1,4 @@
-export const launcherDownload='https://github.com/suezcanalxyz/treasury/releases/download/launcher-v0.7.2/TreasuryLauncher-v0.7.2.exe';
+export const launcherDownload='https://github.com/suezcanalxyz/treasury/releases/download/launcher-v0.7.3/TreasuryLauncher-v0.7.3.exe';
 const icon=(path)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const openIcon=icon('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4m-3-10h6m-3-3 3 3-3 3"/>');
 const downloadIcon=icon('<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>');
