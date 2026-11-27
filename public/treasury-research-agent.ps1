@@ -1,4 +1,4 @@
-# Treasury Research Agent v0.3 — adaptive setup and temporary dashboard research connection.
+# Treasury Research Agent v0.4 — assisted runtime installation and adaptive setup and temporary dashboard research connection.
 param([switch]$Test,[switch]$Connect,[string]$SnapshotPath,[string]$Model,[string]$HistoryPath)
 $ErrorActionPreference='Stop'
 $root=Join-Path $env:LOCALAPPDATA 'TreasuryResearchAgent'
@@ -26,11 +26,70 @@ $disk=$drive.Free/1GB
 Write-Host 'Treasury Research Agent | local analysis only'
 Write-Host ("RAM {0:N1} GB total / {1:N1} GB free | model drive {2:N1} GB free" -f $ram,$available,$disk)
 Write-Host ('GPU detected: '+($gpu -join ', ')+' (VRAM not reliably measured; recommendation uses RAM conservatively)')
-if(-not $open){Write-Host 'OpenCode is missing. Install OpenCode v2 using https://opencode.ai/docs/ and rerun. Global settings are not changed.';return}
-$version=(& $open.Source --version | Out-String).Trim()
-if($version -notmatch '(?<!\d)(2\.\d+\.\d+)(?!\d)' -or [version]$Matches[1] -lt [version]'2.2.6'){throw "OpenCode 2.2.6 or newer v2 required for all research policies; found $version. Update via official instructions and rerun."}
-if(-not $ollama){Write-Host 'Ollama is missing. Install from https://ollama.com/download/windows, then rerun. No runtime installer has been executed.';return}
-try{$inventory=Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 5}catch{throw 'Start the local Ollama application first, then rerun.'}
+if(-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64'){throw 'Treasury Research Agent currently requires Windows x64.'}
+$systemDisk=(Get-PSDrive -Name ([IO.Path]::GetPathRoot($root).TrimEnd('\').TrimEnd(':'))).Free/1GB
+function Get-OpenCodeVersion($cmd){
+ if(-not $cmd){return $null}
+ try{$v=(& $cmd.Source --version | Out-String).Trim();if($v -match '(?<!\d)(2\.\d+\.\d+)(?!\d)' -and [version]$Matches[1] -ge [version]'2.2.6'){return $Matches[1]}}catch{}
+ return $null
+}
+$managed=Join-Path $root 'opencode-2.2.6\opencode.exe'
+if(Test-Path -LiteralPath $managed){$open=Get-Command $managed -ErrorAction SilentlyContinue}
+$version=Get-OpenCodeVersion $open
+if(-not $ollama){$candidate=Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe';if(Test-Path -LiteralPath $candidate){$ollama=Get-Command $candidate}}
+$needsOpen=-not $version;$needsOllama=-not $ollama
+$initial=@($catalog | Where-Object {$ram -ge $_.ram -and $available -ge $_.freeRam -and $disk -ge $_.disk})
+if(($needsOpen -or $needsOllama) -and -not $initial.Count){throw 'Not enough free RAM or model disk for a new AI installation. No software downloaded.'}
+Write-Host 'COMPONENT CHECK AND INSTALLATION PLAN'
+Write-Host ('OpenCode CLI: '+$(if($needsOpen){'install pinned 2.2.6 x64 baseline ZIP (~125 MB), private Treasury folder'}else{'reuse compatible version '+$version}))
+Write-Host ('Ollama: '+$(if($needsOllama){'install pinned 0.40.18 Windows setup (~1.95 GB), official user installer'}else{'reuse existing runtime'}))
+Write-Host 'Treasury scripts: isolated analysis config, HTTPS research polling, local-only Ollama endpoint; no broker orders or permanent remote shell.'
+Write-Host 'Market connector: separate Treasury Connect package; no changes to existing MT5, Python or pairing.'
+if($initial.Count){Write-Host ('Preliminary recommended model: '+$initial[-1].model+' (~'+$initial[-1].size+' GB); recheck after runtime setup.')}
+function Get-VerifiedDownload([string]$url,[string]$sha,[string]$path){
+ Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path
+ if((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha){Remove-Item -LiteralPath $path -Force;throw 'Download integrity check failed; nothing will be executed.'}
+}
+if($needsOpen -or $needsOllama){
+ $required=if($needsOllama){8}else{2}
+ if($systemDisk -lt $required){throw "Free at least $required GB on the runtime installation drive."}
+ Write-Host 'Only the missing/incompatible components above will be downloaded. The Ollama installer may display its own prompts. Existing global OpenCode is not overwritten.'
+ if((Read-Host 'Type INSTALL RUNTIMES to confirm or Enter to cancel') -cne 'INSTALL RUNTIMES'){return}
+ $temp=Join-Path $root ('setup-'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Path $temp | Out-Null
+ try{
+  if($needsOpen){
+   $zip=Join-Path $temp 'opencode.zip'
+   Get-VerifiedDownload 'https://github.com/anomalyco/opencode/releases/download/v2.2.6/opencode-windows-x64-baseline.zip' '2f7e5e799b6c4937e4f725b69005a051e818a20132e3481ce69b412ed16183b0' $zip
+   $extract=Join-Path $temp 'opencode';Expand-Archive -LiteralPath $zip -DestinationPath $extract
+   $binary=@(Get-ChildItem -LiteralPath $extract -Recurse -File -Filter 'opencode.exe')
+   if($binary.Count -ne 1){throw 'Unexpected OpenCode archive contents'}
+   $dest=Split-Path $managed -Parent;New-Item -ItemType Directory -Force -Path $dest|Out-Null
+   Copy-Item -LiteralPath $binary[0].FullName -Destination $managed -Force
+   $open=Get-Command $managed;$version=Get-OpenCodeVersion $open
+   if(-not $version){throw 'Installed OpenCode version check failed'}
+  }
+  if($needsOllama){
+   $exe=Join-Path $temp 'OllamaSetup.exe'
+   Get-VerifiedDownload 'https://github.com/ollama/ollama/releases/download/v0.40.18/OllamaSetup.exe' 'ad2bb47aa969b21cf8dd81b2d9f9a6d5030270ed242ef55087118c37c510acc2' $exe
+   $process=Start-Process -FilePath $exe -Wait -PassThru
+   if($process.ExitCode -ne 0){throw "Ollama installer exited with $($process.ExitCode)"}
+   $env:PATH=[Environment]::GetEnvironmentVariable('PATH','Machine')+';'+[Environment]::GetEnvironmentVariable('PATH','User')+';'+$env:PATH
+   $ollama=Get-Command ollama -ErrorAction SilentlyContinue
+   if(-not $ollama){$candidate=Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe';if(Test-Path -LiteralPath $candidate){$ollama=Get-Command $candidate}}
+   if(-not $ollama){throw 'Ollama installed but not detected. Reopen PowerShell and run this package again.'}
+  }
+ }finally{Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue}
+}
+try{$inventory=Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 5}catch{
+ if((Read-Host 'Ollama is not responding. Type START to launch its local server') -cne 'START'){return}
+ $env:OLLAMA_HOST='127.0.0.1:11434';Start-Process -FilePath $ollama.Source -ArgumentList 'serve' -WindowStyle Hidden
+ $inventory=$null
+ for($attempt=0;$attempt -lt 20;$attempt++){Start-Sleep -Seconds 2;try{$inventory=Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 3;break}catch{}}
+ if(-not $inventory){throw 'Ollama local server did not start. Report the error from Install & Use.'}
+}
+$available=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB
+$disk=(Get-PSDrive -Name ([IO.Path]::GetPathRoot($modelPath).TrimEnd('\').TrimEnd(':'))).Free/1GB
+Write-Host 'Runtime verification complete. Selecting model with updated free memory and disk.'
 $installed=@($inventory.models | ForEach-Object {$_.name})
 $eligible=@($catalog | Where-Object {$ram -ge $_.ram -and $available -ge $_.freeRam -and ($disk -ge $_.disk -or $installed -contains $_.model)})
 if(-not $eligible.Count){throw 'Not enough available memory or disk for a recommended model. Close other applications or choose a computer with more resources.'}

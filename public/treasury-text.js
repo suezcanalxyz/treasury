@@ -1,5 +1,22 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Account":"الحساب",
+"Install & Use":"التثبيت والاستعمال",
+"Setup checklist":"قائمة خطوات التثبيت",
+"Reset checklist":"صفّر القائمة",
+"Instructions":"التعليمات",
+"steps marked complete":"خطوات معلّمة كمكتملة",
+"Mark each step after you complete it. Checkmarks are local reminders, not verified connection status.":"علّم كل خطوة بعد ما تكملها. العلامات تذكير محلّي موش إثبات اتصال.",
+"What the installer installs":"شنوة يثبّت البرنامج",
+"Sign in to your invited account":"ادخل لحسابك المدعو",
+"Install and pair Treasury Connect":"ثبّت واربط Treasury Connect",
+"Verify wallet and fresh XAUUSD feed":"تثبّت من المحفظة والأسعار",
+"Start your first paper demo":"ابدأ أول تجربة",
+"Optional: install and pair Research Agent":"اختياري: ثبّت واربط وكيل البحث",
+"Save a strategy hypothesis":"سجّل فرضية استراتيجية",
+"Review your first session":"راجع أول جلسة",
+"Windows x64. Setup checks the machine, installs missing OpenCode and Ollama after confirmation, then recommends and downloads one local model. GPU optional. No external providers.":"Windows x64. التثبيت يتثبّت من الجهاز ويثبّت OpenCode وOllama إذا ناقصين بعد موافقتك، وبعد يقترح وينزّل موديل محلّي واحد. GPU اختياري. من غير مزوّدات خارجية.",
+
 "Report installation errors, request clarification, or read replies from the Treasury team.":"بلّغ على أخطاء التثبيت واطلب توضيحات واقرا ردود فريق Treasury.",
 "Describe what you tried and what happened. Copy only the relevant error lines. Never include passwords, pairing codes, API keys, account numbers, screenshots or personal information. Basic redaction is applied, but it cannot detect every secret. Reports are visible to authorized Treasury support administrators. Review is manual while the scheduled workers are paused.":"فسّر شنوة جرّبت وشنوة صار. انسخ كان سطور الخطأ اللازمة. ما تحطّش كلمات السر ولا رموز الربط ولا مفاتيح API ولا أرقام الحسابات ولا صور ولا معلومات شخصية. التنقية الآلية موش كاملة. البلاغات يراوها مسؤولي المساعدة المرخّصين. المراجعة يدوية ما دامت المهام موقوفة.",
 "I reviewed this text and agree to share it with Treasury support.":"راجعت النص وموافق نشاركو مع فريق المساعدة.",
