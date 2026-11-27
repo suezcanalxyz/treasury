@@ -1,7 +1,7 @@
 import {randomBytes,createHash} from 'node:crypto';
 import {scopedAccount} from './account-dashboard.js';
 import {scopeArena} from './lab/arena-store.mjs';
-import {researchSnapshot} from './local-research-snapshot.js';
+import {researchSnapshotForDb,compactResearchSnapshot} from './local-research-snapshot.js';
 import {hasWorkspaceMembership} from './auth.js';
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const models=new Set(['qwen3:0.6b','qwen3:1.7b','qwen3:4b','qwen3.5:4b','qwen3.5:9b']);
@@ -20,13 +20,14 @@ export async function browserAgent(pool,subject,body=null){
    await db.query("UPDATE treasury.local_research_node SET revoked_at=now() WHERE subject=$1",[subject]);
    await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);return {ok:true};
   }
-  await expire(db,subject);
+  if(body?.action!=='ask')await expire(db,subject);
   const {rows:[node]}=await db.query("SELECT generation,expires_at,last_seen_at,model,revoked_at,(revoked_at IS NULL AND expires_at>now() AND last_seen_at>now()-interval '35 seconds') AS online FROM treasury.local_research_node WHERE subject=$1",[subject]);
   if(body?.action==='ask'){
    const question=validQuestion(body.question);
    // Lock node row so pair/disconnect cannot race submission.
    const {rows:[n]}=await db.query("SELECT generation FROM treasury.local_research_node WHERE subject=$1 AND revoked_at IS NULL AND expires_at>now() AND last_seen_at>now()-interval '35 seconds' FOR UPDATE",[subject]);
    if(!n)throw new RangeError('Connect the local agent first');
+   await expire(db,subject);
    const {rows:[job]}=await db.query("INSERT INTO treasury.local_research_job(subject,generation,question) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id",[subject,n.generation,question]);
    if(!job)throw new RangeError('A research question is already active');return {id:job.id};
   }
@@ -39,7 +40,7 @@ export async function nodeAgent(pool,token,body){
  const hash=tokenDigest(token);if(!hash||!body||!['poll','finish','disconnect'].includes(body.action))return null;
  if(body.action==='poll'&&!models.has(body.model))throw new RangeError('Invalid model');
  if(body.action==='finish'&&(!uuid.test(body.id||'')||typeof body.ok!=='boolean'||typeof body.result!=='string'||body.result.length>16000))throw new RangeError('Invalid result');
- const db=await pool.connect();let claimed=null,subject=null;
+ const db=await pool.connect();let claimed=null,subject=null,snapshot=null;
  try{
   await db.query('BEGIN');await db.query("SELECT set_config('treasury.local_node_digest',$1,true)",[hash]);
   const {rows:[n]}=await db.query("SELECT subject,generation FROM treasury.local_research_node WHERE token_digest=$1 AND revoked_at IS NULL AND expires_at>now()",[hash]);
@@ -54,6 +55,8 @@ export async function nodeAgent(pool,token,body){
   }else if(body.action==='poll'){
    await db.query("UPDATE treasury.local_research_node SET last_seen_at=now(),model=$2 WHERE subject=$1",[subject,body.model]);
    const {rows:[j]}=await db.query("UPDATE treasury.local_research_job SET status='running',started_at=now(),lease_until=now()+interval '12 minutes' WHERE subject=$1 AND generation=$2 AND status='queued' RETURNING id,question",[subject,locked.generation]);claimed=j??null;
+   // Build context before commit: a failed snapshot rolls the claim back instead of orphaning the job.
+   if(claimed)snapshot=compactResearchSnapshot(await researchSnapshotForDb(db,subject),body.model);
   }else{
    const {rowCount}=await db.query("UPDATE treasury.local_research_job SET status=$4,result=$5,finished_at=now() WHERE id=$1 AND subject=$2 AND generation=$3 AND status='running' AND lease_until>now()",[body.id,subject,locked.generation,body.ok?'completed':'failed',body.result]);if(!rowCount)throw new RangeError('Request no longer active');
    await db.query("UPDATE treasury.local_research_node SET last_seen_at=now() WHERE subject=$1",[subject]);
@@ -62,7 +65,7 @@ export async function nodeAgent(pool,token,body){
  }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
  if(claimed){
   // Own-account snapshot only; no broker passwords, balance, credentials, files or other authors.
-  return {job:{...claimed,snapshot:await researchSnapshot(pool,subject)}};
+  return {job:{...claimed,snapshot}};
  }
  return {ok:true,job:null};
 }

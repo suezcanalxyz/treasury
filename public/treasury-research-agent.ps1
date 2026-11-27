@@ -28,7 +28,7 @@ Write-Host ("RAM {0:N1} GB total / {1:N1} GB free | model drive {2:N1} GB free" 
 Write-Host ('GPU detected: '+($gpu -join ', ')+' (VRAM not reliably measured; recommendation uses RAM conservatively)')
 if(-not $open){Write-Host 'OpenCode is missing. Install OpenCode v2 using https://opencode.ai/docs/ and rerun. Global settings are not changed.';return}
 $version=(& $open.Source --version | Out-String).Trim()
-if($version -notmatch '(^|\s)2\.'){throw "OpenCode v2 required; found $version. Update via official instructions and rerun."}
+if($version -notmatch '(?<!\d)(2\.\d+\.\d+)(?!\d)' -or [version]$Matches[1] -lt [version]'2.2.6'){throw "OpenCode 2.2.6 or newer v2 required for all research policies; found $version. Update via official instructions and rerun."}
 if(-not $ollama){Write-Host 'Ollama is missing. Install from https://ollama.com/download/windows, then rerun. No runtime installer has been executed.';return}
 try{$inventory=Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 5}catch{throw 'Start the local Ollama application first, then rerun.'}
 $installed=@($inventory.models | ForEach-Object {$_.name})
@@ -61,7 +61,7 @@ if($installed -notcontains $Model){
 function Invoke-LocalReview([object]$payload){
  $work=Join-Path $root ('review-'+[guid]::NewGuid().ToString('N'))
  New-Item -ItemType Directory -Path $work | Out-Null
- $config=@{model="ollama/$Model";providers=@{ollama=@{settings=@{baseURL='http://127.0.0.1:11434/v1'}}};permissions=@(@{action='*';resource='*';effect='deny'});policies=@(@{action='provider.use';resource='*';effect='deny'},@{action='provider.use';resource='ollama';effect='allow'},@{action='tool.use';resource='*';effect='deny'},@{action='mcp.use';resource='*';effect='deny'},@{action='skill.use';resource='*';effect='deny'},@{action='websearch.use';resource='*';effect='deny'})}
+ $config=@{model="ollama/$Model";providers=@{ollama=@{settings=@{baseURL='http://127.0.0.1:11434/v1'}}};permissions=@(@{action='*';resource='*';effect='deny'});policies=@(@{action='provider.use';resource='*';effect='deny'},@{action='provider.use';resource='ollama';effect='allow'},@{action='tool.use';resource='*';effect='deny'},@{action='mcp.use';resource='*';effect='deny'},@{action='skill.use';resource='*';effect='deny'},@{action='plugin.use';resource='*';effect='deny'},@{action='plugin.use';resource='opencode.provider.ollama';effect='allow'},@{action='integration.connect';resource='*';effect='deny'},@{action='websearch.use';resource='*';effect='deny'})}
  [IO.File]::WriteAllText((Join-Path $work 'opencode.json'),($config|ConvertTo-Json -Depth 12),(New-Object System.Text.UTF8Encoding($false)))
  $raw=$payload|ConvertTo-Json -Depth 15 -Compress
  if([Text.Encoding]::UTF8.GetByteCount($raw) -gt 262144){throw 'Research input exceeds size limit'}
@@ -100,6 +100,10 @@ if($SnapshotPath){
  Write-Host (Invoke-LocalReview @{question='Review current paper session and ideas; explain archived candle coverage without predicting profitability';snapshot=$data;verifiedArchiveSummary=$historySummary});return
 }
 if(-not $Connect){if((Read-Host 'Type CONNECT to start dashboard research connection, or Enter to finish setup') -cne 'CONNECT'){return}}
+Write-Host 'Running a synthetic compatibility check before pairing. No private input is used.'
+$smoke=Invoke-LocalReview @{question='Explain the synthetic spread 0.2 and loss -2 in one short sentence';snapshot=@{synthetic=$true;symbol='XAUUSD';bid=2000;ask=2000.2;trades=10;realized=-2}}
+Write-Host $smoke
+if((Read-Host 'Verify the synthetic answer and type READY to enable dashboard connection') -cne 'READY'){return}
 Write-Host 'Dashboard > Research console > Generate connection code. Paste the code below (not saved on disk).'
 $secret=Read-Host 'Connection code' -AsSecureString
 $ptr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
