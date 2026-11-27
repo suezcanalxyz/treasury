@@ -15,6 +15,14 @@ test('selection resolves approved revision only, keeps pending version out and r
  const db={query:async()=>({rows:[{strategy_id:base.id,revision:3,definition:{...revision,version:3},decision:null},{strategy_id:base.id,revision:2,definition:revision,decision:'approve_demo'}]})};
  const rows=await resolveSelection(db,['TR-01','GOLD-001']);assert.equal(rows.length,2);assert.equal(rows[0].version,2);assert.equal(rows[1].version,1);await assert.rejects(()=>resolveSelection(db,['TR-01','TR-01']));
 });
+test('an explicit author selection uses the approved revision without changing default Optimized',async()=>{
+ const db={query:async()=>({rows:[{strategy_id:base.id,revision:2,definition:revision,decision:'approve_demo',author_subject:'wajdi'}]})};
+ const [preset]=await resolveSelection(db,[base.id],'paper_optimized');
+ const [authored]=await resolveSelection(db,[base.id],'paper_optimized',{[base.id]:2});
+ assert.equal(preset.protection.breakEvenR,.6);
+ assert.equal(authored,revision);
+ await assert.rejects(()=>resolveSelection(db,[base.id],'paper_optimized',{[base.id]:3}),/Approved revision changed/);
+});
 test('start demo snapshots only the individually selected approved definitions and requested virtual capital',async()=>{
  const queries=[];const db={query:async(sql,args)=>{queries.push({sql,args});if(sql.startsWith('SELECT r.*'))return {rows:[{strategy_id:base.id,revision:2,definition:revision,decision:'approve_demo'}]};if(sql.startsWith('SELECT c.id,q.tick_at'))return {rows:[{id:connectionId,tick_at:new Date(at-7200000),start_at:new Date(at)}]};if(sql.startsWith('SELECT id FROM treasury.treasury_demo'))return {rows:[]};if(sql.startsWith('WITH q AS'))return {rows:[]};if(sql.startsWith('SELECT resolution'))return {rows:[]};if(sql.startsWith('INSERT INTO treasury.gold_arena'))return {rows:[{id:'session',connection_id:connectionId,started_at:new Date(at),stopped_at:null,state:JSON.parse(args[2])}]};throw Error(sql);}};
  const a=await startArena(db,'member',{connectionId,ids:['MR-01','TR-01'],capital:100});

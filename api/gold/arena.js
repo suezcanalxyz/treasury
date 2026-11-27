@@ -1,3 +1,4 @@
+import {loadTeamAuthors} from '../../gold/team-authors.js';
 import {loadDemoHistory,loadDemoHistoryDetail} from '../../gold/lab/demo-history.mjs';
 import {saveResearch} from '../../gold/lab/strategy-research.mjs';
 import {loadSession} from '../../gold/session-view.js';
@@ -32,13 +33,14 @@ export default async function handler(req,res){
     if(query.has('image')||query.has('file')){const index=Number(query.get('index')||0),x=query.has('file')?r.payload.files?.[index]:r.payload.files?.[index]?.mime==='image/jpeg'?r.payload.files[index]:r.payload.screenshot;if(!x)return send(res,404,{ok:false,error:'No image'});res.setHeader('Content-Type',query.has('file')?'application/octet-stream':'image/jpeg');if(query.has('file'))res.setHeader('Content-Disposition','attachment');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, no-store');res.statusCode=200;return res.end(Buffer.from(x.base64,'base64'));}
     return send(res,200,{ok:true,observation:r});
    }
-   if(query.has('observations')){const observations=await listObservations(db,query.get('observations')||null);await db.query('COMMIT');return send(res,200,{ok:true,observations});}
+   if(query.has('observations')){const author=await loadTeamAuthors(db);const observations=(await listObservations(db,query.get('observations')||null)).map(x=>({...x,author:author(x.author_subject)}));await db.query('COMMIT');return send(res,200,{ok:true,observations});}
    const {rows}=await db.query('SELECT * FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1',[subject]);
    if(new URL(req.url||'/api/gold/arena',ORIGIN).searchParams.get('view')==='summary'){
     const a=presentArena(rows[0]);payload={arena:a?{id:a.id,stoppedAt:a.stoppedAt,equity:a.equity,allocated:a.allocated,trades:a.trades,open:a.open,lastTick:a.lastTick,strategies:a.rows.length,external:a.rows.filter(r=>r.external).length}:null,connections:await arenaConnections(db,subject)};
    }else{
    const {rows:history}=await db.query('SELECT id,started_at,stopped_at,updated_at FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY started_at DESC LIMIT 20',[subject]);
-   payload={classic:await loadSession(db,subject),drafts:await listDrafts(db),registry:(await listLibrary(db)).map(s=>({...s,external:needsExternal(s.definition)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
+   const author=await loadTeamAuthors(db);
+   payload={classic:await loadSession(db,subject),drafts:(await listDrafts(db)).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,author:author(s.approvedAuthor),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
    }
   }else{
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});

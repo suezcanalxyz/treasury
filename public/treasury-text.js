@@ -1,5 +1,21 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Session History":"تاريخ الجلسات",
+"Author":"صاحب الاستراتيجية",
+"All authors":"كلّ أصحاب الاستراتيجيات",
+"What did you notice?":"شنوّة لاحظت؟",
+"Trading rules and hours":"قواعد التداول والتوقيت",
+"Chart interval":"مدّة الشمعة",
+"Chart time zone":"توقيت الشارت",
+"Time window":"الفترة الزمنية",
+"When would you enter?":"وقتاش تدخل الصفقة؟",
+"When would you exit or skip the trade?":"وقتاش تخرج من الصفقة وإلا تتعدّاها؟",
+"Click a point on a screenshot to mark it, then explain what it shows in the note below the image.":"انقر على نقطة في التصويرة باش تعلّم عليها، وبعد فسّرها في الملاحظة تحت التصويرة.",
+"Strategy idea saved":"تسجّلت فكرة الاستراتيجية",
+"Download CSV":"نزّل ملف CSV",
+"Copy ChatGPT prompt":"انسخ النصّ لـ ChatGPT",
+"Display name":"الاسم اللي يظهر للفريق",
+
 "No recorded observations":"لا توجد ملاحظات مسجلة",
 "Open positions":"المراكز المفتوحة",
 "Average win":"متوسط الربح",

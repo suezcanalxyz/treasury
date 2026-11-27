@@ -10,6 +10,16 @@ test('research validates and preserves multiple file notes, choices and annotati
  const r=validateResearch(research);assert.equal(r.files.length,2);assert.equal(r.files[1].note,'Exit');assert.equal(r.parameters[0].note,'Observe before breakout');assert.equal(r.parameters[0].choices.length,2);assert.equal(r.executable,false);
  for(const input of [{...research,parameters:[...research.parameters,...research.parameters]},{...research,parameters:[{...research.parameters[0],value:'unknown'}]},{...research,files:[{...f,mime:'text/html'}]},{...research,files:Array(9).fill(f)}])assert.throws(()=>validateResearch(input),RangeError);
 });
+test('a screenshot-only idea keeps the chart timezone and relative image marker',()=>{
+ const input={title:'Opening range',context:{timezone:'Africa/Tunis',window:'09:00–10:30'},files:[{...f,marker:{x:.25,y:.7}}]};
+ const result=validateResearch(input);
+ assert.equal(result.note,'');
+ assert.equal(result.context.timezone,'Africa/Tunis');
+ assert.equal(result.context.window,'09:00–10:30');
+ assert.deepEqual(result.files[0].marker,{x:.25,y:.7});
+ assert.throws(()=>validateResearch({...input,context:{timezone:'not-a-zone'}}),RangeError);
+ assert.throws(()=>validateResearch({...input,files:[{...f,marker:{x:1.5,y:0}}]}),RangeError);
+});
 test('one save writes reviewed candidate revision and full research JSON in caller transaction',async()=>{
  const calls=[];const db={query:async(sql,args)=>{calls.push([sql,args]);if(sql.startsWith('SELECT max'))return {rows:[{head:null}]};if(sql.startsWith('INSERT INTO treasury.strategy_observation'))return {rows:[{id:'obs',created_at:'now'}]};return {rows:[]};}};
  const def=baseDefinition('TR-01');const saved=await saveResearch(db,'author',{strategyId:'TR-01',expectedRevision:1,definition:{...def,title:research.title,thesis:'test'},research});assert.equal(saved.revision,2);const r=JSON.parse(calls.at(-1)[1][1]);assert.equal(r.revision,2);assert.equal(r.files.length,2);assert.equal(r.definition.risk.riskPct,def.risk.riskPct);assert.equal(calls.filter(c=>c[0].startsWith('INSERT')).length,2);

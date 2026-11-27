@@ -14,7 +14,7 @@ function match(r){
  const d=new Date(r.startedAt),start=from?new Date(from+'T00:00:00'):null,end=to?new Date(to+'T00:00:00'):null;if(end)end.setDate(end.getDate()+1);
  if(start&&d<start||end&&d>=end)return false;
  if(family!=='all'&&!r.legs.some(l=>l.family===family))return false;
- return !q||[r.id,r.kind,r.mode,r.source,...r.legs.flatMap(l=>[l.id,l.title,l.family,l.desk,l.version])].some(x=>String(x??'').toLowerCase().includes(q));
+ return !q||[r.id,r.author?.name,r.kind,r.mode,r.source,...r.legs.flatMap(l=>[l.id,l.title,l.family,l.desk,l.version])].some(x=>String(x??'').toLowerCase().includes(q));
 }
 function kpi(root,label,value){const b=el('div');b.className='library-record';b.append(el('small',tr(label)),el('strong',value));root.append(b);}
 function render(){
@@ -28,7 +28,7 @@ function render(){
  $('demo-history-message').textContent=(cursor?tr('Partial history · load remaining pages for complete totals'):tr('All saved sessions loaded'))+' · '+visible.length+' / '+sessions.length+' · '+tr('Missing financial snapshots')+': '+(observed.length-known.length);
  $('demo-history-more').hidden=!cursor;
  const sr=$('demo-history-sessions');sr.replaceChildren();
- for(const r of visible){const row=el('tr'),first=el('td'),b=el('button',date(r.startedAt));b.type='button';b.onclick=()=>inspect(r);first.append(b,el('small',r.kind+' · '+r.mode+' · '+r.source));row.append(first);for(const x of [usd(r.allocated),usd(r.realized),usd(r.unrealized),usd(r.marked),r.trades??'—',tr(r.stoppedAt?'Frozen':'Running')+' · '+(r.open??'—')+' '+tr('open')])cell(row,x);sr.append(row);}
+ for(const r of visible){const row=el('tr'),first=el('td'),b=el('button',date(r.startedAt));b.type='button';b.onclick=()=>inspect(r);first.append(b,el('small',(r.author?.name||'Member')+' · '+r.kind+' · '+r.mode+' · '+r.source));row.append(first);for(const x of [usd(r.allocated),usd(r.realized),usd(r.unrealized),usd(r.marked),r.trades??'—',tr(r.stoppedAt?'Frozen':'Running')+' · '+(r.open??'—')+' '+tr('open')])cell(row,x);sr.append(row);}
  const groups=new Map(),family=$('demo-history-family').value;
  for(const r of visible){if(r.source!=='live_quote')continue;for(const l of r.legs){if(family!=='all'&&l.family!==family)continue;const key=JSON.stringify([r.kind,r.mode,l.id,l.version]),g=groups.get(key)||{l,r,rows:[],sessions:new Set()};g.rows.push(l);g.sessions.add(r.kind+':'+r.id);(g.records??=[]).push(r);groups.set(key,g);}}
  const gr=$('demo-history-strategies');gr.replaceChildren();
