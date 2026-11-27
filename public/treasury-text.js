@@ -1,5 +1,7 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"One-time setup · Windows x64":"تثبيت مرة واحدة · Windows x64",
+"Open the downloaded launcher once, approve registration, then use Connect. If nothing opens, download the current launcher.":"افتح البرنامج اللي هبّطتو مرة واحدة، وافق على التسجيل وبعد اضغط Connect. إذا ما تحلّ شي، هبّط النسخة الحالية.",
 "Connect Treasury":"اربط Treasury",
 "Windows x64 · Local setup":"Windows x64 · تثبيت محلي",
 "First time":"أول مرة",
