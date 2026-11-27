@@ -1,5 +1,17 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"One-time setup · Windows x64":"تثبيت مرة واحدة · Windows x64",
+"Open the downloaded launcher once, approve registration, then use Connect. If nothing opens, download the current launcher.":"افتح البرنامج اللي هبّطتو مرة واحدة، وافق على التسجيل وبعد اضغط Connect. إذا ما تحلّ شي، هبّط النسخة الحالية.",
+"Connect Treasury":"اربط Treasury",
+"Windows x64 · Local setup":"Windows x64 · تثبيت محلي",
+"First time":"أول مرة",
+"One-time setup · Windows x64 · 32 KB":"تثبيت مرة واحدة · Windows x64 · 32 KB",
+"Open the downloaded launcher once, approve registration, then use Connect. If nothing opens, use First time.":"افتح البرنامج اللي هبّطتو مرة واحدة، وافق على التسجيل وبعد اضغط Connect. إذا ما تحلّ شي، اختار أول مرة.",
+"Unsigned pilot · Windows may show a security warning.":"نسخة تجريبية من غير إمضاء رقمي · Windows ينجم يوري تحذير أمان.",
+"Pair device · only if required":"اربط الجهاز · كان يلزم",
+"After launching Treasury Connect, generate a one-time code only if the local connector asks for it. Existing pairings are reused. Real orders are disabled.":"بعد ما تشغّل Treasury Connect، حضّر كود مرة واحدة كان البرنامج يطلبو. الربط القديم يبقى. الأوامر الحقيقية مسكّرة.",
+"SHA-256 checksum":"بصمة SHA-256",
+
 "Automatically verified against your own Treasury account. No manual checkmarks. Local software installation is verified in Setup Center; this page verifies account activity and connections.":"التقدّم يتثبّت آلياً من حساب Treasury متاعك. من غير علامات يدوية. تثبيت البرامج يتثبّت في Setup Center؛ الصفحة هاذي تتثبّت من نشاط الحساب والاتصالات.",
 "Checking setup status":"نتثبّتوا من حالة التثبيت",
 "Refresh status":"حيّن الحالة",

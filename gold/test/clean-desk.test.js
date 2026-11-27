@@ -7,7 +7,7 @@ test('wallet settings live in a dialog outside the trading sidebar',()=>{
  assert.match(page,/<dialog id="mt5-connect"/);
  assert.ok(page.indexOf('<dialog id="mt5-connect"')>page.indexOf('</main>'));
  assert.match(page,/id="device-pair"/);
- assert.match(page,/id="copy-install-command"/);assert.doesNotMatch(page,/id="wallet-reconnect"/);
+ assert.match(page,/href="treasury:\/\/setup"/);assert.match(page,/Download Treasury Launcher/);assert.doesNotMatch(page,/id="wallet-reconnect"/);
 });
 test('one active session has one start and one stop control, classic session is retained',()=>{
  const page=renderDashboard({sessions:[{id:'s',capital_usd:125,mode:'manual',paper_state:{equity:124}}]});
