@@ -151,6 +151,10 @@ async function loadDetail(id){const seq=++detailSeq;if(!id)return;try{const d=(a
 function clearImage(){imageSeq++;files=[];parameters=[];engineNotes={};engineDefinition=null;$('observation-image').value='';renderAttachments();renderParameters();}
 function builderTab(next){tab=next;
  const performance=['results','history'].includes(next);
+ $('session-history-nav').setAttribute('aria-pressed',String(performance));
+ const builderNav=document.querySelector('[data-nav-workspace="strategy"]');
+ builderNav.setAttribute('aria-pressed',String(!performance));
+ builderNav.classList.toggle('active',!performance);
  $('builder-tabs').hidden=performance;
  $('performance-tabs').hidden=!performance;
  $('library-title').textContent=tr(performance?'Performance':'Strategy Builder');
@@ -246,6 +250,7 @@ $('session-history-nav').onclick=()=>{
  $('library-builder').scrollIntoView({block:'start'});
 };
 document.querySelector('[data-nav-workspace="strategy"]').addEventListener('click',()=>builderTab('edit'));
+document.querySelector('[data-nav-workspace="chart"]').addEventListener('click',()=>$('session-history-nav').setAttribute('aria-pressed','false'));
 $('research-builder-link').onclick=()=>openStrategy();$('observation-new').onclick=()=>openStrategy();for(const b of document.querySelectorAll('[data-library-tab]'))b.onclick=()=>builderTab(b.dataset.libraryTab);
 $('library-review-rev').onchange=renderReviews;
 $('library-review-form').onsubmit=async e=>{e.preventDefault();if(writing||!detail||detail.base.id!==observationTarget?.id)return;writing=true;try{const d=(await api({action:'review',strategyId:detail.base.id,revision:Number($('library-review-rev').value),kind:e.submitter?.dataset.kind||'note',content:$('library-comment').value})).detail;detail=d;renderReviews();$('library-comment').value='';status('library-status','Review saved');}catch(e){status('library-status',e.message);}finally{writing=false;refresh();}};

@@ -1,8 +1,8 @@
+import {sum,strategyComparison,sortComparison} from './treasury-strategy-comparison.js';
 (()=>{'use strict';
 const $=id=>document.getElementById(id),el=(tag,text)=>{const a=document.createElement(tag);if(text!==undefined)a.textContent=String(text);return a;};
 const tab=document.querySelector('[data-library-tab="history"]');if(!tab)return;
 const tr=x=>window.TreasuryText?.(x)||x,fmt=x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))?Number(x).toFixed(2):'—',usd=x=>x===null||x===undefined||!Number.isFinite(Number(x))?'—':(Number(x)<0?'−':'')+'$'+Math.abs(Number(x)).toFixed(4);
-const sum=(a,k)=>a.every(r=>r[k]!==null&&r[k]!==undefined&&Number.isFinite(Number(r[k])))?a.reduce((v,r)=>v+Number(r[k]),0):null;
 const date=x=>x?new Date(x).toLocaleString():'—';
 let sessions=[],cursor=null,loaded=false,busy=false,seq=0,detailSeq=0,visible=[];
 const fields=['search','source','status','family','from','to','sort'];
@@ -29,11 +29,39 @@ function render(){
  $('demo-history-more').hidden=!cursor;
  const sr=$('demo-history-sessions');sr.replaceChildren();
  for(const r of visible){const row=el('tr'),first=el('td'),b=el('button',date(r.startedAt));b.type='button';b.onclick=()=>inspect(r);first.append(b,el('small',(r.author?.name||'Member')+' · '+r.kind+' · '+r.mode+' · '+r.source));row.append(first);for(const x of [usd(r.allocated),usd(r.realized),usd(r.unrealized),usd(r.marked),r.trades??'—',tr(r.stoppedAt?'Frozen':'Running')+' · '+(r.open??'—')+' '+tr('open')])cell(row,x);sr.append(row);}
- const groups=new Map(),family=$('demo-history-family').value;
- for(const r of visible){if(r.source!=='live_quote')continue;for(const l of r.legs){if(family!=='all'&&l.family!==family)continue;const key=JSON.stringify([r.kind,r.mode,l.id,l.version]),g=groups.get(key)||{l,r,rows:[],sessions:new Set()};g.rows.push(l);g.sessions.add(r.kind+':'+r.id);(g.records??=[]).push(r);groups.set(key,g);}}
- const gr=$('demo-history-strategies');gr.replaceChildren();
- for(const g of [...groups.values()].sort((a,b)=>(sum(b.rows,'realized')??-Infinity)-(sum(a.rows,'realized')??-Infinity))){const row=el('tr'),t=sum(g.rows,'trades'),w=sum(g.rows,'wins'),v=sum(g.rows,'realized'),gw=sum(g.rows,'grossWin'),gl=sum(g.rows,'grossLoss');const first=el('td'),b=el('button',g.l.id+' r'+(g.l.version??'—')+' · '+g.r.mode);b.type='button';b.onclick=()=>inspectStrategy(g);first.append(b,el('small',g.l.title??''));row.append(first);for(const x of [g.sessions.size,t??'—',w!==null&&t>0?fmt(100*w/t):'—',gw!==null&&gl>0?fmt(gw/gl):'—',usd(v),usd(sum(g.rows,'marked')),v!==null&&t>0?usd(v/t):'—'])cell(row,x);gr.append(row);}
+ renderComparison();
 }
+let comparisonKey='realized',comparisonDirection='descending';
+const comparisonHeaders=[...document.querySelectorAll('[data-comparison-sort]')];
+function renderComparison(){
+ const root=$('demo-history-strategies');
+ const rows=sortComparison(strategyComparison(visible,$('demo-history-family').value),comparisonKey,comparisonDirection);
+ root.replaceChildren();
+ for(const header of comparisonHeaders){
+  const active=header.dataset.comparisonSort===comparisonKey;
+  const cell=header.closest('th');
+  if(active)cell.setAttribute('aria-sort',comparisonDirection);
+  else cell.removeAttribute('aria-sort');
+  header.querySelector('.sort-arrow').textContent=active?(comparisonDirection==='ascending'?'↑':'↓'):'↕';
+ }
+ for(const group of rows){
+  const row=el('tr'),first=el('td'),button=el('button',group.l.id+' r'+(group.l.version??'—')+' · '+group.r.mode);
+  button.type='button';button.onclick=()=>inspectStrategy(group);
+  first.append(button,el('small',group.l.title??''));row.append(first);
+  const m=group.metrics,account=el('td'),pill=el('span',m.account??tr('Unknown'));
+  pill.className='comparison-account-pill';account.append(pill);row.append(account);
+  for(const value of [m.sessions,m.trades??'—',m.winRate===null?'—':fmt(m.winRate)+'%',
+   fmt(m.profitFactor),usd(m.realized),usd(m.marked),usd(m.expectancy)])cell(row,value);
+  root.append(row);
+ }
+}
+for(const header of comparisonHeaders)header.onclick=()=>{
+ const key=header.dataset.comparisonSort;
+ comparisonDirection=key===comparisonKey?(comparisonDirection==='descending'?'ascending':'descending')
+  :['strategy','account'].includes(key)?'ascending':'descending';
+ comparisonKey=key;
+ renderComparison();
+};
 async function load(reset=false){
  if(busy)return;busy=true;const run=++seq;const msg=$('demo-history-message');msg.textContent=tr('Loading history…');
  try{
@@ -81,14 +109,14 @@ async function inspect(r){
  }catch(e){if(s===detailSeq)root.replaceChildren(el('p',e.message));}
 }
 async function inspectStrategy(g){
- const root=$('demo-history-detail'),s=++detailSeq;root.hidden=false;root.replaceChildren(el('h3',g.l.id+' r'+(g.l.version??'—')+' · '+g.r.mode),el('p',tr('Loading history…')));
+ const root=$('demo-history-detail'),s=++detailSeq;root.hidden=false;root.replaceChildren(el('h3',g.l.id+' r'+(g.l.version??'—')+' · '+g.r.mode+' · '+(g.metrics.account??tr('Unknown'))),el('p',tr('Loading history…')));
  const results=[];
  // Bounded requests; do not silently report failures as zero.
  for(let i=0;i<g.records.length;i+=3){
  const batch=await Promise.allSettled(g.records.slice(i,i+3).map(async r=>({r,d:await get({view:'history_detail',kind:r.kind,id:r.id})})));if(s!==detailSeq)return;results.push(...batch);}
  if(s!==detailSeq)return;
  const found=results.filter(x=>x.status==='fulfilled').flatMap(x=>{const {r,d}=x.value;return (d.breakdowns||[]).filter(l=>l.id===g.l.id&&l.version===g.l.version).map(l=>({r,d,l}));});
- root.replaceChildren(el('h3',g.l.id+' r'+(g.l.version??'—')+' · '+g.r.mode),el('p',tr('Sessions')+': '+results.filter(x=>x.status==='fulfilled').length+' / '+g.records.length+' · '+tr('Failed requests')+': '+results.filter(x=>x.status==='rejected').length));
+ root.replaceChildren(el('h3',g.l.id+' r'+(g.l.version??'—')+' · '+g.r.mode+' · '+(g.metrics.account??tr('Unknown'))),el('p',tr('Sessions')+': '+results.filter(x=>x.status==='fulfilled').length+' / '+g.records.length+' · '+tr('Failed requests')+': '+results.filter(x=>x.status==='rejected').length));
  const totals=el('div');totals.className='parameter-grid';const legs=found.map(x=>x.l),n=sum(legs,'trades'),w=sum(legs,'wins'),gw=sum(legs,'grossWin'),gl=sum(legs,'grossLoss'),p=sum(legs,'realized');
  for(const [k,v] of [['Closed trades',n??'—'],['Realized P&L',usd(p)],['Marked P&L',usd(sum(legs,'marked'))],['Win rate',w!==null&&n>0?fmt(100*w/n)+'%':'—'],['Profit factor',gw!==null&&gl>0?fmt(gw/gl):'—'],['Expectancy',p!==null&&n>0?usd(p/n):'—']])kpi(totals,k,legs.length?v:'—');root.append(totals);
  const detail=el('section');tableView(root,['Session','Trades','Realized','Marked P&L','Win %','PF','DD %','Trade coverage'],found.map(({r,d,l})=>{const b=el('button',date(r.startedAt));b.type='button';b.onclick=()=>showLeg(detail,l,matchingTrades(d,l));return [b,l.trades??'—',usd(l.realized),usd(l.marked),fmt(l.metrics?.winRate),fmt(l.metrics?.pf),fmt(l.maxDD),(l.metrics?.sample?.count??'—')+'/'+(l.trades??'—')];}));root.append(detail);

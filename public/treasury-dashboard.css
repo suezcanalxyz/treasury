@@ -582,3 +582,43 @@ html,body{max-width:100vw;width:100%;margin:0;overflow:hidden!important}
   max-width: min(330px, calc(100% - 2rem));
 }
 #trade-marker-panel textarea { width: 100%; }
+
+.topbar .primary-actions { gap: 2px; }
+.topbar .primary-actions button {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.25;
+  letter-spacing: .01em;
+  min-height: 32px;
+  padding: 6px 9px;
+}
+.topbar .primary-actions button span { font: inherit; }
+@media (max-width: 450px) {
+  .topbar .primary-actions button { font-size: 11px; padding-inline: 6px; }
+}
+[data-comparison-sort] {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-comparison-sort]:hover, th[aria-sort] [data-comparison-sort] { color: #f0d9a6; }
+.sort-arrow { opacity: .65; }
+th[aria-sort] .sort-arrow { opacity: 1; }
+.comparison-account-pill {
+  display: inline-flex;
+  padding: 2px 8px;
+  border: 1px solid #46555a;
+  border-radius: 999px;
+  background: #232c30;
+  color: #e4eaeb;
+  white-space: nowrap;
+}
