@@ -52,7 +52,7 @@ export default async function actions(req, res) {
     const action = form.get('action');
     if(action==='team-member'){
       if(!adminSubjectForRequest(req)){res.statusCode=403;return res.end();}
-      await manageMembership(database(),subject,form.get('operation'),form.get('value'));return go(res,'/?result=team-updated#mt5-connect');
+      await manageMembership(database(),subject,form.get('operation'),form.get('value'),form.get('displayName'));return go(res,'/?result=team-updated#mt5-connect');
     }
     const existing = form.get('id');
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');

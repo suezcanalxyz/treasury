@@ -3,7 +3,7 @@ import {baseDefinition,saveLibraryRevision} from './library-review.mjs';
 const bounded=(v,max,required=false)=>{if(typeof v!=='string'||v.length>max||required&&!v.trim())throw new RangeError('Invalid field');return v.trim();};
 export function validateResearch(input){
  if(!input||typeof input!=='object')throw new RangeError('Invalid research');
- const title=bounded(input.title,120,true),note=bounded(input.note,12000,true);
+ const title=bounded(input.title,120,true),note=bounded(input.note??'',12000);
  const parameters=input.parameters??[];if(!Array.isArray(parameters)||parameters.length>40)throw new RangeError('Maximum 40 parameters');
  const ids=new Set(),names=new Set();
  const cleanParams=parameters.map(x=>{
@@ -22,9 +22,17 @@ export function validateResearch(input){
   if(mime==='image/jpeg'&&(bytes[0]!==255||bytes[1]!==216||bytes.at(-2)!==255||bytes.at(-1)!==217))throw new RangeError('Invalid JPEG');
   if(mime==='application/pdf'&&bytes.subarray(0,5).toString()!=='%PDF-')throw new RangeError('Invalid PDF');
   if(mime==='application/json'){try{JSON.parse(bytes.toString('utf8'));}catch{throw new RangeError('Invalid JSON attachment');}}
-  return {name,note,mime,base64:f.base64,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  const marker=f.marker??null;
+  if(marker!==null&&(mime!=='image/jpeg'||!['x','y'].every(k=>Number.isFinite(marker[k])&&marker[k]>=0&&marker[k]<=1)))throw new RangeError('Invalid screenshot marker');
+  return {name,note,marker:marker?{x:marker.x,y:marker.y}:null,mime,base64:f.base64,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
  });
- const result={schemaVersion:2,kind:'strategy_research',title,note,parameters:cleanParams,files:cleanFiles,executable:false};
+ const context=Object.fromEntries(Object.entries({timeframe:80,timezone:80,window:200,entry:2000,exit:2000}).map(([key,max])=>[key,bounded(input.context?.[key]??'',max)]));
+ if(!note&&!cleanFiles.length&&!Object.values(context).some(Boolean))throw new RangeError('Add a note, screenshot or trading rule');
+ if(context.timezone) {
+  try { new Intl.DateTimeFormat('en',{timeZone:context.timezone}); }
+  catch { throw new RangeError('Use a time zone such as Africa/Tunis or Europe/London'); }
+ }
+ const result={schemaVersion:2,context,kind:'strategy_research',title,note,parameters:cleanParams,files:cleanFiles,executable:false};
  if(Buffer.byteLength(JSON.stringify(result),'utf8')>1000000)throw new RangeError('Research exceeds storage limit');
  return result;
 }
