@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "profiles": [
+    {
+      "id": "nano",
+      "model": "qwen3:0.6b",
+      "downloadGB": 0.523,
+      "minDiskGB": 3,
+      "minRamGB": 6,
+      "minAvailableGB": 2,
+      "description": "Classification and short summaries only"
+    },
+    {
+      "id": "lite",
+      "model": "qwen3:1.7b",
+      "downloadGB": 1.4,
+      "minDiskGB": 5,
+      "minRamGB": 8,
+      "minAvailableGB": 3,
+      "description": "Basic notes and short analysis"
+    },
+    {
+      "id": "standard",
+      "model": "qwen3:4b",
+      "downloadGB": 2.5,
+      "minDiskGB": 7,
+      "minRamGB": 12,
+      "minAvailableGB": 5,
+      "description": "Text analysis and hypothesis review"
+    },
+    {
+      "id": "vision",
+      "model": "qwen3.5:4b",
+      "downloadGB": 4,
+      "minDiskGB": 9,
+      "minRamGB": 16,
+      "minAvailableGB": 7,
+      "description": "Higher-capacity research; image input not enabled in this pilot"
+    },
+    {
+      "id": "pro",
+      "model": "qwen3.5:9b",
+      "downloadGB": 7.6,
+      "minDiskGB": 15,
+      "minRamGB": 24,
+      "minAvailableGB": 11,
+      "description": "More complex research"
+    }
+  ]
+}
