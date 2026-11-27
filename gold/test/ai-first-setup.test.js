@@ -11,7 +11,7 @@ test('reconnect is a separate consent-gated path that reuses the saved profile a
  assert.match(w,/action:'reconnect',approved:true/);
  assert.match(w,/if\(-not \$Reconnect -or \$b.approved -isnot \[bool\] -or -not \$b.approved\)/);
  assert.match(w,/Connect-Workstation \$savedProfile.mode \$savedProfile.model -ReuseProfile/);
- assert.match(w,/location.replace\('https:\/\/treasury.suezcanal.xyz\/'\)/);
+ assert.match(w,/location.replace\('https:\/\/treasury.suezcanal.xyz\/'\+/);
 });
 
 test('startup detects MT5 and a saved profile before the full scan, and hides download for installed MT5',()=>{
