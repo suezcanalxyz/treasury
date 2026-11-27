@@ -1,3 +1,4 @@
+import {saveTradeReview} from '../../gold/lab/trade-review.mjs';
 import {loadTeamAuthors} from '../../gold/team-authors.js';
 import {loadDemoHistory,loadDemoHistoryDetail} from '../../gold/lab/demo-history.mjs';
 import {archiveObservation,saveResearch} from '../../gold/lab/strategy-research.mjs';
@@ -51,6 +52,7 @@ export default async function handler(req,res){
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
    else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
    else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}
+   else if(b.action==='trade_review')payload={tradeReview:await saveTradeReview(db,subject,b)};
    else if(b.action==='archive_observation'){await archiveObservation(db,subject,b.id);payload={archived:true};}
    else if(b.action==='save_research')payload={research:await saveResearch(db,subject,b)};
    else if(b.action==='save_observation')payload={observation:await saveObservation(db,subject,b.observation)};

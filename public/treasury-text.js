@@ -1,5 +1,10 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Add to AI queue":"زيد لقائمة مراجعة الذكاء الاصطناعي",
+"Added to AI queue":"تزاد لقائمة المراجعة",
+"Trade review saved":"تسجّلت ملاحظة الصفقة",
+"Review note":"ملاحظة للمراجعة",
+
 "Builder":"إنشاء استراتيجية",
 "All strategies":"كلّ الاستراتيجيات",
 "Saved strategies":"الاستراتيجيات المسجّلة",
