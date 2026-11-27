@@ -1,3 +1,4 @@
+import {tradeMarkers} from './treasury-trade-markers.js';
 import {chartWindow} from './treasury-chart-window.js';
 const tr=text=>window.TreasuryText?.(text)||text;
 (function bootTreasuryDashboard(){
@@ -14,6 +15,75 @@ const tr=text=>window.TreasuryText?.(text)||text;
   let lastFull=0;
   let recentTicks=[];
   let hover=-1, noteMode=false, historyPoints=[], historyKey='', historyBusy=false, historyRequest=0, historyFetched=0;
+  const markerLayer=document.getElementById('trade-markers');
+  const markerPanel=document.getElementById('trade-marker-panel');
+  const markerForm=document.getElementById('trade-marker-form');
+  const markerNote=document.getElementById('trade-marker-note');
+  const markerStatus=document.getElementById('trade-marker-status');
+  const markerButtons=new Map();
+  let arenaSession=null,classicSession=null,activeMarker=null,reviewBusy=false;
+  function showMarker(marker,focus=false){
+    if(reviewBusy||activeMarker?.key!==marker.key&&markerPanel.open&&markerNote.value.trim())return;
+    if(activeMarker?.key!==marker.key){
+      activeMarker=marker;
+      markerNote.value='';markerStatus.textContent='';
+      document.getElementById('trade-marker-title').textContent=tr(marker.side==='buy'?'Buy':'Sell')+' · '+marker.title;
+      document.getElementById('trade-marker-detail').textContent=
+        tr(marker.stage==='entry'?'Entry':'Exit')+' · '+usd(marker.price)+' · '+new Date(marker.t).toLocaleString();
+    }
+    if(!markerPanel.open)markerPanel.show();
+    if(focus)markerNote.focus();
+  }
+  document.getElementById('trade-marker-close').onclick=()=>markerPanel.close();
+  markerPanel.addEventListener('close',()=>{activeMarker=null;markerNote.value='';});
+  markerForm.onsubmit=async event=>{
+    event.preventDefault();
+    if(!activeMarker||reviewBusy)return;
+    const {key,source,sessionId}=activeMarker,queue=event.submitter?.value==='queue';
+    reviewBusy=true;
+    for(const button of markerForm.querySelectorAll('button[type="submit"]'))button.disabled=true;
+    try{
+      const response=await fetch('/api/gold/arena',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'trade_review',key,source,sessionId,queue,note:markerNote.value})});
+      const result=await response.json();
+      if(!response.ok||!result.ok)throw new Error(result.error||'Could not save trade review');
+      markerStatus.textContent=tr(queue?'Added to AI queue':'Trade review saved');
+    }catch(error){markerStatus.textContent=tr(error.message);}
+    finally{
+      reviewBusy=false;
+      for(const button of markerForm.querySelectorAll('button[type="submit"]'))button.disabled=false;
+    }
+  };
+  function renderTradeMarkers(bars,interval,x,y,pad,ph){
+    const wallet=document.getElementById('wallet-select')?.value||'';
+    const markers=[
+      ...tradeMarkers(arenaSession?.connectionId===wallet?arenaSession:null,'arena'),
+      ...tradeMarkers(classicSession?.connectionId===wallet?classicSession:null,'classic')
+    ];
+    const indices=new Map(bars.map((bar,index)=>[bar.t,index]));
+    const visible=new Set(),slots=new Map();
+    for(const marker of markers){
+      const index=indices.get(Math.floor(marker.t/interval)*interval);
+      if(index===undefined)continue;
+      visible.add(marker.key);
+      let button=markerButtons.get(marker.key);
+      if(!button){
+        button=document.createElement('button');button.type='button';button.className='trade-candle-marker';
+        button.dataset.side=marker.side;button.textContent=marker.side==='buy'?'B':'S';
+        button.setAttribute('aria-label',tr(marker.side==='buy'?'Buy':'Sell')+' · '+marker.title);
+        button.onpointerenter=()=>{if(!noteMode)showMarker(marker);};
+        button.onclick=()=>showMarker(marker,true);
+        markerLayer.append(button);markerButtons.set(marker.key,button);
+      }
+      const row=slots.get(index)||0;
+      slots.set(index,row+1);
+      button.style.left=x(index)+'px';
+      const base=Math.max(pad.t+12,Math.min(pad.t+ph-12,y(marker.price)));
+      const offset=row===0?0:Math.ceil(row/2)*23*(row%2?-1:1)*(base>pad.t+ph/2?1:-1);
+      button.style.top=Math.max(pad.t+10,Math.min(pad.t+ph-10,base+offset))+'px';
+    }
+    for(const [key,button] of markerButtons)if(!visible.has(key)){button.remove();markerButtons.delete(key);}
+  }
   const archived=()=>rangeMinutes>=1440;
   const noteButton=document.getElementById('chart-note-mode');
   function setNoteMode(on){noteMode=on;noteButton?.setAttribute('aria-pressed',String(on));if(noteButton)noteButton.textContent=tr(on?'Cancel note':'+ Note');canvas.style.cursor=on?'crosshair':'';}
@@ -64,6 +134,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='11px ui-monospace,monospace';
     if(bars.length===0){
+      markerLayer.replaceChildren();markerButtons.clear();
       for(let i=0;i<5;i++){const y=pad.t+i*ph/4;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();}
       if(bars.length===1){
         const y=pad.t+ph/2;ctx.strokeStyle='#d3ac60';ctx.lineWidth=2;
@@ -91,12 +162,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     if(!candles){ctx.beginPath();ctx.moveTo(x(0),y(prices[0]));prices.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.lineTo(x(bars.length-1),pad.t+ph);ctx.lineTo(x(0),pad.t+ph);ctx.closePath();
     const fill=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);fill.addColorStop(0,'rgba(211,172,96,.14)');fill.addColorStop(1,'rgba(211,172,96,0)');ctx.fillStyle=fill;ctx.fill();}
     if(candles){const cw=Math.max(1,Math.min(12,pw/(span/interval)*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);if(bars.length===1){ctx.beginPath();ctx.fillStyle=gold;ctx.arc(x(0),y(prices[0]),4,0,Math.PI*2);ctx.fill();}plot(fast,blue,1.4);plot(slow,violet,1.4);
-    // Show only markers supported by the currently visible quote history.
-    for(const mark of data.trades||[]){
-      if(!Number.isFinite(mark.t)||!Number.isFinite(mark.price))continue;
-      let ix=bars.findIndex(b=>b.t===Math.floor(mark.t/interval)*interval);if(ix<0)continue;
-      ctx.beginPath();ctx.fillStyle=mark.type==='entry'?'#86c7a5':'#ec9c8a';ctx.arc(x(ix),y(mark.price),4,0,Math.PI*2);ctx.fill();
-    }
+    renderTradeMarkers(candles?bars:[],interval,x,y,pad,ph);
     for(const annotation of data.annotations||[]){
       const aligned=Math.floor(annotation.t/interval)*interval;
       const ix=bars.findIndex(b=>b.t===aligned);
@@ -148,7 +214,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     try{
       const wallet=document.getElementById('wallet-select')?.value||'';
       const switched=wallet!==lastWallet;
-      if(switched){historyKey='';historyPoints=[];historyFetched=0;historyRequest++;if(lastWallet!==null){data.points=[];data.trades=[];data.annotations=[];recentTicks=[];}lastFull=0;lastWallet=wallet;draw();}
+      if(switched){historyKey='';historyPoints=[];historyFetched=0;historyRequest++;if(lastWallet!==null){markerPanel.close();data.points=[];data.annotations=[];recentTicks=[];}lastFull=0;lastWallet=wallet;draw();}
       const full=switched||Date.now()-lastFull>10000;
       const params=new URLSearchParams();if(wallet)params.set('wallet',wallet);if(!full)params.set('fast','1');
       const response=await fetch('/api/gold/market?'+params.toString(),{credentials:'same-origin',cache:'no-store',
@@ -198,7 +264,8 @@ const tr=text=>window.TreasuryText?.(text)||text;
       if(status){status.textContent=tr(authExpired?'SIGN IN AGAIN':'FEED UNAVAILABLE');status.className='status neutral';}
     }finally{snapshotRequest=false;}
   }
-  window.addEventListener('treasury:session',e=>{const s=e.detail;const wallet=document.getElementById('wallet-select')?.value||'';data.trades=s&&s.connectionId===wallet?[...(s.positions||[]).map(p=>({t:Number(p.openedAt),type:'entry',price:Number(p.entry)})),...(s.trades||[]).flatMap(t=>[{t:Number(t.openedAt),type:'entry',price:Number(t.entry)},{t:Number(t.closedAt),type:'exit',price:Number(t.exit)}])]:[];if(canvas.offsetParent)draw();});
+  window.addEventListener('treasury:session',event=>{classicSession=event.detail;if(canvas.offsetParent)draw();});
+  window.addEventListener('treasury:arena-markers',event=>{arenaSession=event.detail;if(canvas.offsetParent)draw();});
   window.addEventListener('treasury:workspace-view',()=>{if(canvas.offsetParent)draw();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMarket();});
   setInterval(refreshMarket,1000);
