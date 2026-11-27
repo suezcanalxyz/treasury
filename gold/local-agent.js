@@ -4,7 +4,7 @@ import {scopeArena} from './lab/arena-store.mjs';
 import {researchSnapshotForDb,compactResearchSnapshot} from './local-research-snapshot.js';
 import {hasWorkspaceMembership} from './auth.js';
 const digest=s=>createHash('sha256').update(s).digest('hex');
-const models=new Set(['qwen3:0.6b','qwen3:1.7b','qwen3:4b','qwen3.5:4b','qwen3.5:9b']);
+export const validLocalModel=v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}:[A-Za-z0-9][A-Za-z0-9._-]{0,50}$/.test(v)&&!/embed|rerank/i.test(v);
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export function validQuestion(v){if(typeof v!=='string'||!v.trim()||v.length>2000)throw new RangeError('Question must contain 1–2000 characters');return v.trim();}
 export function tokenDigest(v){if(typeof v!=='string'||!(/^[A-Za-z0-9_-]{43}$/).test(v))return null;return digest(v);}
@@ -38,7 +38,7 @@ export async function browserAgent(pool,subject,body=null){
 }
 export async function nodeAgent(pool,token,body){
  const hash=tokenDigest(token);if(!hash||!body||!['poll','finish','disconnect'].includes(body.action))return null;
- if(body.action==='poll'&&!models.has(body.model))throw new RangeError('Invalid model');
+ if(body.action==='poll'&&!validLocalModel(body.model))throw new RangeError('Invalid model');
  if(body.action==='finish'&&(!uuid.test(body.id||'')||typeof body.ok!=='boolean'||typeof body.result!=='string'||body.result.length>16000))throw new RangeError('Invalid result');
  const db=await pool.connect();let claimed=null,subject=null,snapshot=null;
  try{
