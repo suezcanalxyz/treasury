@@ -110,7 +110,11 @@ export function advanceArena(state,q){
  }
  state.lastTick=q.at;state.quotes++;return state;
 }
-export function analyticalOpen(at){const d=new Date(at),h=d.getUTCHours();return d.getUTCDay()>0&&d.getUTCDay()<6&&!(h>=21&&h<23);}
+export const ANALYTICAL_PAUSE_UTC=Object.freeze({start:21,end:23});
+export function analyticalOpen(at){
+ const d=new Date(at),h=d.getUTCHours();
+ return d.getUTCDay()>0&&d.getUTCDay()<6&&!(h>=ANALYTICAL_PAUSE_UTC.start&&h<ANALYTICAL_PAUSE_UTC.end);
+}
 export function arenaSummary(state){
  const rows=state.legs.map(l=>{const s=l.definition||BY_ID.get(l.id);return {...l,title:s.title,family:s.family,desk:s.desk,tf:s.tf,version:s.version,external:needsExternal(s),returnPct:100*(l.equity-state.capital)/state.capital,profitFactor:l.grossLoss>0?l.grossWin/l.grossLoss:null,winRate:l.trades?l.wins/l.trades:null,expectancy:l.trades?l.realized/l.trades:null,autoEligible:false};});
  return {version:state.version,capitalPerStrategy:state.capital,allocated:state.capital*rows.length,equity:rows.reduce((s,l)=>s+l.equity,0),realized:rows.reduce((s,l)=>s+l.realized,0),open:rows.filter(l=>l.position).length,trades:rows.reduce((s,l)=>s+l.trades,0),quotes:state.quotes,lastTick:state.lastTick,startedAt:state.startedAt,mode:state.mode,adaptivePolicy:state.adaptivePolicy??null,adaptivePortfolio:state.adaptivePortfolio??null,barBasis:state.barBasis,warmup:Object.fromEntries(FRAMES.map(tf=>[tf,state.bars[tf].closed.length])),costs:state.mode==='historical_price_only'&&state.researchCostStress===true?{slippagePerSide:.25,commissionPerSide:.10}:COSTS,historyPolicy:state.historyPolicy??null,historyCoverage:Object.fromEntries(FRAMES.map(tf=>{const bars=state.bars[tf].closed;let count=bars.length?1:0;for(let i=bars.length-1;i>0;i--){if(bars[i].t-bars[i-1].t===tf*MIN||state.historyPolicy?.calendar===true&&knownClosureBetween(bars[i-1].t+tf*MIN,bars[i].t,tf*MIN))count++;else break;}return [tf,{count:bars.length,contiguous:count,lastClosed:bars.at(-1)?.t??null}];})),rows};

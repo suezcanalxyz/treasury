@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);if(!$('library-builder'))return;
 const tr=x=>window.TreasuryText?.(x)||x,money=x=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(x),fmt=x=>Number.isFinite(x)?x.toFixed(2):'—';
-let pendingFiles=0,registry=[],desks={},arena=null,classic=null,connections=[],history=[],selected=new Set(),initialized=false,busy=false,detail=null,viewing=null,writing=false,detailSeq=0,tradeTab='strategies',files=[],parameters=[],engineDefinition=null,engineNotes={},imageSeq=0,observationSeq=0,observationTarget=null,observationDirty=false,draftArchive=[],tab='edit',replaces=null;
+let pendingFiles=0,registry=[],desks={},analyticalPause=null,arena=null,classic=null,connections=[],history=[],selected=new Set(),initialized=false,busy=false,detail=null,viewing=null,writing=false,detailSeq=0,tradeTab='strategies',files=[],parameters=[],engineDefinition=null,engineNotes={},imageSeq=0,observationSeq=0,observationTarget=null,observationDirty=false,draftArchive=[],tab='edit',replaces=null;
 const keys=['riskPct','stopATR','targetR','holdMin','maxCostFraction'];
 const status=(id,x)=>{const el=$(id);if(el)el.textContent=tr(String(x));};
 async function api(body,query=''){const r=await fetch('/api/gold/arena'+query,body?{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{credentials:'same-origin',cache:'no-store'});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'Request failed');return j;}
@@ -221,15 +221,9 @@ async function loadEvidence(){const root=$('library-evidence-records');try{const
  if(classic){const b=document.createElement('button');b.type='button';b.textContent=tr('Export last classic demo');b.onclick=()=>downloadJson(classic,'treasury-classic-'+classic.id+'.json');old.append(b);}
 }
 function renderCatalogue(){
- const catalogue=$('strategy-catalogue'),drafts=$('static-strategy-drafts');
- catalogue.replaceChildren();drafts.replaceChildren();
- for(const strategy of registry){
-  const row=document.createElement('article'),title=document.createElement('strong'),manage=document.createElement('button');
-  row.className='observation-card';
-  title.textContent=strategy.title+' · '+(strategy.author?.name||'Treasury')+' · '+strategy.id;
-  manage.type='button';manage.textContent=tr('Manage');manage.onclick=()=>openStrategy(strategy.id);
-  row.append(title,manage);catalogue.append(row);
- }
+ const drafts=$('static-strategy-drafts');
+ window.TreasuryRenderCatalogue?.({registry,desks,analyticalPause,familyNames,openStrategy});
+ drafts.replaceChildren();
  for(const draft of draftArchive){
   const link=document.createElement('a');link.className='library-record';
   link.href='/api/gold/drafts?id='+encodeURIComponent(draft.id);
@@ -237,7 +231,7 @@ function renderCatalogue(){
   drafts.append(link);
  }
 }
-async function refresh(){if(busy||writing||document.hidden)return;busy=true;try{const r=await api();if(writing)return;registry=r.registry;desks=r.desks;connections=r.connections;arena=r.arena;classic=r.classic;history=r.history;draftArchive=r.drafts||[];if(tab==='all')renderCatalogue();opts('research-author',[...new Map([['','Treasury'],...current().map(s=>[s.author?.id??'',s.author?.name||'Treasury'])])],true);if(!initialized){initialized=true;selected=new Set(current().map(s=>s.id));opts('research-family',[...new Set(current().map(s=>s.family))].map(x=>[x,tr(familyNames[x]||x)]),true);opts('library-select',registry.map(s=>[s.id,(s.author?.name||'Treasury')+' · '+s.id+' · '+s.title]));loadObservations();}if(active()){selected=new Set(arena.rows.map(r=>r.id));$('research-capital').value=String(arena.capitalPerStrategy);}else selected=new Set([...selected].filter(id=>current().some(s=>s.id===id)));opts('library-sessions',history.map(h=>[h.id,new Date(h.started_at).toLocaleString()+(h.stopped_at?' · frozen':' · running')]));if(!viewing&&arena)$('library-sessions').value=arena.id;renderSelection();renderSession();checkPreparation();}catch(e){status('research-status',e.message);$('research-begin').disabled=true;}finally{busy=false;}}
+async function refresh(){if(busy||writing||document.hidden)return;busy=true;try{const r=await api();if(writing)return;registry=r.registry;desks=r.desks;analyticalPause=r.analyticalPause;connections=r.connections;arena=r.arena;classic=r.classic;history=r.history;draftArchive=r.drafts||[];if(tab==='all')renderCatalogue();opts('research-author',[...new Map([['','Treasury'],...current().map(s=>[s.author?.id??'',s.author?.name||'Treasury'])])],true);if(!initialized){initialized=true;selected=new Set(current().map(s=>s.id));opts('research-family',[...new Set(current().map(s=>s.family))].map(x=>[x,tr(familyNames[x]||x)]),true);opts('library-select',registry.map(s=>[s.id,(s.author?.name||'Treasury')+' · '+s.id+' · '+s.title]));loadObservations();}if(active()){selected=new Set(arena.rows.map(r=>r.id));$('research-capital').value=String(arena.capitalPerStrategy);}else selected=new Set([...selected].filter(id=>current().some(s=>s.id===id)));opts('library-sessions',history.map(h=>[h.id,new Date(h.started_at).toLocaleString()+(h.stopped_at?' · frozen':' · running')]));if(!viewing&&arena)$('library-sessions').value=arena.id;renderSelection();renderSession();checkPreparation();}catch(e){status('research-status',e.message);$('research-begin').disabled=true;}finally{busy=false;}}
 $('research-family').onchange=renderSelection;$('research-author').onchange=()=>{
  if(!active()&&!legacy()&&mode()!=='live')selected=new Set(filtered().map(s=>s.id));
  renderSelection();
@@ -257,5 +251,5 @@ $('library-review-form').onsubmit=async e=>{e.preventDefault();if(writing||!deta
 $('library-sessions').onchange=async()=>{const id=$('library-sessions').value;if(id===arena?.id){viewing=null;renderResults(arena);return;}try{viewing=(await api({action:'inspect',id})).arena;renderResults(viewing);}catch(e){status('library-status',e.message);}};
 $('library-export').onclick=()=>{const a=viewing||arena;if(a)downloadJson(a,'treasury-demo-'+a.id+'.json');};$('library-evidence-refresh').onclick=loadEvidence;
 for(const t of ['strategies','open','closed'])$('research-'+t+'-tab').onclick=()=>{tradeTab=t;for(const x of ['strategies','open','closed'])$('research-'+x+'-tab').setAttribute('aria-pressed',String(x===t));renderTrades();};
-window.addEventListener('treasury:wallet',()=>{renderPlan();for(const i of $('research-options').querySelectorAll('input'))i.disabled=!!active()||legacy()||mode()==='live';});window.addEventListener('treasury:language',()=>{renderSelection();renderSession();});document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});refresh();setInterval(refresh,15000);setInterval(checkPreparation,15000);
+window.addEventListener('treasury:wallet',()=>{renderPlan();for(const i of $('research-options').querySelectorAll('input'))i.disabled=!!active()||legacy()||mode()==='live';});window.addEventListener('treasury:language',()=>{renderSelection();renderSession();if(tab==='all')renderCatalogue();});document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});refresh();setInterval(refresh,15000);setInterval(checkPreparation,15000);
 })();
