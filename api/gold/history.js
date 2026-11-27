@@ -30,9 +30,9 @@ export default async function history(req,res){
   const bars=validateBars(input,Date.now(),offset);
   if(input.symbol!==undefined&&input.symbol!=='XAUUSD'){
    if(input.symbol!=='XAGUSD'||input.resolution!=='M15'||account.environment!=='demo')throw new RangeError('Unsupported auxiliary instrument');
-   await storeSilverBars(db,account.connection_id,bars);await db.query('COMMIT');return reply(200,{ok:true,count:bars.length,source:'XAGUSD_M15'});
+   const stats=await storeSilverBars(db,account.connection_id,bars);await db.query('COMMIT');return reply(200,{ok:true,count:bars.length,source:'XAGUSD_M15',...stats});
   }
-  await storeBars(db,account.connection_id,input.resolution,bars);await db.query('COMMIT');
+  const stats=await storeBars(db,account.connection_id,input.resolution,bars);await db.query('COMMIT');
   let warmed=0;
   // History stays durable even if the running demo cannot be initialized.
   if(account.environment==='demo')try{
@@ -40,7 +40,7 @@ export default async function history(req,res){
    if(await authorizeAccountFeed(db,credential,identity))warmed=await warmRunningDemo(db,account.connection_id,account.author_subject);
    await db.query('COMMIT');
   }catch(e){await db.query('ROLLBACK').catch(()=>{});console.warn('Treasury history warmup deferred',e?.code||e?.name);}
-  return reply(200,{ok:true,count:bars.length,warmed});
+  return reply(200,{ok:true,count:bars.length,warmed,...stats});
   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
  }
  if(req.method!=='GET')return reply(405,{ok:false});

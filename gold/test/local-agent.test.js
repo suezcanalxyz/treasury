@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {validQuestion,tokenDigest} from '../local-agent.js';import {renderAccountDashboard} from '../account-dashboard.js';
+test('research question and bearer boundaries',()=>{assert.equal(validQuestion('  review paper trades  '),'review paper trades');assert.throws(()=>validQuestion(' '));assert.throws(()=>validQuestion('x'.repeat(2001)));assert.equal(tokenDigest('short'),null);assert.match(tokenDigest('a'.repeat(43)),/^[a-f0-9]{64}$/);});
+test('account includes private research console',()=>{const h=renderAccountDashboard({nickname:'Member'});assert.match(h,/id="research-console"/);assert.match(h,/id="node-question"/);assert.match(h,/treasury-research-console.js/);});

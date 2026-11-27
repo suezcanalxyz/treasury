@@ -165,7 +165,8 @@ export function refreshArenaHistory(state,history,at){
  const same=prior&&prior.offsetSeconds===history.clock.offsetSeconds&&prior.regimeFrom===history.clock.regimeFrom;
  for(const tf of FRAMES){
   const previous=state.bars[tf].closed.at(-1)?.t??-Infinity;
-  const m=new Map(state.bars[tf].closed.filter(b=>b.t+tf*MIN<=at&&(same||b.t>=state.startedAt)).map(b=>[b.t,b]));
+  const affected=new Set((history.conflicts??[]).filter(r=>{const step=r.resolution==='M1'?1:r.resolution==='M15'?15:60;return tf===step||tf>step&&tf%step===0;}).map(r=>Math.floor(Date.parse(r.bar_at)/(tf*MIN))*tf*MIN));
+  const m=new Map(state.bars[tf].closed.filter(b=>b.t+tf*MIN<=at&&(same||b.t>=state.startedAt)&&!affected.has(b.t)).map(b=>[b.t,b]));
   for(const b of seed[tf])m.set(b.t,b);
   state.bars[tf].closed=[...m.values()].sort((a,b)=>a.t-b.t).slice(-120);
   const last=state.bars[tf].closed.at(-1);if(last&&last.t>previous&&last.t+tf*MIN>state.startedAt&&at-last.t-tf*MIN<=tf*MIN)pending.add(tf);

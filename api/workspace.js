@@ -4,11 +4,36 @@ import { studio } from '../gold/studio.js';
 import {database} from '../gold/store.js';
 import {adminSubjectForRequest} from '../gold/auth.js';
 import {accountOverview,renderAccountDashboard,saveAppearance,getAvatar} from '../gold/account-dashboard.js';
-import {researchSnapshot} from '../gold/local-research-snapshot.js';
+import {researchSnapshot,exportVerifiedHistory} from '../gold/local-research-snapshot.js';
+import {browserAgent,nodeAgent} from '../gold/local-agent.js';
 
 export default async function workspace(req, res) {
   securityHeaders(res);
   const accountQuery=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams;
+  if(accountQuery.has('research_console')||accountQuery.has('research_node')){
+    const node=accountQuery.has('research_node');
+    const reply=(status,value)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');return res.end(JSON.stringify(value));};
+    if(!['GET','POST'].includes(req.method)||node&&req.method!=='POST')return reply(405,{error:'Method not allowed'});
+    if(!node&&req.method==='POST'&&req.headers.origin!=='https://treasury.suezcanal.xyz')return reply(403,{error:'Invalid origin'});
+    const subject=node?null:await workspaceSubjectForRequest(req,res);if(!node&&!subject)return reply(401,{error:'Unauthorized'});
+    try{
+      let body=null;
+      if(req.method==='POST'){
+        if(!String(req.headers['content-type']||'').startsWith('application/json'))return reply(415,{error:'JSON required'});
+        body=req.body;
+        if(body===undefined){let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>80000)throw new RangeError('Request too large');}body=JSON.parse(raw);}
+        if(typeof body==='string'){if(Buffer.byteLength(body)>80000)throw new RangeError('Request too large');body=JSON.parse(body);}
+        if(!body||typeof body!=='object'||Array.isArray(body)||Buffer.byteLength(JSON.stringify(body))>80000)throw new RangeError('Invalid request');
+      }
+      const result=node?await nodeAgent(database(),String(req.headers.authorization||'').replace(/^Bearer /,''),body):await browserAgent(database(),subject,body);
+      return reply(result?200:401,result??{error:'Connection expired or revoked'});
+    }catch(e){return reply(e instanceof RangeError||e instanceof SyntaxError?400:503,{error:e instanceof RangeError?e.message:'Research console temporarily unavailable'});}
+  }
+  if(accountQuery.has('verified_history')){
+    if(req.method!=='GET'){res.statusCode=405;return res.end();}
+    const subject=await workspaceSubjectForRequest(req,res);if(!subject){res.statusCode=401;return res.end('Unauthorized');}
+    try{const result=await exportVerifiedHistory(database(),subject);res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="treasury-verified-history.json"');res.setHeader('Cache-Control','private, no-store');return res.end(JSON.stringify(result));}catch{res.statusCode=503;return res.end('Verified history temporarily unavailable');}
+  }
   if(accountQuery.has('research_snapshot')){
     if(req.method!=='GET'){res.statusCode=405;return res.end();}
     const subject=await workspaceSubjectForRequest(req,res);if(!subject){res.statusCode=401;return res.end('Unauthorized');}
