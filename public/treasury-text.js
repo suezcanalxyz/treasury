@@ -17,6 +17,8 @@ window.TreasuryTranslations = Object.freeze({
 "Open the installed launcher and authorize this PC to reconnect. Saved pairings are reused.":"افتح برنامج Treasury المثبّت واسمح لهذا الحاسوب يعاود يتربط. الربط المحفوظ يتعاود استعماله.",
 "Connecting. Approve the browser prompt and confirm on this PC.":"جاري الربط. وافق على طلب المتصفح وأكّد على الحاسوب.",
 "Connection still pending. Check the local launcher and MetaTrader.":"الربط مازال يستنّى. تفقّد برنامج Treasury وMetaTrader.",
+"Connect without AI":"اتصل من غير ذكاء اصطناعي",
+"Download the Treasury Windows installer for this device?":"تحب تنزّل برنامج تثبيت Treasury لويندوز على الجهاز هذا؟",
 "I approve opening the registered local Treasury application.":"نوافق على فتح برنامج Treasury المحلي المسجّل.",
 "Opening setup does not authorize installation, private AI analysis, or real orders. Each installation needs local approval.":"فتح التثبيت ما يسمحش بتثبيت برامج أو تحليل خاص بالذكاء الاصطناعي أو أوامر حقيقية. كل تثبيت يلزمو موافقة محلية.",
 "Manage setup in Account":"عدّل التثبيت في الحساب",
