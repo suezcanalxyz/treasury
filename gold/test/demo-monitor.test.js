@@ -7,7 +7,7 @@ import {STRATEGIES} from '../lab/strategy-library.mjs';
 import {arenaSummary,createArena} from '../lab/arena.mjs';
 const js=readFileSync(new URL('../../public/treasury-library.js',import.meta.url),'utf8');
 class E{constructor(tag){this.tag=tag;this.children=[];this.textContent='';this.scrollTop=0;}append(...x){this.children.push(...x)}replaceChildren(){this.children=[]}setAttribute(){}}
-function monitor(a,tab){const root=new E('root'),count=new E('count'),context={arena:a,tradeTab:tab,legacy:()=>false,document:{createElement:t=>new E(t)},$:id=>id==='research-trades'?root:count,tr:x=>x,money:n=>'$'+n.toFixed(2),fmt:n=>n.toFixed(2),openStrategy:()=>{}};vm.runInNewContext(js.slice(js.indexOf('function signedMoney'),js.indexOf('function renderSession'))+';renderTrades()',context);return {root,count};}
+function monitor(a,tab){const root=new E('root'),count=new E('count'),context={arena:a,tradeTab:tab,active:()=>a&&!a.stoppedAt,legacy:()=>false,document:{createElement:t=>new E(t)},$:id=>id==='research-trades'?root:count,tr:x=>x,money:n=>'$'+n.toFixed(2),fmt:n=>n.toFixed(2),openStrategy:()=>{}};vm.runInNewContext(js.slice(js.indexOf('function signedMoney'),js.indexOf('function renderSession'))+';renderTrades()',context);return {root,count};}
 test('all 29 selected strategies render before any trade or fresh tick, including seven external-data blockers',()=>{
  const a=arenaSummary(createArena({ids:STRATEGIES.map(s=>s.id),capital:100,at:Date.now()}));
  const {root,count}=monitor(a,'strategies'),rows=root.children[0].children[1].children;
@@ -28,3 +28,5 @@ test('default strategy monitor, explicit disjoint P&L and language header grid c
  assert.match(css,/\.topbar \.top-session-pnl\{grid-area:1\/5\}/);assert.match(css,/\.topbar \.top-actions\{grid-area:1\/6\}/);
  assert.match(css,/\.topbar \.top-session-pnl\{grid-area:2\/4/);assert.match(css,/94px var\(--news-height\) minmax\(0,1fr\)/);
 });
+
+test('stopped arena is not rendered in current monitor',()=>{const a=arenaSummary(createArena({ids:['TR-01'],capital:100,at:Date.now()}));a.stoppedAt=new Date().toISOString();for(const tab of ['strategies','open','closed']){const {root,count}=monitor(a,tab);assert.match(count.textContent,/0 strategies · 0 open \/ 0 closed/);assert.match(root.children[0].textContent,/Session offline/);}});
