@@ -1,5 +1,28 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Copy setup command":"انسخ أمر التركيب",
+"Setup command copied. It downloads and opens the script for review.":"الأمر تنسخ. يهبّط السكريبت ويفتحه للمراجعة.",
+"Idea saved · manual review available":"الفكرة تسجّلت · المراجعة اليدوية متاحة",
+
+"Documentation":"الدليل",
+"Quick walkthrough":"جولة سريعة",
+"Scheduled review paused":"المراجعة المبرمجة موقوفة",
+"Scheduled research workers paused · manual review available":"البحث المبرمج موقوف · المراجعة اليدوية متاحة",
+"Packages & local research":"الحزم والبحث المحلّي",
+"Download package":"هبّط الحزمة",
+"Setup guide":"دليل التركيب",
+"Download research snapshot":"هبّط نسخة بيانات البحث",
+"Manual snapshot mode":"نسخة بيانات يدويّة",
+"Open setup":"افتح التركيب",
+"Package":"الحزمة",
+"Purpose":"الهدف",
+"Shortcuts":"اختصارات",
+"Show page":"ورّي الصفحة",
+"Finish":"كمّل",
+"Next":"التالي",
+"Back":"رجوع",
+"Close":"سكّر",
+
 "Dashboard":"لوحة الحساب",
 "Back to Treasury":"ارجع لـ Treasury",
 "PERSONAL WORKSPACE":"فضاء الحساب الشخصي",

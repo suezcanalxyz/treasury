@@ -1,0 +1,22 @@
+name: Treasury local agent validation
+on:
+  pull_request:
+    branches: [master]
+    paths: ['public/treasury-research-agent.ps1','.github/workflows/treasury-local-agent-validation.yml']
+permissions:
+  contents: read
+jobs:
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Parse package without downloading or running a model
+        shell: powershell
+        run: |
+          $tokens=$null
+          $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'public/treasury-research-agent.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
+          if($errors.Count){$errors | Format-List;exit 1}
+          Write-Host 'Windows PowerShell syntax valid'
