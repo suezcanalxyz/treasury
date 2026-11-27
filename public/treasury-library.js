@@ -277,6 +277,8 @@ function clearImage(){imageSeq++;files=[];parameters=[];engineNotes={};engineDef
  renderAttachments();renderParameters();}
 function builderTab(next){tab=next;
  const performance=['results','history'].includes(next);
+ $('history-shared-controls').hidden=!performance;
+ if(performance)window.dispatchEvent(new CustomEvent('treasury:performance-open'));
  $('session-history-nav').setAttribute('aria-pressed',String(performance));
  const builderNav=document.querySelector('[data-nav-workspace="strategy"]');
  builderNav.setAttribute('aria-pressed',String(!performance));
