@@ -381,7 +381,7 @@ try{
     'reconnect'{
      if(-not $Reconnect -or $b.approved -isnot [bool] -or -not $b.approved){throw 'Explicit reconnect permission required'}
      if(-not [IO.File]::Exists($profilePath)){throw 'No setup profile is saved on this PC. Open guided setup once to select your existing components.'}
-     try{$savedProfile=[IO.File]::ReadAllText($profilePath)|ConvertFrom-Json}catch{throw 'Open guided setup to refresh this PC’s profile.'}
+     try{$savedProfile=[IO.File]::ReadAllText($profilePath)|ConvertFrom-Json}catch{throw 'Open guided setup to refresh the workstation profile.'}
      try{Connect-Workstation $savedProfile.mode $savedProfile.model -ReuseProfile}
      finally{if(-not $script:scanAuthorized){$script:scan=$null}}
     }
