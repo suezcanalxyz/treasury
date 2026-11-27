@@ -8,7 +8,7 @@ import {renderDraftForm} from '../draft-form.js';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 test('wallet has both setup actions and a visible data disclosure before pairing',()=>{
  const html=renderAccountDashboard({});
- assert.match(html,/href="treasury:\/\/reconnect"/);assert.match(html,/Download Treasury Launcher/);
+ assert.match(html,/id="account-launcher-version"/);
  assert.match(html,/id="device-pair"[^>]*data-text[^>]*>Pair device/);
  assert.match(html,/href="\/privacy.html"/);
  assert.match(html,/Passwords stay in MetaTrader/);

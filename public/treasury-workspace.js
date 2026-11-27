@@ -67,6 +67,25 @@
   let walletPollBusy=false;
   const accountConnection='/api/workspace?account=1#connection';
   const menu=document.querySelector('.account-menu');
+  if(location.hash==='#local-connect'&&menu)menu.open=true;
+  const localURL=new URL(location.href);
+  const launcherVersion=localURL.searchParams.get('launcherVersion');
+  if(launcherVersion&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(launcherVersion)){
+    try{localStorage.setItem('treasury.lastDetectedLauncher',launcherVersion);}catch{}
+    localURL.searchParams.delete('launcherVersion');
+    history.replaceState(history.state,'',localURL);
+  }
+  let menuConnectionRequested=0;
+  const menuConnect=document.getElementById('menu-connect-local');
+  menuConnect?.addEventListener('click',()=>{
+    menuConnectionRequested=Date.now();
+    put('menu-wallet-state','Opening local launcher…');
+    void pollWallet();
+    window.dispatchEvent(new Event('treasury:local-connect'));
+  });
+  menu?.addEventListener('toggle',()=>{
+    if(menu.open)window.dispatchEvent(new Event('treasury:local-connect'));
+  });
   document.addEventListener('click',e=>{if(menu?.open&&!menu.contains(e.target))menu.open=false;});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu?.open){menu.open=false;menu.querySelector('summary')?.focus();}});
   document.getElementById('wallet-connect')?.addEventListener('click',()=>location.assign(accountConnection));
@@ -89,6 +108,11 @@
     document.body.dataset.accountMode=accountMode;
     put('broker-environment-description',accountMode==='live'?'Live wallet is read-only. Real orders are disabled.':'Demo uses virtual capital. No real orders.');
     const connected=activeWallet?.status==='verified_readonly'&&activeWallet.state==='connected'&&Date.now()-Date.parse(activeWallet.last_heartbeat_at)<45000;
+    const launching=menuConnectionRequested&&Date.now()-menuConnectionRequested<90000;
+    if(connected)menuConnectionRequested=0;
+    put('menu-wallet-state',connected?(activeWallet.feed_ready?'Connected':'Wallet connected · feed waiting'):
+      launching?'Waiting for local launcher…':menuConnectionRequested?'Local connection not confirmed':
+      activeWallet?.device_id?'Offline':'Wallet not paired');
     put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':'Feed waiting'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Offline':activeWallet?.status==='awaiting_bridge'?'Pairing':'Connect wallet');
     document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected&&activeWallet?.feed_ready));
     put('wallet-total-balance',fmt(w?.balance));

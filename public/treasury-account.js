@@ -10,7 +10,7 @@
  const tr=text=>window.TreasuryText?.(text)||text;
  const status=get('account-wallet-identity'),card=get('account-wallet-summary-live');
  const output=get('device-pair-result'),pair=get('device-pair');
- let pending=null,pairingAt=0,requestedAt=0,busy=false,hadWallet=false;
+ let pending=null,pairingAt=0,busy=false,hadWallet=false;
  async function device(body){
   const response=await fetch('/api/gold/device',{credentials:'same-origin',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
   if(response.status===401)throw Error('Sign in to Treasury again.');
@@ -31,8 +31,7 @@
    card.hidden=false;
    const summary=wallet?[wallet.environment?.toUpperCase(),wallet.broker_server,wallet.account_suffix&&'••••'+wallet.account_suffix].filter(Boolean).join(' · '):'';
    const message=online?(wallet.feed_ready?'Connected · XAUUSD':'Wallet connected · waiting for a fresh MT5 tick'):
-    requestedAt&&Date.now()-requestedAt<90000?'Waiting for local launcher and MetaTrader…':
-    pending?'Waiting for the pairing code in Treasury Connect':requestedAt?'Local connection not confirmed · check the Setup Center window':wallet?'Wallet offline · reconnect this PC':'Connect or pair a workstation';
+    pending?'Waiting for the pairing code in Treasury Connect':wallet?'Wallet offline · reconnect this PC':'Connect or pair a workstation';
    status.textContent=[summary,tr(message)].filter(Boolean).join(' · ');
    const snapshot=online?wallet.wallet:null;
    get('account-wallet-balance').textContent=snapshot&&Number.isFinite(Number(snapshot.balance))?
@@ -46,15 +45,13 @@
     value.textContent=Number.isFinite(snapshot[key])?new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(snapshot[key]):'—';
     metrics.append(term,value);
    }
-   if(online){requestedAt=0;if(wallet.device_id===pending){pending=null;output.replaceChildren();get('wizard-wait').textContent=tr('Device paired');}}
+   if(online){if(wallet.device_id===pending){pending=null;output.replaceChildren();get('wizard-wait').textContent=tr('Device paired');}}
    if(online&&!hadWallet)controls.open=false;
    hadWallet=online;
   }catch(error){card.hidden=false;status.textContent=tr(error.message);get('account-wallet-balance').textContent='';get('account-wallet-metrics').hidden=true;}
   finally{busy=false;}
  }
- controls.querySelector('a[href="treasury://reconnect"]').addEventListener('click',()=>{
-  requestedAt=Date.now();card.hidden=false;status.textContent=tr('Waiting for local launcher and MetaTrader…');
- });
+
  pair.addEventListener('click',async()=>{
   pair.disabled=true;
   try{
@@ -76,4 +73,29 @@
  }));
  refresh();setInterval(refresh,2500);
  document.addEventListener('visibilitychange',refresh);
+})();
+
+(()=>{
+ const status=document.getElementById('account-launcher-version');
+ const upgrade=document.getElementById('account-launcher-upgrade');
+ if(!status||!upgrade)return;
+ const valid=/^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+ const compare=(a,b)=>{const current=a.split('.').map(Number),latest=b.split('.').map(Number);return current[0]-latest[0]||current[1]-latest[1]||current[2]-latest[2];};
+ const render=async()=>{
+  try{
+   const response=await fetch('/treasury-launcher-version.json',{cache:'no-store'});
+   if(!response.ok)return;
+   const {version:latest}=await response.json();
+   if(!valid.test(latest))return;
+   const installed=localStorage.getItem('treasury.lastDetectedLauncher');
+   if(!valid.test(installed||'')){
+    status.textContent='Available launcher v'+latest+' · connect once to detect the installed version';
+    return;
+   }
+   const available=compare(installed,latest)<0;
+   upgrade.hidden=!available;
+   status.textContent='Last detected launcher v'+installed+(available?' · upgrade available to v'+latest:' · up to date');
+  }catch{}
+ };
+ render();window.addEventListener('storage',e=>{if(e.key==='treasury.lastDetectedLauncher')void render();});
 })();
