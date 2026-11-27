@@ -132,6 +132,7 @@ internal static class TreasuryLauncher {
         public string version { get; set; }
     }
     private static byte[] Fetch(string url, int limit) {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         var request = (HttpWebRequest)WebRequest.Create(url);
         request.UserAgent = "TreasuryLauncher";
         request.Timeout = 5000;
