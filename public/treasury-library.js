@@ -285,7 +285,7 @@ function builderTab(next){tab=next;
  builderNav.classList.toggle('active',!performance);
  $('builder-tabs').hidden=performance;
  $('performance-tabs').hidden=!performance;
- $('library-title').textContent=tr(performance?'Performance':'Strategy Builder');
+ $('library-title').textContent=tr(performance?'Strategy Control Center':'Strategy Builder');
  $('library-meta').hidden=next!=='edit';
  if(next==='all'){loadObservations();renderCatalogue();}
  for(const b of document.querySelectorAll('[data-library-tab]'))b.setAttribute('aria-pressed',String(b.dataset.libraryTab===next));for(const panel of document.querySelectorAll('[data-library-panel]'))panel.hidden=panel.dataset.libraryPanel!==next;$('legacy-research-archive').hidden=next!=='evidence';if(next==='evidence')loadEvidence();}

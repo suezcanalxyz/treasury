@@ -5,7 +5,7 @@
  const tables='.dashboard table';
  function value(cell){
   if(!cell)return null;
-  if(cell.dataset.sortValue)return Number(cell.dataset.sortValue);
+  if(cell.hasAttribute('data-sort-value')){const raw=cell.dataset.sortValue;if(raw==='')return null;return Number.isFinite(Number(raw))?Number(raw):raw;}
   const text=cell.textContent.trim();
   if(!text||text==='—')return null;
   const numeric=text.replace(/[,$%\s×]/g,'').replace('−','-');
@@ -27,16 +27,16 @@
    const flattened=ordered.flatMap(row=>[row,details.get(row.dataset.tableRow)].filter(Boolean));
    if(flattened.some((row,index)=>row!==all[index]))for(const row of flattened)body.append(row);
   }
-  const term=state.search.trim().toLocaleLowerCase();
+  const term=state.search.trim().toLocaleLowerCase(),columnTerm=state.columnSearch.trim().toLocaleLowerCase();
   let shown=0;
   for(const row of rows){
-   const hide=!!term&&![...row.cells].some(cell=>cell.textContent.toLocaleLowerCase().includes(term));
+   const hide=(!!term&&![...row.cells].some(cell=>cell.textContent.toLocaleLowerCase().includes(term)))|| (!!columnTerm&&!(row.cells[state.column]?.textContent||'').toLocaleLowerCase().includes(columnTerm));
    row.hidden=hide;
    const detail=details.get(row.dataset.tableRow);
    if(detail)detail.classList.toggle('table-filtered-detail',hide);
    if(!hide)shown++;
   }
-  const message=term?shown+' / '+rows.length+' '+tr('matching rows'):'';
+  const message=shown+' / '+rows.length+' '+tr('matching rows');
   if(state.result.textContent!==message)state.result.textContent=message;
  }
  function enhance(table){
@@ -44,20 +44,25 @@
   if(state){update(table,state);return;}
   const headers=[...(table.tHead?.rows[0]?.cells||[])];
   if(!headers.length)return;
-  const key=table.tBodies[0]?.id||(table.classList.contains('strategy-monitor-table')?'strategy-monitor':null);
+  const key=table.tBodies[0]?.id||(table.classList.contains('strategy-monitor-table')?'strategy-monitor':table.closest('#strategy-catalogue')?'strategy-catalogue':null);
   const saved=key?preferences.get(key):null;
-  const controls=document.createElement('div'),input=document.createElement('input'),result=document.createElement('span');
+  const controls=document.createElement('div'),input=document.createElement('input'),result=document.createElement('span'),column=document.createElement('select'),columnInput=document.createElement('input'),clear=document.createElement('button');
   controls.className='table-tools';input.type='search';input.placeholder=tr('Filter table');
   input.setAttribute('aria-label',tr('Filter table'));result.setAttribute('aria-live','polite');
-  controls.append(input,result);table.before(controls);
-  state={sort:saved?.sort??null,direction:saved?.direction??1,search:saved?.search??'',result};
+  const headerLabel=th=>(th.querySelector('[data-text]')?.dataset.text||th.dataset.text||th.querySelector('.catalogue-term')?.textContent||th.textContent).replace(/[↕↑↓]/g,'').trim();
+  const options=()=>{column.replaceChildren(...headers.map((th,i)=>new Option(tr(headerLabel(th)),String(i))));};options();column.setAttribute('aria-label',tr('Filter column'));columnInput.type='search';columnInput.placeholder=tr('Filter selected column');columnInput.setAttribute('aria-label',tr('Filter selected column'));clear.type='button';clear.textContent=tr('Clear filters');
+  controls.append(input,column,columnInput,clear,result);table.before(controls);
+  state={sort:saved?.sort??null,direction:saved?.direction??1,search:saved?.search??'',column:saved?.column??0,columnSearch:saved?.columnSearch??'',result};
   stateByTable.set(table,state);if(key)preferences.set(key,state);
-  input.value=state.search;
+  input.value=state.search;column.value=String(state.column);columnInput.value=state.columnSearch;
+  column.onchange=()=>{state.column=Number(column.value);update(table,state);};columnInput.oninput=()=>{state.columnSearch=columnInput.value;update(table,state);};clear.onclick=()=>{state.search='';state.columnSearch='';input.value='';columnInput.value='';update(table,state);};
   input.oninput=()=>{state.search=input.value;update(table,state);};
   window.addEventListener('treasury:language',()=>{
    if(!input.isConnected)return;
-   input.placeholder=tr('Filter table');input.setAttribute('aria-label',tr('Filter table'));update(table,state);
+   input.placeholder=tr('Filter table');input.setAttribute('aria-label',tr('Filter table'));options();column.value=String(state.column);column.setAttribute('aria-label',tr('Filter column'));columnInput.placeholder=tr('Filter selected column');columnInput.setAttribute('aria-label',tr('Filter selected column'));clear.textContent=tr('Clear filters');update(table,state);
   },{signal:tableLifetime(table)});
+  // Give special sortable tables glossary help as well without replacing their controls.
+  for(const th of headers){const label=headerLabel(th),key=labels[label]||label;if(!th.querySelector('.catalogue-term')&&table.querySelector('[data-comparison-sort],[data-sort-key]')){const help=window.TreasuryTechnicalTerm?.(key,'?',false);if(help?.nodeType===1){help.setAttribute('aria-label',tr(label));th.append(' ',help);}}}
   if(!table.querySelector('[data-comparison-sort],[data-sort-key]')){
    const buttons=headers.map((th,index)=>{
     const label=th.dataset.text||th.textContent.trim();
@@ -99,7 +104,7 @@
   return controller.signal;
  }
  function scan(){
-  for(const [table,controller] of lifetimes)if(!table.isConnected){controller.abort();lifetimes.delete(table);}
+  for(const [table,controller] of lifetimes)if(!table.isConnected){controller.abort();lifetimes.delete(table);stateByTable.get(table)?.result?.closest('.table-tools')?.remove();}
   document.querySelectorAll(tables).forEach(enhance);
  }
  let queued=false;
