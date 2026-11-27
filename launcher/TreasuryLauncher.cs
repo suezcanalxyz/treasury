@@ -10,7 +10,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Treasury Launcher")]
 [assembly: AssemblyProduct("Treasury")]
 [assembly: AssemblyCompany("Suez Republic")]
-[assembly: AssemblyVersion("0.7.4.0")]
+[assembly: AssemblyVersion("0.7.5.0")]
 
 internal static class TreasuryLauncher {
     private const string Key = @"Software\Classes\treasury";
@@ -73,7 +73,7 @@ internal static class TreasuryLauncher {
         using (var k = Registry.CurrentUser.CreateSubKey(Key + @"\shell\open\command")) { k.SetValue(null, Command); }
         if (!Registered()) throw new InvalidOperationException("Protocol registration failed.");
     }
-    private static int OpenSetup(bool reconnect) {
+    private static int OpenSetup(bool reconnect, bool approved) {
         // The script is an embedded build resource, never supplied by a URI or remote command.
         byte[] payload = Script();
         Directory.CreateDirectory(Root);
@@ -83,7 +83,7 @@ internal static class TreasuryLauncher {
             if (Hash(File.ReadAllBytes(path)) != Hash(payload)) throw new InvalidOperationException("Embedded script integrity check failed.");
             var info = new ProcessStartInfo {
                 FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe"),
-                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + path + "\" -LauncherManaged" + (reconnect ? " -Reconnect" : ""),
+                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + path + "\" -LauncherManaged" + (reconnect ? " -Reconnect" : "") + (approved ? " -ApprovedReconnect" : ""),
                 UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = Root
             };
@@ -119,6 +119,7 @@ internal static class TreasuryLauncher {
                         return 0;
                     }
                     bool reconnect = args.Length == 1 && Reconnect(args[0]);
+                    bool approved = false;
                     if (args.Length == 0) {
                         var current = Assembly.GetExecutingAssembly();
                         Version version = current.GetName().Version;
@@ -129,9 +130,10 @@ internal static class TreasuryLauncher {
                             return 0;
                         }
                         if (registered && installed != null && installed < version) {
-                            if (!Confirm("Upgrade launcher from " + installed.ToString(3) + " to " + version.ToString(3) + " and open Reconnect?")) return 0;
+                            if (!Confirm("Upgrade launcher from " + installed.ToString(3) + " to " + version.ToString(3) + " and start your saved Treasury setup?")) return 0;
                             CopyLauncher();
                             reconnect = true;
+                            approved = true;
                         }
                         if (!registered || installed == null) {
                             string action = registered || installed != null || File.Exists(Installed) ? "Repair launcher registration" : "Install launcher";
@@ -140,7 +142,11 @@ internal static class TreasuryLauncher {
                             if (installed != version) CopyLauncher();
                         }
                     } else if (!Registered()) { Alert("Download and open Treasury Launcher once to register it."); return 3; }
-                    using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ReopenEvent)) { return OpenSetup(reconnect); }
+                    if (reconnect && !approved) {
+                        if (!Confirm("Start MetaTrader and the Treasury services saved on this PC?")) return 0;
+                        approved = true;
+                    }
+                    using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ReopenEvent)) { return OpenSetup(reconnect, approved); }
                 } finally { if (owned) mutex.ReleaseMutex(); }
             }
         } catch (Exception e) { Alert("Treasury Launcher: " + e.Message); return 1; }

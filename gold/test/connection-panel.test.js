@@ -6,7 +6,7 @@ import {renderAccountDashboard} from '../account-dashboard.js';
 test('the account menu opens the registered launcher and offers new device setup',()=>{
  const page=renderDashboard({});
  assert.match(page,/id="menu-connect-local" href="treasury:\/\/reconnect"/);
- assert.match(page,/launcher-v0\.7\.4\/TreasuryLauncher-v0\.7\.4\.exe/);
+ assert.match(page,/launcher-v0\.7\.5\/TreasuryLauncher-v0\.7\.5\.exe/);
  assert.match(page,/id="menu-ai-state"/);
 });
 

@@ -72,7 +72,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd dist && sha256sum -c TreasuryLauncher.exe.sha256
-          tag=launcher-v0.7.4
+          tag=launcher-v0.7.5
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release already exists; do not overwrite versioned binaries"
             exit 1
@@ -80,4 +80,4 @@ jobs:
           asset="TreasuryLauncher-${tag#launcher-}.exe"
           cp TreasuryLauncher.exe "$asset"
           sha256sum "$asset" > "$asset.sha256"
-          gh release create "$tag" TreasuryLauncher.exe TreasuryLauncher.exe.sha256 "$asset" "$asset.sha256" --target "$GITHUB_SHA" --title "Treasury Launcher v0.7.4 (Windows x64 pilot)" --notes "Unsigned pilot. Per-user browser protocol registration, embedded Setup Center. First-run consent required; no automatic broker execution. Verify SHA-256 before opening."
+          gh release create "$tag" TreasuryLauncher.exe TreasuryLauncher.exe.sha256 "$asset" "$asset.sha256" --target "$GITHUB_SHA" --title "Treasury Launcher v0.7.5 (Windows x64 pilot)" --notes "Unsigned pilot. Per-user browser protocol registration, embedded Setup Center. First-run consent required; no automatic broker execution. Verify SHA-256 before opening."
