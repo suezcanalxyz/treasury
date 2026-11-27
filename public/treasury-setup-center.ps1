@@ -138,7 +138,7 @@ function Scan {
 }
 $packages=@{
  core=@{file='treasury-connect-v3.8.ps1';hash='257df337b0964a0bbbd156264f6fb8b2e1893ac7a0c623156873f5f2fb3d7844'}
- agent=@{file='treasury-research-agent-v0.6.ps1';hash='454d3c31ff4eab0e0aea9db06b6c92504999fa9b2dca0012d22bddcb85cab63d'}
+ agent=@{file='treasury-research-agent-v0.6.ps1';hash='3336ddb164258106146ab8d5c6431306dc6a76829275e9167dd21a2cd893f499'}
 }
 function Get-Package($kind){
  $p=$packages[$kind];$path=Join-Path $root $p.file
@@ -230,7 +230,7 @@ function Save-Workstation($mode,$model){
  $temporary=Join-Path $root ([guid]::NewGuid().ToString('N')+'.tmp')
  try{
   [IO.File]::WriteAllText($temporary,(@{mode=$mode;model=$model}|ConvertTo-Json -Compress))
-  if([IO.File]::Exists($profilePath)){[IO.File]::Replace($temporary,$profilePath,$null)}
+  if([IO.File]::Exists($profilePath)){[IO.File]::Replace($temporary,$profilePath,[NullString]::Value)}
   else{[IO.File]::Move($temporary,$profilePath)}
  }finally{[IO.File]::Delete($temporary)}
 }

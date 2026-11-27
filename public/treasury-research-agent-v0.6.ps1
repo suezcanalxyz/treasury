@@ -182,7 +182,7 @@ function Save-Pairing {
  $temporary=Join-Path $root ([guid]::NewGuid().ToString('N')+'.tmp')
  try{
   [IO.File]::WriteAllText($temporary,($secret|ConvertFrom-SecureString))
-  if([IO.File]::Exists($pairingPath)){[IO.File]::Replace($temporary,$pairingPath,$null)}
+  if([IO.File]::Exists($pairingPath)){[IO.File]::Replace($temporary,$pairingPath,[NullString]::Value)}
   else{[IO.File]::Move($temporary,$pairingPath)}
  }finally{
   $secret.Dispose()
