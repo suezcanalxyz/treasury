@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {saveChartResearch,loadChartResearch} from '../lab/research-link.mjs';
 import {saveResearch} from '../lab/strategy-research.mjs';
 import {renderChartAnnotations} from '../workspace.js';
+import {renderDashboard} from '../dashboard.js';
 
 test('chart and builder save distinct records with the same verified draft revision',async()=>{
  const records=[];
@@ -27,4 +28,5 @@ test('chart and builder save distinct records with the same verified draft revis
  assert.deepEqual(await loadChartResearch(db,'wajdi'),[{id:'1',t,price:3500,kind:'entry',note:'Range break'}]);
  await assert.rejects(()=>saveChartResearch(db,'wajdi',{link:{...link,revision:9},t,price:3500,kind:'entry',note:'Bad link'}),/unavailable/);
  assert.match(renderChartAnnotations(),/id="chart-strategy-link"/);
+ assert.match(renderDashboard(),/id="chart-note-mode" aria-pressed="false" data-text/);
 });

@@ -60,7 +60,7 @@ export async function saveResearch(db,actor,b){
  if(link&&b.strategyId)throw new RangeError('Select one strategy reference');
  if(b.replaces){
   const prior=await archiveObservation(db,actor,b.replaces);
-  if(!['strategy_research','human_observation'].includes(prior.payload.kind)||(prior.payload.strategyId??null)!==id)throw new RangeError('Strategy link cannot change');
+  if(!['strategy_research','human_observation'].includes(prior.payload.kind)||(prior.payload.strategyId&&!prior.payload.linkOnly&&prior.payload.strategyId!==id))throw new RangeError('Strategy link cannot change');
  }
  let revision=link?.revision??null,definition=null;
  if(id&&!link){
