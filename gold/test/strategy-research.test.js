@@ -28,6 +28,18 @@ test('new idea saves a non executable single JSON record',async()=>{
  const db={query:async(sql,args)=>{assert.match(sql,/INSERT INTO treasury.strategy_observation/);assert.equal(JSON.parse(args[1]).strategyId,null);return {rows:[{id:'idea'}]};}};assert.equal((await saveResearch(db,'member',{research})).id,'idea');
 });
 test('one builder save, multiple attachment picker, annotations and customizable parameter options',()=>{
- const html=renderDashboard({});assert.equal((html.match(/id="observation-save"/g)||[]).length,1);assert.match(html,/id="observation-image" type="file" multiple/);assert.match(html,/id="parameter-add"/);assert.doesNotMatch(html,/id="library-edit"|Submit revision for review/);
+ const html=renderDashboard({});assert.equal((html.match(/id="observation-save"/g)||[]).length,1);assert.match(html,/id="observation-image" type="file" multiple/);assert.match(html,/id="add-rule-group"/);assert.doesNotMatch(html,/id="parameter-add"/);assert.doesNotMatch(html,/id="library-edit"|Submit revision for review/);
  const js=readFileSync(new URL('../../public/treasury-library.js',import.meta.url),'utf8');assert.match(js,/action:'save_research'/);assert.match(js,/Replace file/);assert.match(js,/Delete option/);assert.match(js,/Parameter annotation/);assert.doesNotMatch(js,/action:'save_revision'|action:'save_observation'/);
+});
+
+test('rule groups keep independent hours and their attachments',()=>{
+ const input={
+  title:'Two sessions',
+  groups:[{id:'london',name:'London open',context:{timezone:'Europe/London',window:'08:00–09:00'}}],
+  files:[{...f,groupId:'london'}]
+ };
+ const result=validateResearch(input);
+ assert.equal(result.groups[0].context.window,'08:00–09:00');
+ assert.equal(result.files[0].groupId,'london');
+ assert.throws(()=>validateResearch({...input,groups:[]}),/Unknown attachment group/);
 });

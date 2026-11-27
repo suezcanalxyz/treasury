@@ -24,9 +24,9 @@ export async function saveObservation(db,actor,input){
 }
 export async function listObservations(db,id){
  if(id!==null&&!baseDefinition(id))throw new RangeError('Invalid strategy');
- const {rows}=await db.query("SELECT id,author_subject,created_at,(payload #- '{screenshot,base64}' - 'files') || CASE WHEN jsonb_typeof(payload->'files')='array' THEN jsonb_build_object('files',coalesce((SELECT jsonb_agg(f - 'base64' ORDER BY ord) FROM jsonb_array_elements(payload->'files') WITH ORDINALITY AS a(f,ord)),'[]'::jsonb)) ELSE '{}'::jsonb END AS payload FROM treasury.strategy_observation WHERE ($1::text IS NULL OR payload->>'strategyId'=$1) ORDER BY created_at DESC LIMIT 50",[id]);return rows;
+ const {rows}=await db.query("SELECT id,author_subject,created_at,(payload #- '{screenshot,base64}' - 'files') || CASE WHEN jsonb_typeof(payload->'files')='array' THEN jsonb_build_object('files',coalesce((SELECT jsonb_agg(f - 'base64' ORDER BY ord) FROM jsonb_array_elements(payload->'files') WITH ORDINALITY AS a(f,ord)),'[]'::jsonb)) ELSE '{}'::jsonb END AS payload FROM treasury.strategy_observation WHERE archived_at IS NULL AND ($1::text IS NULL OR payload->>'strategyId'=$1) ORDER BY created_at DESC LIMIT 50",[id]);return rows;
 }
 export async function getObservation(db,id){
  if(!uuid.test(id||''))throw new RangeError('Invalid observation id');
- const {rows:[r]}=await db.query('SELECT id,author_subject,created_at,payload FROM treasury.strategy_observation WHERE id=$1',[id]);return r||null;
+ const {rows:[r]}=await db.query('SELECT id,author_subject,created_at,payload FROM treasury.strategy_observation WHERE id=$1 AND archived_at IS NULL',[id]);return r||null;
 }

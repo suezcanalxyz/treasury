@@ -1,5 +1,20 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Builder":"إنشاء استراتيجية",
+"All strategies":"كلّ الاستراتيجيات",
+"Saved strategies":"الاستراتيجيات المسجّلة",
+"Strategy catalogue":"قائمة الاستراتيجيات",
+"Static drafts":"المسوّدات",
+"Add group":"زيد مجموعة",
+"Group name":"اسم المجموعة",
+"Remove group":"نحّي المجموعة",
+"Attach to group":"اربط بالمجموعة",
+"Main rules":"القواعد الرئيسية",
+"Add screenshots or files":"زيد تصاور الشارت أو ملفات",
+"Manage":"إدارة",
+"Delete":"احذف",
+"Delete draft":"احذف المسوّدة",
+
 "Remembered sign-in applies to this browser and IP address. A new browser or IP address requires sign-in again. On a shared device, choose temporary login.":"حفظ الدخول مربوط بالمتصفح وعنوان IP هذا. متصفح أو عنوان IP جديد يتطلّب تسجيل الدخول من جديد. إذا الجهاز مشترك اختار الدخول المؤقت.",
 "When would you exit the trade?":"وقتاش تخرج من الصفقة؟",
 "Trade direction":"اتجاه الصفقة",
