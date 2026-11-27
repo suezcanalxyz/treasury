@@ -1,5 +1,13 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Session offline · past results in Control Center":"الجلسة موقوفة · النتائج السابقة في مركز المراقبة",
+"Session offline · market feed independent":"الجلسة موقوفة · أسعار السوق مستقلّة",
+"Sync unavailable · last confirmed values":"المزامنة غير متوفرة · آخر قيم مؤكّدة",
+"Allocated virtual capital":"رأس المال الافتراضي المخصّص",
+"Planned virtual budget":"الميزانية الافتراضية المخطّطة",
+"Refreshing account data":"نحيّن بيانات الحساب",
+"Checking session":"نتثبّت من الجلسة",
+
 "What Treasury Connect installs":"شنوة يثبّت Treasury Connect",
 "For optional AI, the Research Agent installs missing OpenCode and Ollama after your confirmation. A GPU is optional. The market connector works without AI.":"للذكاء الاصطناعي الاختياري، وكيل البحث يثبّت OpenCode وOllama إذا ناقصين بعد موافقتك. GPU اختياري. رابط السوق يخدم من غير AI.",
 "You need an invited Suez Identity account, Windows x64 and MetaTrader 5 signed into your broker account. For optional AI, the Research Agent installs missing OpenCode and Ollama after your confirmation. A GPU is optional. The market connector works without AI.":"يلزمك حساب Suez Identity مدعو وWindows x64 وMT5 مربوط بحساب الوسيط. وكيل البحث يثبّت OpenCode وOllama الناقصين بعد موافقتك. GPU اختياري ورابط السوق يخدم من غير AI.",

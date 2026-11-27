@@ -11,6 +11,12 @@ import {supportAction,renderSupportPage} from '../gold/support.js';
 export default async function workspace(req, res) {
   securityHeaders(res);
   const accountQuery=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams;
+  if(accountQuery.has('account_metrics')){
+    const subject=await workspaceSubjectForRequest(req,res);
+    res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','private, no-store');
+    if(req.method!=='GET'||!subject){res.statusCode=subject?405:401;return res.end(JSON.stringify({ok:false}));}
+    try{const data=await accountOverview(database(),subject,Boolean(adminSubjectForRequest(req)));const s=data.arena&&!data.arena.stoppedAt?data.arena:data.classic?.running?data.classic:null;return res.end(JSON.stringify({ok:true,metrics:{'Connected wallets':data.wallets.filter(w=>w.state==='connected').length,'Active demo':s?'Running':'Offline','My ideas':data.counts.ideas??0,'My drafts':data.counts.drafts??0,'My revisions':data.counts.revisions??0,'Queued ideas':data.counts.queued??0},asOf:new Date().toISOString()}));}catch{res.statusCode=503;return res.end(JSON.stringify({ok:false}));}
+  }
   if(accountQuery.has('support_page')||accountQuery.has('support')){
     const subject=await workspaceSubjectForRequest(req,res);
     const reply=(status,value)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');return res.end(JSON.stringify(value));};

@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import '../../public/treasury-session-display.js';
+const v=globalThis.TreasurySessionDisplay;
+test('stopped session remains historical and operational metrics reset',()=>{const a={equity:3199,allocated:3200,rows:[{}],trades:16,open:1,stoppedAt:'2026-11-27T16:00:00Z'};assert.equal(v.current(a,null),null);assert.deepEqual(v.totals(v.current(a,null)),{equity:0,allocated:0,pnl:0,pct:0,strategies:0,trades:0,open:0});assert.equal(a.trades,16);});
+test('active demo uses actual metrics, classic stopped is ignored',()=>{const a={equity:3199,allocated:3200,rows:[{}],trades:16,open:1,stoppedAt:null};assert.equal(v.totals(v.current(a,{running:false,equity:900})).pnl,-1);assert.equal(v.totals(v.current(null,{running:true,equity:102,capital:100,groups:[],tradeCount:2,positions:[]})).pct,2);});

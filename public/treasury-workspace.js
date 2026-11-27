@@ -222,13 +222,13 @@
       put('desk-session-status',current.stopRequested?'Stop requested · awaiting a fresh quote':current.lastTick&&Date.now()-current.lastTick<60000?'Running · paper':'Waiting for fresh market data');
       put('desk-session-legs',current.positions.length+' '+tr('open')+' · '+current.tradeCount+' '+tr('closed'));
     }
-    if(s?.connectionId!==walletSelect?.value)s=null;
+    if(!s?.running||s.stoppedAt||s.connectionId!==walletSelect?.value)s=null;
     if(!s){
       equityCounter(null);
       window.dispatchEvent(new CustomEvent('treasury:session',{detail:null}));
-      for(const id of ['session-top-pnl','session-capital','session-equity','session-realized','session-unrealized'])put(id,'—');
-      put('session-pnl-percent','—');put('session-closed-count','0');put('session-open-count','0');put('session-trades-status','No paper session yet');
-      tradeRows('session-open-trades',[],false);tradeRows('session-closed-trades',history||[],true);return;
+      for(const id of ['session-top-pnl','session-realized','session-unrealized'])pnlDisplay(id,0);for(const id of ['session-capital','session-equity'])put(id,usdSession(0));
+      put('session-pnl-percent','0.00%');put('session-closed-count','0');put('session-open-count','0');put('session-trades-status','No paper session yet');
+      tradeRows('session-open-trades',[],false);tradeRows('session-closed-trades',[],true);return;
     }
     equityCounter(s);
     pnlDisplay('session-top-pnl',s.pnl);pnlDisplay('session-realized',s.realized);pnlDisplay('session-unrealized',s.unrealized);
