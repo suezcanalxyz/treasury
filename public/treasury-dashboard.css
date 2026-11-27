@@ -690,3 +690,24 @@ th[aria-sort] .sort-arrow { opacity: 1; }
   .rule-group-heading { align-items: start; flex-direction: column; }
   .rule-group-heading label { width: 100%; }
 }
+
+.chart-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 8px 18px;
+  min-height: 34px;
+  color: #aab9c1;
+  background: #192228;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#chart-inspector-ohlc { color: #e1e8eb; white-space: pre-wrap; }
+.chart-wrap { height: clamp(340px,56vh,660px); }
+.rule-media {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #39464b;
+}
+.rule-media .muted { margin: 4px 0; }
+.rule-media .strategy-rule-text { margin-top: 6px; }

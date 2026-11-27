@@ -31,6 +31,14 @@ function ruleFields(main){
     ${note('entry','Entry rule')}${note('exit','Exit rule')}${note('risk','Stop loss')}${note('avoid','When to stay out')}
   </div>
   <details class="rule-example"><summary data-text>Counterexample</summary>${note('counterexample','Example where the idea fails')}</details>
+  <div class="rule-media">
+    <strong data-text>Media usage</strong>
+    <p class="muted" data-text>Which source or profile informs this rule, and how do you use it?</p>
+    <div class="strategy-rule-text">
+      <label><span data-text>Source URL</span><input ${attr('mediaUrl')} type="url" maxlength="2048" placeholder="https://"></label>
+      <label><span data-text>Profile or usage note</span><textarea ${attr('mediaNote')} rows="2" maxlength="2000" placeholder="@profile, what to monitor and when"></textarea></label>
+    </div>
+  </div>
   ${attachments(main)}`;
 }
 export function renderBuilderRules(){

@@ -1,5 +1,11 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Media usage":"استعمال المصادر الإعلامية",
+"Which source or profile informs this rule, and how do you use it?":"شنوّة المصدر ولا الحساب اللي تعتمد عليه في القاعدة هاذي، وكيفاش تستعمله؟",
+"Source URL":"رابط المصدر",
+"Profile or usage note":"الحساب ولا ملاحظة على الاستعمال",
+"Observed price":"السعر المرصود",
+
 "Entry rule":"قاعدة الدخول",
 "Exit rule":"قاعدة الخروج",
 "When to stay out":"وقتاش ما تدخلش",
