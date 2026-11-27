@@ -42,17 +42,15 @@ export function renderPortfolio({strategies=[],selected=null,active=null,legs=[]
  </div>`;
 }
 export function renderChartAnnotations({selected=null,annotations=[]}={}) {
- const form=selected?`<form id="chart-annotation-form" class="annotation-form" hidden>
- <input type="hidden" name="strategy_id" value="${escape(selected.strategy_id)}">
- <input type="hidden" name="revision" value="${escape(selected.revision)}">
+ const form=`<form id="chart-annotation-form" class="annotation-form" hidden>
+ <label><span data-text>Linked strategy</span><select id="chart-strategy-link" name="strategy_link"><option value="" data-text>No strategy linked</option></select></label>
  <input type="hidden" name="tick_at"><input type="hidden" name="price">
  <span id="annotation-anchor"></span>
  <label>Type<select name="kind"><option value="observation">Observation</option><option value="entry">Entry idea</option><option value="exit">Exit idea</option><option value="risk">Risk marker</option></select></label>
  <label>Annotation<input type="text" name="note" maxlength="2000" placeholder="Describe this observed price point" required></label>
- <button type="submit" data-i18n="saveChartNote">Save note</button><span id="annotation-status" role="status"></span></form>`:
- '<p class="muted">Save a strategy, then click a historical price point to annotate it.</p>';
+ <button type="submit" data-i18n="saveChartNote">Save note</button><span id="annotation-status" role="status"></span></form>`;
  return `<div class="chart-annotation-actions"><span>✎ Chart notes</span><span class="muted">Select an observed point in the graph</span></div>${form}
- <div class="chart-annotation-count">${annotations.length} saved notes · also visible in Strategy</div>`;
+ `;
 }
 export function renderStrategyAnnotations({annotations=[]}={}) {
  return `<section class="strategy-annotations">

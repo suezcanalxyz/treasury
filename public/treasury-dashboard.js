@@ -89,7 +89,9 @@ const tr=text=>window.TreasuryText?.(text)||text;
   function setNoteMode(on){noteMode=on;noteButton?.setAttribute('aria-pressed',String(on));if(noteButton)noteButton.textContent=tr(on?'Cancel note':'+ Note');canvas.style.cursor=on?'crosshair':'';}
   noteButton?.addEventListener('click',()=>setNoteMode(!noteMode));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')setNoteMode(false);});
-  window.addEventListener('treasury:annotation',e=>{data.annotations=[...(data.annotations||[]),e.detail];draw();});
+  let chartResearch=[];
+  window.addEventListener('treasury:annotation',event=>{chartResearch=[event.detail,...chartResearch];draw();});
+  window.addEventListener('treasury:chart-notes',event=>{chartResearch=event.detail;draw();});
   async function refreshHistory(){
     if(!archived())return;
     const wallet=document.getElementById('wallet-select')?.value||'',days=Math.ceil(rangeMinutes/1440),key=wallet+':'+days;
@@ -163,7 +165,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     const fill=ctx.createLinearGradient(0,pad.t,0,pad.t+ph);fill.addColorStop(0,'rgba(211,172,96,.14)');fill.addColorStop(1,'rgba(211,172,96,0)');ctx.fillStyle=fill;ctx.fill();}
     if(candles){const cw=Math.max(1,Math.min(12,pw/(span/interval)*.65));bars.forEach((b,i)=>{const xx=x(i);ctx.strokeStyle=ctx.fillStyle=b.mid>=b.open?'#57b99b':'#d56c72';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(b.high));ctx.lineTo(xx,y(b.low));ctx.stroke();ctx.fillRect(xx-cw/2,Math.min(y(b.open),y(b.mid)),cw,Math.max(1,Math.abs(y(b.open)-y(b.mid))));});}else plot(prices,gold,2);if(bars.length===1){ctx.beginPath();ctx.fillStyle=gold;ctx.arc(x(0),y(prices[0]),4,0,Math.PI*2);ctx.fill();}plot(fast,blue,1.4);plot(slow,violet,1.4);
     renderTradeMarkers(candles?bars:[],interval,x,y,pad,ph);
-    for(const annotation of data.annotations||[]){
+    for(const annotation of [...(data.annotations||[]),...chartResearch]){
       const aligned=Math.floor(annotation.t/interval)*interval;
       const ix=bars.findIndex(b=>b.t===aligned);
       if(ix<0||!Number.isFinite(annotation.price))continue;

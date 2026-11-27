@@ -1,5 +1,9 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Linked strategy":"الاستراتيجية المربوطة",
+"No strategy linked":"من غير استراتيجية مربوطة",
+"No chart notes yet":"ما فماش ملاحظات على الشارت توّة",
+
 "min":"دق",
 "Looks for entries in the direction of an established price trend.":"تلوّج على فرص دخول في نفس اتجاه السعر القايم.",
 "Looks for a move back toward a recent average or range.":"تراقب كان السعر يرجع لمتوسّط قريب أو للنطاق اللي كان فيه.",
