@@ -700,3 +700,22 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 
 .catalogue-title-row { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
 .catalogue-title-row .catalogue-manage { border:0; background:transparent; padding:0; color:#e6c88e; font:inherit; font-size:11px; cursor:pointer; }
+
+.account-scope {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;flex:0 0 auto;
+  font-size:12px;color:#b8c5ca;
+}
+.account-scope[hidden] { display:none; }
+.account-scope-buttons { display:flex;gap:4px; }
+.account-scope button,.account-scope summary {
+  border:1px solid #39484f;border-radius:5px;padding:5px 8px;
+  background:#192226;color:#dce4e7;cursor:pointer;font:inherit;
+}
+.account-scope button[aria-pressed="true"] { border-color:#84724d;color:#f0d8a1;background:#2b291f; }
+.account-scope details { position:relative; }
+#account-scope-options {
+  display:grid;gap:5px;position:absolute;z-index:8;inset-inline-start:0;top:calc(100% + 5px);
+  min-width:145px;max-height:180px;overflow:auto;background:#1f292e;border:1px solid #425158;border-radius:5px;padding:8px;
+}
+#account-scope-options label { display:flex;align-items:center;gap:5px;white-space:nowrap; }
+#demo-history-sessions td:first-child small,#demo-history-strategies td:first-child small { display:block;margin-top:3px; }

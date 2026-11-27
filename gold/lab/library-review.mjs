@@ -1,3 +1,4 @@
+import {loadTeamAuthors} from '../team-authors.js';
 import {INTRABAR_STRATEGIES} from './intrabar.mjs';
 import {CHALLENGERS} from './challengers-v2.mjs';
 import {ADAPTIVE_STRATEGIES} from './optimized-profile.mjs';
@@ -29,7 +30,8 @@ export async function libraryDetail(db,id,actor){
  const base=bases.get(id);if(!base)throw new RangeError('Unknown strategy');
  const {rows:revisions}=await db.query('SELECT revision,author_subject,definition,rationale,created_at FROM treasury.strategy_library_revision WHERE strategy_id=$1 ORDER BY revision DESC LIMIT 100',[id]);
  const {rows:reviews}=await db.query('SELECT revision,author_subject,kind,content,created_at FROM treasury.strategy_library_review WHERE strategy_id=$1 ORDER BY created_at DESC LIMIT 200',[id]);
- return {base,paperV2:CHALLENGERS.find(s=>s.id===id)||null,revisions:revisions.map(r=>({...r,own:r.author_subject===actor})),reviews:reviews.map(r=>({...r,own:r.author_subject===actor}))};
+ const author=await loadTeamAuthors(db);
+ return {base,paperV2:CHALLENGERS.find(s=>s.id===id)||null,revisions:revisions.map(r=>({...r,author:author(r.author_subject),own:r.author_subject===actor})),reviews:reviews.map(r=>({...r,author:author(r.author_subject),own:r.author_subject===actor}))};
 }
 export async function saveLibraryRevision(db,actor,b){
  const id=b.strategyId;if(bases.get(id)?.family==='GOLD')throw new RangeError('Archived strategy');if(!bases.has(id)||!Number.isInteger(b.expectedRevision)||b.expectedRevision<1)throw new RangeError('Invalid revision');
