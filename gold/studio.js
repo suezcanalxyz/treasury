@@ -49,7 +49,7 @@ export async function studio(query, req) {
     const [reference,headlines]=await upstream;
     if(reference?.fresh)await persistGoldReference(db,reference).catch(()=>{});
     const referencePoints=await loadGoldReferenceHistory(db).catch(()=>[]);
-    const profile=profiles[0]??{nickname:'republic'};
+    const profile=profiles[0]??{nickname:team?'Matteo':'Member'};
     const draft=requested==='new'?drafts.find(d=>d.id===query.get('draft')):null;
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile,draft);
     return renderDashboard({team,strategies:list,drafts,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,devices,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});
