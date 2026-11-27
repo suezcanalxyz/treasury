@@ -4,10 +4,16 @@ import { studio } from '../gold/studio.js';
 import {database} from '../gold/store.js';
 import {adminSubjectForRequest} from '../gold/auth.js';
 import {accountOverview,renderAccountDashboard,saveAppearance,getAvatar} from '../gold/account-dashboard.js';
+import {researchSnapshot} from '../gold/local-research-snapshot.js';
 
 export default async function workspace(req, res) {
   securityHeaders(res);
   const accountQuery=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams;
+  if(accountQuery.has('research_snapshot')){
+    if(req.method!=='GET'){res.statusCode=405;return res.end();}
+    const subject=await workspaceSubjectForRequest(req,res);if(!subject){res.statusCode=401;return res.end('Unauthorized');}
+    try{const result=await researchSnapshot(database(),subject);res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Content-Disposition','attachment; filename="treasury-research-snapshot.json"');res.setHeader('Cache-Control','private, no-store');return res.end(JSON.stringify(result,null,2));}catch{res.statusCode=503;return res.end('Research snapshot temporarily unavailable');}
+  }
   if(accountQuery.has('account')||accountQuery.has('avatar')){
     const subject=await workspaceSubjectForRequest(req,res);
     if(!subject){res.statusCode=401;return res.end('Unauthorized');}

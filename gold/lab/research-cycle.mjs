@@ -4,7 +4,7 @@ export function nextResearchSlot(at=Date.now()){return new Date(Math.floor(at/QU
 export function processingView(row,at=Date.now()){
  const ready=row?.decision==='approve_demo'&&row?.strategy_id&&Number.isInteger(Number(row.strategy_revision));
  return {state:ready?'ready_demo':row?.decision==='request_changes'?'needs_input':row?.state??'queued',
- nextCheckAt:nextResearchSlot(at),updatedAt:row?.updated_at??null,summary:row?.summary??'',strategyId:row?.strategy_id??null,revision:row?.strategy_revision??null,liveEligible:false};
+ nextCheckAt:null,schedulePaused:true,updatedAt:row?.updated_at??null,summary:row?.summary??'',strategyId:row?.strategy_id??null,revision:row?.strategy_revision??null,liveEligible:false};
 }
 export async function loadProcessing(db,kind,entries){
  if(!['observation','draft'].includes(kind)||!entries.length)return entries;
