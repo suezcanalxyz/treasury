@@ -38,9 +38,9 @@ export async function saveChartResearch(db,subject,input){
   return {id:row.id,t,price,kind,note};
 }
 
-export async function loadChartResearch(db,subject){
-  const {rows}=await db.query(`SELECT id,payload->'chart' AS chart,payload->>'note' AS note
-    FROM treasury.strategy_observation WHERE author_subject=$1 AND archived_at IS NULL
-    AND payload->>'kind'='chart_annotation' ORDER BY created_at DESC LIMIT 200`,[subject]);
-  return rows.map(row=>({id:row.id,...row.chart,note:row.note}));
+export async function loadChartResearch(db,subject,author){
+  const {rows}=await db.query(`SELECT id,author_subject,payload->'chart' AS chart,payload->>'note' AS note
+    FROM treasury.strategy_observation WHERE ($2::boolean OR author_subject=$1) AND archived_at IS NULL
+    AND payload->>'kind'='chart_annotation' ORDER BY created_at DESC LIMIT 200`,[subject,Boolean(author)]);
+  return rows.map(row=>({id:row.id,...row.chart,note:row.note,...(author?{author:author(row.author_subject)}:{})}));
 }

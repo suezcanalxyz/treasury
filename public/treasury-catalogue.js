@@ -102,6 +102,7 @@
       if(x==null||y==null)return Number(x==null)-Number(y==null);
       return direction*(typeof x==='string'?x.localeCompare(y,undefined,{numeric:true}):x-y)||a.id.localeCompare(b.id);
     });
+    if(!rows.length){const row=el('tr'),empty=el('td',tr('No strategies for these accounts'));empty.colSpan=columns.length;row.append(empty);body.append(row);}
     for(const data of rows){
       const row=el('tr'),strategy=el('td'),hours=el('td'),note=el('td');
       const family=familyNames[data.family]||data.family;
@@ -126,7 +127,8 @@
         if(data.noteAuthor)details.append(el('small',data.noteAuthor));
         note.append(details);
       }else note.textContent='—';
-      row.append(strategy,el('td',data.geography),el('td',data.author),hours);
+      const account=el('td'),badge=el('span',data.author);badge.className='comparison-account-pill';account.append(badge);
+      row.append(strategy,el('td',data.geography),account,hours);
       for(const [key,suffix] of [['timeframe',' '+tr('min')],['risk','%'],['stop','×'],['target','R'],['hold',' '+tr('min')],['cost','%']]){
         row.append(el('td',data[key]==null?'—':data[key]+suffix));
       }

@@ -40,7 +40,8 @@ export default async function handler(req,res){
    if(new URL(req.url||'/api/gold/arena',ORIGIN).searchParams.get('view')==='summary'){
     const a=presentArena(rows[0]);payload={arena:a?{id:a.id,stoppedAt:a.stoppedAt,equity:a.equity,allocated:a.allocated,trades:a.trades,open:a.open,lastTick:a.lastTick,strategies:a.rows.length,external:a.rows.filter(r=>r.external).length}:null,connections:await arenaConnections(db,subject)};
    }else{
-   const {rows:history}=await db.query('SELECT id,started_at,stopped_at,updated_at FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY started_at DESC LIMIT 20',[subject]);
+   await db.query("SELECT set_config('treasury.team_history','on',true)");
+   const {rows:history}=await db.query('SELECT id,author_subject,started_at,stopped_at FROM treasury.gold_arena WHERE author_subject=$1 OR stopped_at IS NOT NULL ORDER BY started_at DESC LIMIT 100',[subject]);
    const author=await loadTeamAuthors(db);
    const {rows:catalogueNotes}=await db.query(`
     SELECT DISTINCT ON (payload->>'strategyId') payload->>'strategyId' AS strategy_id,
@@ -50,7 +51,7 @@ export default async function handler(req,res){
       AND length(trim(payload->>'note'))>0
     ORDER BY payload->>'strategyId',created_at DESC,id DESC`);
    const notesByStrategy=new Map(catalogueNotes.map(note=>[note.strategy_id,{text:note.note,author:author(note.author_subject).name}]));
-   payload={viewer:author(subject),chartNotes:await loadChartResearch(db,subject),classic:await loadSession(db,subject),drafts:(await listDrafts(db)).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,catalogueNote:notesByStrategy.get(s.id)||null,author:author(s.approvedAuthor),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,analyticalPause:ANALYTICAL_PAUSE_UTC,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
+   payload={viewer:author(subject),accounts:author.directory,chartNotes:await loadChartResearch(db,subject,author),classic:await loadSession(db,subject),drafts:(await listDrafts(db)).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,catalogueNote:notesByStrategy.get(s.id)||null,author:author(s.approvedAuthor||process.env.TREASURY_ADMIN_SUBJECT),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,analyticalPause:ANALYTICAL_PAUSE_UTC,connections:await arenaConnections(db,subject),arena:rows[0]?{...presentArena(rows[0]),author:author(subject)}:null,history:history.map(({author_subject,...run})=>({...run,author:author(author_subject)}))};
    }
   }else{
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
@@ -61,7 +62,7 @@ export default async function handler(req,res){
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
    else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
    else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}
-   else if(b.action==='save_chart_note')payload={annotation:await saveChartResearch(db,subject,b)};
+   else if(b.action==='save_chart_note'){const author=await loadTeamAuthors(db);payload={annotation:{...await saveChartResearch(db,subject,b),author:author(subject)}};}
    else if(b.action==='trade_review')payload={tradeReview:await saveTradeReview(db,subject,b)};
    else if(b.action==='archive_observation'){await archiveObservation(db,subject,b.id);payload={archived:true};}
    else if(b.action==='save_research')payload={research:await saveResearch(db,subject,b)};
@@ -71,8 +72,11 @@ export default async function handler(req,res){
    else if(b.action==='review'){await reviewLibrary(db,subject,b);payload={detail:await libraryDetail(db,b.strategyId,subject)};}
    else if(b.action==='inspect'){
     if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(b.id||''))throw new RangeError('Invalid run id');
-    const {rows:[row]}=await db.query('SELECT * FROM treasury.gold_arena WHERE id=$1 AND author_subject=$2',[b.id,subject]);if(!row)throw new RangeError('Run not found');
-    payload={arena:presentArena(row)};
+    await db.query("SELECT set_config('treasury.team_history','on',true)");
+    const {rows:[row]}=await db.query('SELECT * FROM treasury.gold_arena WHERE id=$1 AND (author_subject=$2 OR stopped_at IS NOT NULL)',[b.id,subject]);if(!row)throw new RangeError('Run not found');
+    const {connectionId,...run}=presentArena(row);
+    const author=await loadTeamAuthors(db);
+    payload={arena:{...run,author:author(row.author_subject)}};
    }else throw new RangeError('Unknown action');
   }
   await db.query('COMMIT');return send(res,200,{ok:true,...payload,executionEnabled:false,autoEligible:false});

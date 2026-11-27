@@ -9,6 +9,7 @@ const fields=['search','source','status','family','from','to','sort'];
 function cell(row,v){row.append(el('td',v));}
 async function get(params){const res=await fetch('/api/gold/arena?'+new URLSearchParams(params),{credentials:'same-origin',cache:'no-store'}),j=await res.json();if(!res.ok||!j.ok)throw Error(j.error||'History unavailable');return j;}
 function match(r){
+ if(!window.TreasuryAccountScope.matches(r.author))return false;
  const source=$('demo-history-source').value,status=$('demo-history-status').value,family=$('demo-history-family').value,q=$('demo-history-search').value.trim().toLowerCase(),from=$('demo-history-from').value,to=$('demo-history-to').value;
  if(source!=='all'&&r.source!==source||status==='closed'&&!r.stoppedAt||status==='open'&&r.stoppedAt)return false;
  const d=new Date(r.startedAt),start=from?new Date(from+'T00:00:00'):null,end=to?new Date(to+'T00:00:00'):null;if(end)end.setDate(end.getDate()+1);
@@ -19,6 +20,10 @@ function match(r){
 const help={'Win %':'Win rate',PF:'Profit factor','DD %':'Drawdown'};
 function glossary(label){return window.TreasuryTechnicalTerm?.(help[label]||label,label)||el('span',tr(label));}
 function kpi(root,label,value){const b=el('div');b.className='library-record';const title=el('small');title.append(glossary(label));b.append(title,el('strong',value));root.append(b);}
+function accountCell(row,author){
+ const td=el('td'),badge=el('span',author?.name||tr('Unknown'));
+ badge.className='comparison-account-pill';td.append(badge);row.append(td);
+}
 function render(){
  visible=sessions.filter(match);const sort=$('demo-history-sort').value;
  visible.sort((a,b)=>sort==='pnl'?(b.marked??-Infinity)-(a.marked??-Infinity):sort==='loss'?(a.marked??Infinity)-(b.marked??Infinity):Date.parse(b.startedAt)-Date.parse(a.startedAt));
@@ -30,7 +35,7 @@ function render(){
  $('demo-history-message').textContent=(cursor?tr('Partial history · load remaining pages for complete totals'):tr('All saved sessions loaded'))+' · '+visible.length+' / '+sessions.length+' · '+tr('Missing financial snapshots')+': '+(observed.length-known.length);
  $('demo-history-more').hidden=!cursor;
  const sr=$('demo-history-sessions');sr.replaceChildren();
- for(const r of visible){const row=el('tr'),first=el('td'),b=el('button',date(r.startedAt));b.type='button';b.onclick=()=>inspect(r);first.append(b,el('small',(r.author?.name||'Member')+' · '+r.kind+' · '+r.mode+' · '+r.source));row.append(first);for(const x of [usd(r.allocated),usd(r.realized),usd(r.unrealized),usd(r.marked),r.trades??'—',tr(r.stoppedAt?'Frozen':'Running')+' · '+(r.open??'—')+' '+tr('open')])cell(row,x);sr.append(row);}
+ for(const r of visible){const row=el('tr'),first=el('td'),b=el('button',date(r.startedAt));b.type='button';b.onclick=()=>inspect(r);first.append(b,el('small',r.kind+' · '+r.mode+' · '+r.source));row.append(first);accountCell(row,r.author);for(const x of [usd(r.allocated),usd(r.realized),usd(r.unrealized),usd(r.marked),r.trades??'—',tr(r.stoppedAt?'Frozen':'Running')+' · '+(r.open??'—')+' '+tr('open')])cell(row,x);sr.append(row);}
  renderComparison();
 }
 let comparisonKey='realized',comparisonDirection='descending';
@@ -69,7 +74,7 @@ async function load(reset=false){
  try{
  const j=await get({view:'history',...(reset?{}:cursor||{})});if(run!==seq)return;
  if(reset){sessions=[];$('demo-history-detail').hidden=true;detailSeq++;}
- const map=new Map(sessions.map(x=>[x.kind+':'+x.id,x]));for(const x of j.sessions)map.set(x.kind+':'+x.id,x);sessions=[...map.values()];cursor=j.nextCursor;loaded=true;
+ const map=new Map(sessions.map(x=>[x.kind+':'+x.id,x]));for(const x of j.sessions)map.set(x.kind+':'+x.id,x);sessions=[...map.values()];cursor=j.nextCursor;loaded=true;window.TreasuryAccountScope.register(null,j.sessions.map(session=>session.author));
  const f=$('demo-history-family'),old=f.value;f.replaceChildren(new Option(tr('All'),'all'));for(const s of [...new Set(sessions.flatMap(x=>x.legs.map(l=>l.family)).filter(Boolean))].sort())f.add(new Option(s,s));if([...f.options].some(o=>o.value===old))f.value=old;render();
  }catch(e){msg.textContent=e.message;}finally{busy=false;}
 }
@@ -127,5 +132,10 @@ async function inspectStrategy(g){
 tab.addEventListener('click',()=>{if(!loaded)load(true);});$('demo-history-refresh').onclick=()=>load(true);$('demo-history-more').onclick=()=>load();
 for(const key of fields){const node=$('demo-history-'+key);node.addEventListener(key==='search'?'input':'change',render);}
 $('demo-history-export').onclick=()=>{const blob=new Blob([JSON.stringify({schema:1,partial:!!cursor,exportedAt:new Date().toISOString(),sessions:visible},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='treasury-paper-history.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+window.addEventListener('treasury:account-scope',()=>{
+ if(!loaded)return;
+ detailSeq++;$('demo-history-detail').hidden=true;
+ render();
+});
 window.addEventListener('treasury:language',()=>{if(loaded)render();});
 })();

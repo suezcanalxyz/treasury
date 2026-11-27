@@ -1,5 +1,13 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Accounts":"الحسابات",
+"My account":"حسابي",
+"All accounts":"كلّ الحسابات",
+"Select accounts":"اختار الحسابات",
+"Selected accounts":"الحسابات المختارة",
+"No strategies for these accounts":"ما فماش استراتيجيات للحسابات هاذم",
+"Select session":"اختار جلسة",
+
 "Archived gold strategy kept for comparison with historical Demo results.":"استراتيجية ذهب مؤرشفة نحتفظو بيها للمقارنة مع نتائج الديمو القديمة.",
 "A rule that closes a position when the price moves against it by the configured amount.":"قاعدة تسكّر الصفقة كان السعر يمشي ضدّها بالمسافة المحدّدة.",
 "A rule that closes a position at the specified profit level.":"قاعدة تسكّر الصفقة كي توصل للربح المحدّد.",

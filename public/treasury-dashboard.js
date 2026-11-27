@@ -89,7 +89,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
   noteButton?.addEventListener('click',()=>setNoteMode(!noteMode));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')setNoteMode(false);});
   let chartResearch=[];
-  window.addEventListener('treasury:annotation',event=>{chartResearch=[event.detail,...chartResearch];draw();});
+  window.addEventListener('treasury:annotation',event=>{if(window.TreasuryAccountScope?.matches(event.detail.author)){chartResearch=[event.detail,...chartResearch];draw();}});
   window.addEventListener('treasury:chart-notes',event=>{chartResearch=event.detail;draw();});
   async function refreshHistory(){
     if(!archived())return;
@@ -190,7 +190,9 @@ const tr=text=>window.TreasuryText?.(text)||text;
     ctx.fillStyle='#3b3424';ctx.fillRect(w-pad.r+2,lastY-10,pad.r-5,20);
     ctx.fillStyle='#f5dc9c';ctx.fillText(last.mid.toFixed(2),w-pad.r+9,lastY+4);
     renderTradeMarkers(candles?bars:[],interval,x,y,pad,ph);
-    for(const annotation of [...(data.annotations||[]),...chartResearch]){
+    const scope=window.TreasuryAccountScope;
+    const personal=scope?.matches(scope.viewer())?data.annotations||[]:[];
+    for(const annotation of [...personal,...chartResearch]){
       const aligned=Math.floor(annotation.t/interval)*interval;
       const ix=bars.findIndex(b=>b.t===aligned);
       if(ix<0||!Number.isFinite(annotation.price))continue;
