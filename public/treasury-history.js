@@ -5,13 +5,15 @@ const tab=document.querySelector('[data-library-tab="history"]');if(!tab)return;
 const tr=x=>window.TreasuryText?.(x)||x,fmt=x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))?Number(x).toFixed(2):'—',usd=x=>x===null||x===undefined||!Number.isFinite(Number(x))?'—':(Number(x)<0?'−':'')+'$'+Math.abs(Number(x)).toFixed(4);
 const date=x=>x?new Date(x).toLocaleString():'—';
 let sessions=[],cursor=null,loaded=false,busy=false,seq=0,detailSeq=0,visible=[];
-const fields=['search','source','status','family','from','to'];
+const fields=['search','source','status','family','engine','from','to'];
+const expandedSessions=new Set(),detailCache=new Map();
 function cell(row,v){row.append(el('td',v));}
 async function get(params){const res=await fetch('/api/gold/arena?'+new URLSearchParams(params),{credentials:'same-origin',cache:'no-store'}),j=await res.json();if(!res.ok||!j.ok)throw Error(j.error||'History unavailable');return j;}
 function match(r){
  if(!window.TreasuryAccountScope.matches(r.author))return false;
  const source=$('demo-history-source').value,status=$('demo-history-status').value,family=$('demo-history-family').value,q=$('demo-history-search').value.trim().toLowerCase(),from=$('demo-history-from').value,to=$('demo-history-to').value;
  if(source!=='all'&&r.source!==source||status==='closed'&&!r.stoppedAt||status==='open'&&r.stoppedAt)return false;
+ const engine=$('demo-history-engine').value;if(engine!=='all'&&r.mode!==engine)return false;
  const d=new Date(r.startedAt),start=from?new Date(from+'T00:00:00'):null,end=to?new Date(to+'T00:00:00'):null;if(end)end.setDate(end.getDate()+1);
  if(start&&d<start||end&&d>=end)return false;
  if(family!=='all'&&!r.legs.some(l=>l.family===family))return false;
@@ -40,10 +42,12 @@ function render(){
  }
  for(const r of visible){
   const key=r.kind+':'+r.id,row=el('tr'),first=el('td'),b=el('button','▸ '+date(r.startedAt));
-  row.dataset.tableRow=key;first.dataset.sortValue=Date.parse(r.startedAt);b.type='button';b.setAttribute('aria-expanded','false');
-  const detail=el('tr'),panel=el('td');detail.dataset.tableDetail=key;detail.hidden=true;panel.colSpan=8;detail.append(panel);
+  row.dataset.tableRow=key;first.dataset.sortValue=Date.parse(r.startedAt);b.type='button';b.setAttribute('aria-expanded',String(expandedSessions.has(key)));
+  const detail=el('tr'),panel=el('td');detail.dataset.tableDetail=key;detail.hidden=!expandedSessions.has(key);panel.colSpan=8;detail.append(panel);
+  if(!detail.hidden)b.textContent='▾ '+date(r.startedAt);
   b.onclick=()=>{
    detail.hidden=!detail.hidden;
+   if(detail.hidden)expandedSessions.delete(key);else expandedSessions.add(key);
    b.setAttribute('aria-expanded',String(!detail.hidden));
    b.textContent=(detail.hidden?'▸ ':'▾ ')+date(r.startedAt);
    if(!detail.hidden&&!panel.dataset.loaded)inspect(r,panel);
@@ -52,7 +56,7 @@ function render(){
   accountCell(row,r.author);
   for(const x of [usd(r.allocated),usd(r.realized),usd(r.unrealized),usd(r.marked),r.trades??'—',
    tr(r.stoppedAt?'Frozen':'Running')+' · '+(r.open??'—')+' '+tr('open')])cell(row,x);
-  sr.append(row,detail);
+  sr.append(row,detail);if(!detail.hidden)inspect(r,panel);
  }
  renderComparison();
 }
@@ -62,7 +66,7 @@ function renderComparison(){
  const root=$('demo-history-strategies');
  const rows=sortComparison(strategyComparison(visible,$('demo-history-family').value),comparisonKey,comparisonDirection);
  root.replaceChildren();
- if(!rows.length){const row=el('tr'),empty=el('td',tr('No strategies match these filters.'));empty.colSpan=9;row.append(empty);root.append(row);}
+ if(!rows.length){const row=el('tr'),empty=el('td',tr('No strategies match these filters.'));empty.colSpan=10;row.append(empty);root.append(row);}
  for(const header of comparisonHeaders){
   const active=header.dataset.comparisonSort===comparisonKey;
   const cell=header.closest('th');
@@ -73,7 +77,7 @@ function renderComparison(){
  for(const group of rows){
   const row=el('tr'),first=el('td'),button=el('button',group.l.id+' r'+(group.l.version??'—')+' · '+group.r.mode);
   button.type='button';button.onclick=()=>inspectStrategy(group);
-  first.append(button,el('small',group.l.title??''));row.append(first);
+  first.append(button,el('small',[group.l.title,group.l.family,group.r.mode].filter(Boolean).join(' · ')));cell(row,group.metrics.rank??'—');row.append(first);
   const m=group.metrics,account=el('td'),pill=el('span',m.account??tr('Unknown'));
   pill.className='comparison-account-pill';account.append(pill);row.append(account);
   for(const value of [m.sessions,m.trades??'—',m.winRate===null?'—':fmt(m.winRate)+'%',
@@ -84,7 +88,7 @@ function renderComparison(){
 for(const header of comparisonHeaders)header.onclick=()=>{
  const key=header.dataset.comparisonSort;
  comparisonDirection=key===comparisonKey?(comparisonDirection==='descending'?'ascending':'descending')
-  :['strategy','account'].includes(key)?'ascending':'descending';
+  :['rank','strategy','account'].includes(key)?'ascending':'descending';
  comparisonKey=key;
  renderComparison();
 };
@@ -92,9 +96,10 @@ async function load(reset=false){
  if(busy)return;busy=true;const run=++seq;const msg=$('demo-history-message');msg.textContent=tr('Loading history…');
  try{
  const j=await get({view:'history',...(reset?{}:cursor||{})});if(run!==seq)return;
- if(reset){sessions=[];$('demo-history-detail').hidden=true;detailSeq++;}
+ if(reset){sessions=[];detailCache.clear();$('demo-history-detail').hidden=true;detailSeq++;}
  const map=new Map(sessions.map(x=>[x.kind+':'+x.id,x]));for(const x of j.sessions)map.set(x.kind+':'+x.id,x);sessions=[...map.values()];cursor=j.nextCursor;loaded=true;window.TreasuryAccountScope.register(null,j.sessions.map(session=>session.author));
- const f=$('demo-history-family'),old=f.value;f.replaceChildren(new Option(tr('All'),'all'));for(const s of [...new Set(sessions.flatMap(x=>x.legs.map(l=>l.family)).filter(Boolean))].sort())f.add(new Option(s,s));if([...f.options].some(o=>o.value===old))f.value=old;render();
+ const f=$('demo-history-family'),old=f.value;f.replaceChildren(new Option(tr('All'),'all'));for(const s of [...new Set(sessions.flatMap(x=>x.legs.map(l=>l.family)).filter(Boolean))].sort())f.add(new Option(s,s));if([...f.options].some(o=>o.value===old))f.value=old;
+ const e=$('demo-history-engine'),engine=e.value;e.replaceChildren(new Option(tr('All'),'all'));for(const mode of [...new Set(sessions.map(x=>x.mode).filter(Boolean))].sort())e.add(new Option(mode,mode));if([...e.options].some(o=>o.value===engine))e.value=engine;render();
  }catch(e){msg.textContent=e.message;}finally{busy=false;}
 }
 function tableView(root,headings,rows){
@@ -132,7 +137,9 @@ async function inspect(r,root){
  root.dataset.loading='true';
  root.replaceChildren(el('p',tr('Loading trades…')));
  try{
-  const d=await get({view:'history_detail',kind:r.kind,id:r.id});
+  const key=r.kind+':'+r.id;let request=detailCache.get(key);
+  if(!request){request=get({view:'history_detail',kind:r.kind,id:r.id});if(r.stoppedAt)detailCache.set(key,request);}
+  let d;try{d=await request;}catch(e){detailCache.delete(key);throw e;}
   const total=d.session.trades??'—';
   const complete=d.tradeCoverage==='complete';
   root.replaceChildren(el('p',tr(complete?'Recorded trades':'Partial trade coverage')+' · '+d.trades.length+' / '+total));

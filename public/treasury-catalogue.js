@@ -40,6 +40,14 @@
     'MAE (USD)':'Largest adverse price move while the trade was open, expressed in USD for the recorded position.',
     'Regime':'Market conditions classified by the strategy around entry.',
     'Trade coverage':'Recorded trades available for inspection compared with the total reported by the session.',
+    'Rank':'Position by realized P&L among the current strategy results, not a recommendation.',
+    'Strategy':'Name and identifier of the strategy being evaluated.',
+    'Strategy / rev':'Strategy identifier and saved revision; revisions are evaluated separately.',
+    'Geography':'Trading desk or geographical session used by this strategy.',
+    'Author':'Member who created or owns the saved strategy or research record.',
+    'Notes':'Saved research notes and supporting observations.',
+    'Category':'Group used to summarize the recorded observations.',
+    'Count':'Number of recorded occurrences of this category.',
     'Trading hours':'Time range and time zone configured for the strategy desk.',
     'OHLC':'Open, high, low and close prices for the selected candle.',
     'Moving average':'An average of recent candle closes. The fast line uses fewer candles than the slow line.',
@@ -133,7 +141,7 @@
       manage.onclick=()=>openStrategy(data.id);
       heading.append(title,manage);
       strategy.append(heading,el('small',data.id+' · r'+data.version+' · '+tr(family)));
-      hours.append(el('span',tr(data.hours)));
+      hours.className='catalogue-hours';hours.append(el('span',tr(data.hours)));
       if(data.zone)hours.append(el('small',tr('Mon–Fri')+' · '+data.zone));
       if(data.opening){
         const opening=el('small');opening.append(term('Opening range'),document.createTextNode(' '+data.opening));hours.append(opening);
