@@ -12,7 +12,7 @@ function render(){
   const stage=!current?'checking':fresh?'connected':paired?'returning':'first';
   card.dataset.accountStage=stage;
   $('account-connection-title').textContent=tr(stage==='connected'?'Your workstation is connected':stage==='returning'?'Reconnect your workstation':stage==='first'?'Set up your workstation':'Checking connection');
-  $('account-connection-description').textContent=tr(stage==='connected'?'Your market feed is verified. Open Treasury to continue, or manage local setup.':stage==='returning'?'Your device is paired. Open Setup Center to restore the market feed.':stage==='first'?'Start with the launcher, then choose your package and pair your wallet.':'Verifying your account activity and local connections.');
+  $('account-connection-description').textContent=tr(stage==='connected'?'Your market feed is verified.':stage==='returning'?'Check the wallet status below and reconnect locally when needed.':stage==='first'?'Start with the launcher, then choose your package and pair your wallet.':'Verifying your account activity and local connections.');
   $('account-stage-label').textContent=tr(stage==='connected'?'Connected':stage==='returning'?'Reconnect':stage==='first'?'First time':'Unknown');
   for(const service of card.querySelectorAll('[data-service-step]')){
    const s=steps[service.dataset.serviceStep],state=s?.state||'unknown';service.dataset.state=state;service.querySelector('.service-status').textContent=tr(labels[state]?.[1]||'Unknown');service.querySelector('.service-detail').textContent=tr(s?.detail||'Verification unavailable');

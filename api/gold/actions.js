@@ -52,7 +52,7 @@ export default async function actions(req, res) {
     const action = form.get('action');
     if(action==='team-member'){
       if(!adminSubjectForRequest(req)){res.statusCode=403;return res.end();}
-      await manageMembership(database(),subject,form.get('operation'),form.get('value'),form.get('displayName'));return go(res,'/?result=team-updated#mt5-connect');
+      await manageMembership(database(),subject,form.get('operation'),form.get('value'),form.get('displayName'));return go(res,'/api/workspace?account=1#account-team');
     }
     const existing = form.get('id');
     if (existing && !uuid.test(existing)) throw new RangeError('Strategia non valida');
@@ -79,7 +79,7 @@ export default async function actions(req, res) {
           challenge_nonce=excluded.challenge_nonce,challenge_expires_at=excluded.challenge_expires_at,
           environment=excluded.environment,status='awaiting_bridge',verified_at=NULL
       `,[randomUUID(),subject,broker,login,environment,nonce]);
-      return go(res,'/?result=mt5-pending#mt5-connect');
+      return go(res,'/api/workspace?account=1#connection');
     }
     if (action === 'save-nickname') {
       const nickname=String(form.get('nickname')||'').trim();

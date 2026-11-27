@@ -1,4 +1,16 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {renderDashboard} from '../dashboard.js';import {renderBrokerQuickSetup} from '../connection-panel.js';import {readFileSync} from 'node:fs';
-test('broker menu exposes first time and installed paths, explicit consent, account navigation',()=>{const h=renderDashboard({});const part=h.slice(h.indexOf('<div class="account-wallet-menu">'),h.indexOf('<nav class="account-menu-links"'));assert.match(part,/Broker environment/);assert.match(part,/data-account-mode="demo"/);assert.match(part,/data-account-mode="live"/);assert.match(part,/id="wallet-select"/);assert.match(part,/id="broker-quick-setup"/);assert.match(part,/data-choice="first"/);assert.match(part,/id="broker-setup-consent" type="checkbox"/);assert.match(part,/id="broker-setup-action"[^>]* disabled/);assert.match(part,/account=1#connection/);assert.doesNotMatch(part,/href="treasury:\/\/setup"/);});
-test('paired device recommends installed path, does not imply a live connection',()=>{const h=renderBrokerQuickSetup({paired:true});assert.match(h,/data-choice="installed"/);assert.match(h,/data-broker-setup-choice="installed" aria-pressed="true"/);assert.match(h,/id="broker-setup-action"[^>]* disabled/);assert.doesNotMatch(h,/Wallet connected/);});
-test('launch and download require current explicit consent with fixed targets',()=>{const s=readFileSync(new URL('../../public/treasury-workspace.js',import.meta.url),'utf8');assert.match(s,/if\(!quickConsent.checked\)return/);assert.match(s,/quickConsent.checked=false;quickAction.disabled=true/);assert.match(s,/window.location.assign\('treasury:\/\/reconnect'\)/);assert.match(s,/releases\/download\/launcher-v0\.7\.3\/TreasuryLauncher-v0\.7\.3\.exe/);assert.match(s,/Live wallet is read-only/);});
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {renderDashboard} from '../dashboard.js';
+import {renderAccountDashboard} from '../account-dashboard.js';
+test('session sidebar owns the Demo and Live controls, Account owns workstation setup',()=>{
+ const desk=renderDashboard();
+ const sidebar=desk.slice(desk.indexOf('<aside class="sidebar right">'),desk.indexOf('</main>'));
+ assert.match(sidebar,/data-account-mode="demo"/);
+ assert.match(sidebar,/data-account-mode="live"/);
+ assert.match(sidebar,/id="wallet-select"/);
+ assert.match(sidebar,/account=1#connection/);
+ assert.doesNotMatch(desk,/broker-quick-setup|treasury:\/\/reconnect/);
+ const account=renderAccountDashboard({});
+ assert.match(account,/id="account-connect-controls"/);
+ assert.match(account,/href="treasury:\/\/reconnect"/);
+});

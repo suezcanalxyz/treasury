@@ -797,3 +797,8 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 .topbar .broker-setup-primary{background:#d9b969;color:#142025;font-size:13px;font-weight:700;border:1px solid #d9b969;border-radius:7px;text-align:center;padding:12px;min-height:42px}.topbar .broker-setup-primary:disabled{background:#29383b;color:#aabcb9;border-color:#405259;opacity:1;cursor:not-allowed}
 .broker-setup-status{font-size:12px;color:#d9b969;line-height:1.45;margin:0}.broker-setup-links{display:flex;flex-wrap:wrap;gap:6px 12px}.topbar .broker-setup-links a{width:auto;padding:0;background:transparent;border:0;color:#d9b969;font-size:11px;line-height:1.4}
 @media(max-width:720px){.topbar .account-menu-panel{width:auto;max-width:none;padding:12px}.topbar .account-wallet-menu{padding:12px}}
+.sidebar .account-wallet-menu{display:grid;gap:8px;margin:0 0 12px;padding:12px;border:1px solid #34464c;border-radius:8px;background:#10191d}
+.sidebar .broker-menu-heading small{display:block;color:#aabcb9}
+.sidebar .account-wallet-controls{display:grid;gap:8px}
+.sidebar .account-wallet-controls select{width:100%}
+.sidebar .account-wallet-explain{margin:0;font-size:12px;color:#aabcb9}

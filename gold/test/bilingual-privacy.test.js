@@ -1,3 +1,4 @@
+import {renderAccountDashboard} from '../account-dashboard.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,14 +7,14 @@ import {renderDashboard} from '../dashboard.js';
 import {renderDraftForm} from '../draft-form.js';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 test('wallet has both setup actions and a visible data disclosure before pairing',()=>{
- const html=renderDashboard({});
+ const html=renderAccountDashboard({});
  assert.match(html,/href="treasury:\/\/reconnect"/);assert.match(html,/Download Treasury Launcher/);
  assert.match(html,/id="device-pair"[^>]*data-text[^>]*>Pair device/);
  assert.match(html,/href="\/privacy.html"/);
  assert.match(html,/Passwords stay in MetaTrader/);
  assert.match(html,/Strategy drafts are shared with the team/);
  assert.match(html,/Logging out alone does not stop the connector/);
- assert.ok(html.indexOf('/treasury-text.js')<html.indexOf('/treasury-workspace.js'));
+ assert.ok(html.indexOf('/treasury-text.js')<html.indexOf('/treasury-account.js'));
 });
 test('language switching translates static copy without changing data or selection',()=>{
  const el={dataset:{text:''},textContent:'Copy prompt'};
