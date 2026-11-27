@@ -1,5 +1,9 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Wallet online · waiting for fresh XAUUSD quotes":"المحفظة متّصلة · نستناو أسعار XAUUSD جديدة",
+"Waiting for verified broker clock alignment":"نستناو التثبّت من توقيت الوسيط",
+"Waiting for continuous market candles":"نستناو شموع سوق متواصلة",
+"strategy prerequisites met · feed or clock pending":"شروط الاستراتيجيات متوفّرة · نستناو الأسعار ولا التوقيت",
 "Strategy rankings":"ترتيب الاستراتيجيات",
 "Rank":"الترتيب",
 "Filter column":"اختار العمود",
