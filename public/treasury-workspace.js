@@ -323,9 +323,20 @@
       const status=document.getElementById('annotation-status');
       const button=noteForm.querySelector('button[type="submit"]');
       const fd=new FormData(noteForm);
-      const payload=Object.fromEntries(fd.entries());payload.action='annotate';
+      const link=fd.get('strategy_link');
+      const payload={action:'save_chart_note',t:Date.parse(fd.get('tick_at')),price:Number(fd.get('price')),
+        kind:fd.get('kind'),note:fd.get('note'),link:link?JSON.parse(link):null};
       button.disabled=true;status.textContent=tr('Saving…');
-      try{const saved=await postResearch(payload);window.dispatchEvent(new CustomEvent('treasury:annotation',{detail:{id:saved.id,t:Date.parse(payload.tick_at),price:Number(payload.price),kind:payload.kind,note:payload.note}}));status.textContent=tr('Saved to database');noteForm.elements.note.value='';document.getElementById('chart-note-dialog')?.close();button.disabled=false;}
+      try{
+        const response=await fetch('/api/gold/arena',{method:'POST',credentials:'same-origin',
+          headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        const saved=await response.json();
+        if(!response.ok||!saved.ok)throw new Error(saved.error||'Save failed');
+        window.dispatchEvent(new CustomEvent('treasury:annotation',{detail:saved.annotation}));
+        noteForm.elements.note.value='';
+        document.getElementById('chart-note-dialog')?.close();
+        button.disabled=false;
+      }
       catch(error){status.textContent=error.message;button.disabled=false;}
     });
   }

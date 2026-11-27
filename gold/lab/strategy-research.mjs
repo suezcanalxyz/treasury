@@ -1,3 +1,4 @@
+import {resolveResearchLink} from './research-link.mjs';
 import {createHash} from 'node:crypto';
 import {baseDefinition,saveLibraryRevision} from './library-review.mjs';
 const bounded=(v,max,required=false)=>{if(typeof v!=='string'||v.length>max||required&&!v.trim())throw new RangeError('Invalid field');return v.trim();};
@@ -53,24 +54,27 @@ export function validateResearch(input){
 }
 // Caller owns the SQL transaction. A failing observation rolls back the revision too.
 export async function saveResearch(db,actor,b){
- const research=validateResearch(b.research),id=b.strategyId||null;
+ const research=validateResearch(b.research);
+ const link=await resolveResearchLink(db,b.link);
+ const id=link?.id||b.strategyId||null;
+ if(link&&b.strategyId)throw new RangeError('Select one strategy reference');
  if(b.replaces){
   const prior=await archiveObservation(db,actor,b.replaces);
-  if((prior.payload.strategyId??null)!==id)throw new RangeError('Strategy link cannot change');
+  if(!['strategy_research','human_observation'].includes(prior.payload.kind)||(prior.payload.strategyId&&!prior.payload.linkOnly&&prior.payload.strategyId!==id))throw new RangeError('Strategy link cannot change');
  }
- let revision=null,definition=null;
- if(id){
+ let revision=link?.revision??null,definition=null;
+ if(id&&!link){
   const base=baseDefinition(id);if(!base)throw new RangeError('Unknown strategy');
   if(['GOLD','IB'].includes(base.family)){
    revision=b.expectedRevision;
    if(!Number.isInteger(revision)||revision<1)throw new RangeError('Invalid revision');
    if(revision>1){const {rows}=await db.query('SELECT 1 FROM treasury.strategy_library_revision WHERE strategy_id=$1 AND revision=$2',[id,revision]);if(!rows.length)throw new RangeError('Revision not found');}
   }else{
-   definition=await saveLibraryRevision(db,actor,{strategyId:id,expectedRevision:b.expectedRevision,definition:b.definition,rationale:research.note.slice(0,4000)});
+   definition=await saveLibraryRevision(db,actor,{strategyId:id,expectedRevision:b.expectedRevision,definition:b.definition,rationale:(research.note||b.definition?.thesis||research.title).slice(0,4000)});
    revision=definition.version;
   }
  }
- const payload={...research,strategyId:id,revision,definition:definition?{title:definition.title,desk:definition.desk,risk:definition.risk,thesis:definition.thesis,entryNotes:definition.entryNotes,exitNotes:definition.exitNotes}:null};
+ const payload={...research,strategyId:id,revision,strategySource:link?.source??(id?'catalogue':null),linkOnly:!!link,definition:definition?{title:definition.title,desk:definition.desk,risk:definition.risk,thesis:definition.thesis,entryNotes:definition.entryNotes,exitNotes:definition.exitNotes}:null};
  if(Buffer.byteLength(JSON.stringify(payload),'utf8')>1050000)throw new RangeError('Research exceeds storage limit');
  const {rows:[row]}=await db.query('INSERT INTO treasury.strategy_observation(author_subject,payload) VALUES($1,$2) RETURNING id,created_at',[actor,JSON.stringify(payload)]);
  return {id:row.id,created_at:row.created_at,revision};

@@ -1,3 +1,4 @@
+import {loadChartResearch,saveChartResearch} from '../../gold/lab/research-link.mjs';
 import {saveTradeReview} from '../../gold/lab/trade-review.mjs';
 import {loadTeamAuthors} from '../../gold/team-authors.js';
 import {loadDemoHistory,loadDemoHistoryDetail} from '../../gold/lab/demo-history.mjs';
@@ -49,7 +50,7 @@ export default async function handler(req,res){
       AND length(trim(payload->>'note'))>0
     ORDER BY payload->>'strategyId',created_at DESC,id DESC`);
    const notesByStrategy=new Map(catalogueNotes.map(note=>[note.strategy_id,{text:note.note,author:author(note.author_subject).name}]));
-   payload={classic:await loadSession(db,subject),drafts:(await listDrafts(db)).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,catalogueNote:notesByStrategy.get(s.id)||null,author:author(s.approvedAuthor),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,analyticalPause:ANALYTICAL_PAUSE_UTC,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
+   payload={viewer:author(subject),chartNotes:await loadChartResearch(db,subject),classic:await loadSession(db,subject),drafts:(await listDrafts(db)).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,catalogueNote:notesByStrategy.get(s.id)||null,author:author(s.approvedAuthor),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,analyticalPause:ANALYTICAL_PAUSE_UTC,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
    }
   }else{
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
@@ -60,6 +61,7 @@ export default async function handler(req,res){
    else if(b.action==='stop')payload={arena:await stopArena(db,subject)};
    else if(b.action==='draft_detail'){payload={draft:await readDraft(db,b.id)};}
    else if(b.action==='save_draft'){await db.query('COMMIT');const draft=await saveDraft(database(),subject,{id:b.id||null,revision:b.revision||0,draft:b.draft});return send(res,200,{ok:true,draft});}
+   else if(b.action==='save_chart_note')payload={annotation:await saveChartResearch(db,subject,b)};
    else if(b.action==='trade_review')payload={tradeReview:await saveTradeReview(db,subject,b)};
    else if(b.action==='archive_observation'){await archiveObservation(db,subject,b.id);payload={archived:true};}
    else if(b.action==='save_research')payload={research:await saveResearch(db,subject,b)};
