@@ -17,16 +17,20 @@ export function strategyComparison(sessions,family){
       group.records.set(session.kind+':'+session.id,session);
     }
   }
-  return [...groups.values()].map(({l,r,rows,records})=>{
+  const rows=[...groups.values()].map(({l,r,rows,records})=>{
     const trades=sum(rows,'trades'),wins=sum(rows,'wins'),realized=sum(rows,'realized');
     const grossWin=sum(rows,'grossWin'),grossLoss=sum(rows,'grossLoss');
     return {l,r,records:[...records.values()],metrics:{
-      strategy:l.id,account:r.author?.name??null,sessions:records.size,trades,
+      strategy:l.id,family:l.family??null,engine:r.mode??null,account:r.author?.name??null,sessions:records.size,trades,
       winRate:wins!==null&&trades>0?100*wins/trades:null,
       profitFactor:grossWin!==null&&grossLoss>0?grossWin/grossLoss:null,
       realized,marked:sum(rows,'marked'),expectancy:realized!==null&&trades>0?realized/trades:null
     }};
   });
+  // Rank only available realized results within the current filtered population.
+  const ranked=sortComparison(rows,'realized','descending');let rank=0,last=null;
+  ranked.forEach((row,index)=>{const value=row.metrics.realized;if(value==null){row.metrics.rank=null;return;}if(index===0||value!==last)rank=index+1;row.metrics.rank=rank;last=value;});
+  return rows;
 }
 
 export function sortComparison(rows,key,direction){
