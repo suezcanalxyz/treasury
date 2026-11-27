@@ -26,6 +26,7 @@ jobs:
           Write-Host 'Windows PowerShell syntax valid'
 
           foreach($file in @('treasury-connect-v3.8.ps1','treasury-research-agent-v0.5.ps1','treasury-setup-center.ps1')){
+            Write-Host ('Parsing '+$file)
             $tokens=$null;$errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD ('public/'+$file)),[ref]$tokens,[ref]$errors)|Out-Null
             if($errors.Count){$errors|Format-List;exit 1}
