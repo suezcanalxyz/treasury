@@ -1,9 +1,32 @@
 import { workspaceSubjectForRequest, securityHeaders } from '../gold/auth.js';
 
 import { studio } from '../gold/studio.js';
+import {database} from '../gold/store.js';
+import {adminSubjectForRequest} from '../gold/auth.js';
+import {accountOverview,renderAccountDashboard,saveAppearance,getAvatar} from '../gold/account-dashboard.js';
 
 export default async function workspace(req, res) {
   securityHeaders(res);
+  const accountQuery=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams;
+  if(accountQuery.has('account')||accountQuery.has('avatar')){
+    const subject=await workspaceSubjectForRequest(req,res);
+    if(!subject){res.statusCode=401;return res.end('Unauthorized');}
+    const admin=Boolean(adminSubjectForRequest(req));
+    try{
+      if(req.method==='GET'&&accountQuery.has('avatar')){
+        const image=await getAvatar(database(),subject);
+        if(!image){res.statusCode=302;res.setHeader('Location',admin?'/suez-logo.png':'/treasury-avatar.svg');return res.end();}
+        res.setHeader('Content-Type','image/jpeg');res.setHeader('Cache-Control','private, no-store');return res.end(image);
+      }
+      if(req.method==='GET'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(renderAccountDashboard(await accountOverview(database(),subject,admin)));}
+      if(req.method!=='POST'||accountQuery.has('avatar')){res.statusCode=405;return res.end();}
+      if(req.headers.origin!=='https://treasury.suezcanal.xyz'||!String(req.headers['content-type']||'').startsWith('application/json')){res.statusCode=403;return res.end();}
+      let input=req.body;
+      if(input===undefined){let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>190000)throw new RangeError('Profile too large');}input=raw;}
+      if(typeof input==='string'){if(Buffer.byteLength(input)>190000)throw new RangeError('Profile too large');input=JSON.parse(input);}
+      await saveAppearance(database(),subject,input);res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:true}));
+    }catch(e){res.statusCode=e instanceof RangeError||e instanceof SyntaxError?400:503;res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({ok:false,error:res.statusCode===400?'Invalid profile or logo':'Account temporarily unavailable'}));}
+  }
   if (req.method !== 'GET') {
     res.statusCode = 405;
     res.setHeader('Allow', 'GET');
