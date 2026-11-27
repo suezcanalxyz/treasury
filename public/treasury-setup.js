@@ -5,7 +5,14 @@
     if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "4e10d04f8dcb9552a5e0b9e19e3a854979a6119a970f8e856614f20b049d2233") { throw "Installer integrity check failed." }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup
   }`;
-const agentCommand = "$p=Join-Path $env:USERPROFILE 'Downloads\\treasury-research-agent.ps1'; Invoke-WebRequest -UseBasicParsing -Uri 'https://treasury.suezcanal.xyz/treasury-research-agent.ps1' -OutFile $p; notepad.exe $p";
+const agentCommand = `& {
+ $ErrorActionPreference = "Stop"
+ $Setup = Join-Path $env:TEMP ("TreasuryResearch-" + [guid]::NewGuid() + ".ps1")
+ Invoke-WebRequest -UseBasicParsing -Uri "https://treasury.suezcanal.xyz/treasury-research-agent.ps1" -OutFile $Setup
+ if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "f53d3e724c67e3d05b865011f96043946a8335e0d1af5b2d85c28239322411f5") { throw "Research installer integrity check failed." }
+ notepad.exe $Setup
+ if ((Read-Host "Review the script. Type RUN to start setup") -ceq "RUN") { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup }
+}`;
 window.TreasurySetup=Object.freeze({connectorCommand:installerCommand,agentCommand});
 const tr=s=>window.TreasuryText?.(s)||s;
 for(const button of document.querySelectorAll('[data-copy-setup]'))button.addEventListener('click',async()=>{const cmd=button.dataset.copySetup==='connect'?installerCommand:agentCommand;const out=document.getElementById(button.dataset.output);try{await navigator.clipboard.writeText(cmd);out.textContent=tr('Copied. Paste into Windows PowerShell.');}catch{const input=document.createElement('textarea');input.readOnly=true;input.value=cmd;out.replaceChildren(input);input.select();}});

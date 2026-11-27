@@ -743,3 +743,32 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 
 /* Account-centric header: preserve existing wallet element IDs and state handlers. */
 .topbar{grid-template-columns:36px minmax(0,1fr) minmax(106px,140px) max-content!important;grid-template-rows:1fr!important;gap:8px!important}.topbar .suez-brand{grid-area:1/1!important}.topbar .primary-actions{grid-area:1/2!important;overflow-x:auto;min-width:0}.topbar .top-session-pnl{grid-area:1/3!important;justify-self:end}.topbar .top-actions{grid-area:1/4!important}.account-menu summary{gap:7px}.account-summary-status{font-size:10px;display:flex;align-items:center;gap:5px}.account-summary-status .wallet-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#a18562}.account-summary-status .wallet-dot.is-online{background:#64b692}.account-menu-panel{width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - 85px);overflow:auto;white-space:normal;z-index:1100}.account-menu-heading small{display:block;color:#a7b5b5;margin-top:3px}.account-wallet-menu{display:grid;gap:7px;padding:9px 0;border-block:1px solid #3a484c;margin:4px 0}.account-wallet-menu .header-environment{display:grid;grid-template-columns:1fr 1fr;margin:0!important;gap:4px}.account-wallet-menu .header-environment button{text-align:center!important}.account-wallet-menu .header-environment button[aria-pressed=true]{background:#46574d;color:#f2deaa}.account-wallet-menu .account-top{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:6px!important;grid-area:auto!important;width:100%!important;max-width:none!important}.account-wallet-menu select{width:100%;max-width:none!important;min-width:0}.account-wallet-menu .wallet-status{width:100%;padding:8px!important;max-width:none!important;justify-content:space-between}.account-wallet-explain{font-size:11px;line-height:1.4;color:#b2c0bf;margin:0;overflow-wrap:anywhere}.support-unread{font-size:10px;color:#f3d6a0}.top-session-total{display:none!important}@media(max-width:720px){:root{--top-height:94px!important}.app{grid-template-rows:94px var(--news-height) minmax(0,1fr)!important}.topbar{height:94px!important;min-height:94px!important;grid-template-columns:28px minmax(0,1fr) max-content!important;grid-template-rows:40px 44px!important;gap:4px 6px!important}.topbar .primary-actions{grid-area:1/2/2/4!important}.topbar .top-actions{grid-area:2/2!important;justify-self:start}.topbar .top-session-pnl{grid-area:2/3!important}.account-summary-status{font-size:9px}.account-menu-panel{inset-inline-end:auto;inset-inline-start:0;max-width:calc(100vw - 44px)}}
+
+/* Independent single-column account popover, deliberately no legacy header grid classes. */
+.topbar .account-menu-panel{display:flex;flex-direction:column;gap:12px;width:min(350px,calc(100vw - 24px));min-width:0;padding:16px;box-sizing:border-box;background:#162125;border:1px solid #38494e;border-radius:10px;box-shadow:0 18px 48px #000a;white-space:normal;align-items:stretch}
+.topbar .account-menu-panel *{box-sizing:border-box;min-width:0}
+.topbar .account-menu-heading{display:flex;align-items:center;gap:12px;padding:0 0 4px}
+.topbar .account-menu-heading img{width:40px;height:40px;flex:none;border-radius:50%;object-fit:contain;background:#233238;border:1px solid #425156}
+.topbar .account-menu-heading strong{font-size:15px;line-height:1.3}.topbar .account-menu-heading small{font-size:11px}
+.topbar .account-wallet-menu{display:flex!important;flex-direction:column!important;align-items:stretch;gap:10px;margin:0;padding:12px;background:#10191d;border:1px solid #334248;border-radius:7px}
+.topbar .account-wallet-menu>small{font-size:11px;color:#aebebe;font-weight:600}
+.topbar .account-environment-switch{display:flex;align-items:stretch;gap:4px;padding:3px;background:#202d32;border-radius:6px}
+.topbar .account-environment-switch button{flex:1;width:50%;border:0;background:transparent;color:#b9c7c7;text-align:center;padding:8px;outline:none;font-size:12px;line-height:1.3}
+.topbar .account-environment-switch button[aria-pressed=true]{background:#3c4e45;color:#f2dfb2}
+.topbar .account-wallet-controls{display:flex;flex-direction:column;gap:9px;width:100%}
+.topbar .account-wallet-controls select{width:100%;height:36px;max-width:none;padding:6px 9px;font-size:12px;white-space:nowrap}
+.topbar .account-wallet-controls .wallet-status{display:flex;align-items:center;gap:9px;min-height:58px;height:auto;width:100%;max-width:none;border:1px solid #43544d;background:#1b2925;padding:10px 12px!important;justify-content:flex-start;text-align:start}
+.topbar .account-wallet-controls .wallet-text{display:flex;flex-direction:column;gap:3px;flex:1;align-items:flex-start;min-width:0;width:auto}
+.topbar .account-wallet-controls #wallet-total-balance{font-size:20px!important;line-height:1.2;overflow:visible;white-space:normal;overflow-wrap:normal}
+.topbar .account-wallet-controls #wallet-connect-status{font-size:11px;color:#a5c6b4;white-space:normal}
+.topbar .account-wallet-controls .wallet-chevron{margin-inline-start:auto;flex:none}
+.topbar .account-wallet-explain{font-size:11px;line-height:1.5;margin:0;overflow-wrap:break-word}
+.topbar .account-wallet-menu>[data-open-wallet]{background:transparent;border:1px solid #3c4e54;font-size:12px;padding:9px;text-align:center}
+.topbar .account-menu-links{display:flex;flex-direction:column;gap:3px}
+.topbar .account-menu-links a{display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 11px;border:1px solid transparent;background:transparent;border-radius:5px;color:#e3e9e7;font-size:13px}
+.topbar .account-menu-links a:hover,.topbar .account-menu-links a:focus-visible{background:#26363a;border-color:#405255}
+.topbar .account-menu-panel button:focus-visible,.topbar .account-menu-panel select:focus-visible{outline:2px solid #c8b079;outline-offset:2px}
+.topbar .account-logout{border-top:1px solid #344349;padding-top:9px}
+.topbar .account-logout button{background:transparent;border:0;color:#b9c6c5;font-size:12px;padding:9px 11px}
+.topbar .account-menu:not([open]) .account-menu-panel{display:none}
+@media(max-width:720px){.topbar .account-menu-panel{position:fixed;top:100px;inset-inline:12px;width:auto;max-width:none;max-height:calc(100dvh - 112px);overflow-y:auto}}
