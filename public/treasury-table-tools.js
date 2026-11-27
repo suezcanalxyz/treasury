@@ -1,7 +1,7 @@
 (()=>{
  const tr=text=>window.TreasuryText?.(text)||text;
  const stateByTable=new WeakMap(),preferences=new Map();
- const labels={PF:'Profit factor','Win %':'Win rate','DD %':'Drawdown',Realized:'Realized P&L',Unrealized:'Unrealized P&L','P&L':'Realized P&L'};
+ const labels={PF:'Profit factor','Win %':'Win rate','DD %':'Drawdown',Realized:'Realized P&L',Unrealized:'Unrealized P&L'};
  const tables='.dashboard table';
  function value(cell){
   if(!cell)return null;
@@ -60,11 +60,11 @@
   },{signal:tableLifetime(table)});
   if(!table.querySelector('[data-comparison-sort],[data-sort-key]')){
    const buttons=headers.map((th,index)=>{
-    const label=th.textContent.trim();
+    const label=th.dataset.text||th.textContent.trim();
     if(th.hasAttribute('data-text')){
      const translated=document.createElement('span');
      translated.dataset.text=th.dataset.text||label;
-     translated.textContent=label;th.removeAttribute('data-text');th.replaceChildren(translated);
+     translated.textContent=tr(label);th.removeAttribute('data-text');th.replaceChildren(translated);
     }
     const key=labels[label]||label;
     if(!th.querySelector('.catalogue-term')){

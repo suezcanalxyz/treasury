@@ -1,5 +1,12 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Profit or loss in USD for the displayed result. A closed trade shows realized P&L.":"الربح ولا الخسارة بالدولار للنتيجة المعروضة. الصفقة المسكّرة تبيّن النتيجة المحقّقة.",
+"Time when the Demo trade entered the market.":"وقت دخول الصفقة التجريبية.",
+"Time when the Demo trade exited.":"وقت خروج الصفقة التجريبية.",
+"Long benefits from a rise in price. Short benefits from a fall.":"الشراء يستفيد من طلوع السعر، والبيع يستفيد من هبوطه.",
+"Price recorded for opening the Demo trade.":"السعر اللي تسجّل وقت فتح الصفقة التجريبية.",
+"Price recorded for closing the Demo trade.":"السعر اللي تسجّل وقت تسكير الصفقة التجريبية.",
+"Recorded condition that triggered a decision or an exit.":"الشرط المسجّل اللي سبّب قرار ولا خروج من الصفقة.",
 "Strategy Control Center":"مركز التحكّم في الاستراتيجيات",
 "Single-session snapshot":"ملخّص جلسة واحدة",
 "Compare strategy results by account, revision and engine. Sort any metric and open a strategy for the supporting trades.":"قارن نتائج الاستراتيجيات حسب الحساب والنسخة والمحرّك. رتّب حسب أي نتيجة وافتح الاستراتيجية باش تشوف الصفقات.",
