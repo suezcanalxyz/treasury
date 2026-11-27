@@ -1,5 +1,12 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Remembered sign-in applies to this browser and IP address. A new browser or IP address requires sign-in again. On a shared device, choose temporary login.":"حفظ الدخول مربوط بالمتصفح وعنوان IP هذا. متصفح أو عنوان IP جديد يتطلّب تسجيل الدخول من جديد. إذا الجهاز مشترك اختار الدخول المؤقت.",
+"When would you exit the trade?":"وقتاش تخرج من الصفقة؟",
+"Trade direction":"اتجاه الصفقة",
+"When should the bot stay out?":"وقتاش يلزم البوت ما يدخلش؟",
+"Where would you stop a loss?":"وين توقف الخسارة؟",
+"Example where the idea fails":"مثال وين الفكرة ما تخدمش",
+
 "Session History":"تاريخ الجلسات",
 "Author":"صاحب الاستراتيجية",
 "All authors":"كلّ أصحاب الاستراتيجيات",
