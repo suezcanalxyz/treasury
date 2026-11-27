@@ -46,7 +46,7 @@ export default async function workspace(req, res) {
   }
   if(accountQuery.has('research_console')||accountQuery.has('research_node')){
     const node=accountQuery.has('research_node');
-    const reply=(status,value)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');return res.end(JSON.stringify(value));};
+    const reply=(status,value)=>{res.statusCode=status;res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Type','application/json; charset=utf-8');return res.end(JSON.stringify(value));};
     if(!['GET','POST'].includes(req.method)||node&&req.method!=='POST')return reply(405,{error:'Method not allowed'});
     if(!node&&req.method==='POST'&&req.headers.origin!=='https://treasury.suezcanal.xyz')return reply(403,{error:'Invalid origin'});
     const subject=node?null:await workspaceSubjectForRequest(req,res);if(!node&&!subject)return reply(401,{error:'Unauthorized'});

@@ -8,8 +8,8 @@
 const agentCommand = `& {
  $ErrorActionPreference = "Stop"
  $Setup = Join-Path $env:TEMP ("TreasuryResearch-" + [guid]::NewGuid() + ".ps1")
- Invoke-WebRequest -UseBasicParsing -Uri "https://treasury.suezcanal.xyz/treasury-research-agent.ps1" -OutFile $Setup
- if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "f53d3e724c67e3d05b865011f96043946a8335e0d1af5b2d85c28239322411f5") { throw "Research installer integrity check failed." }
+ Invoke-WebRequest -UseBasicParsing -Uri "https://treasury.suezcanal.xyz/treasury-research-agent-v0.6.ps1" -OutFile $Setup
+ if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "454d3c31ff4eab0e0aea9db06b6c92504999fa9b2dca0012d22bddcb85cab63d") { throw "Research installer integrity check failed." }
  notepad.exe $Setup
  if ((Read-Host "Review the script. Type RUN to start setup") -ceq "RUN") { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup }
 }`;
@@ -17,7 +17,7 @@ const wizardCommand = `& {
  $ErrorActionPreference = "Stop"
  $Setup = Join-Path $env:TEMP ("TreasurySetup-" + [guid]::NewGuid() + ".ps1")
  Invoke-WebRequest -UseBasicParsing -Uri "https://treasury.suezcanal.xyz/treasury-setup-center.ps1" -OutFile $Setup
- if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "f3c877f719f1119541c7d508fe7f15aa92b02f38f0fcf6bd2b2af0fd92bb6ed0") { throw "Setup Center integrity check failed." }
+ if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "d1dc14a8394b66bb4705ed00ce180585158655255cb0e379a767ac33d08ae33c") { throw "Setup Center integrity check failed." }
  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup
 }`;
 window.TreasurySetup=Object.freeze({connectorCommand:installerCommand,agentCommand,wizardCommand});
