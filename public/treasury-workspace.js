@@ -76,8 +76,10 @@
     history.replaceState(history.state,'',localURL);
   }
   let menuConnectionRequested=0;
-  const menuConnect=document.getElementById('menu-connect-local');
-  menuConnect?.addEventListener('click',()=>{
+  document.getElementById('menu-new-device')?.addEventListener('click',event=>{
+    if(!confirm(tr('Download the Treasury Windows installer for this device?')))event.preventDefault();
+  });
+  for(const id of ['menu-connect-local','menu-connect-market'])document.getElementById(id)?.addEventListener('click',()=>{
     menuConnectionRequested=Date.now();
     put('menu-wallet-state','Opening local launcher…');
     void pollWallet();

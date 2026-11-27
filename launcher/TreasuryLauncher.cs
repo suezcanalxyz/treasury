@@ -14,7 +14,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Treasury Launcher")]
 [assembly: AssemblyProduct("Treasury")]
 [assembly: AssemblyCompany("Suez Republic")]
-[assembly: AssemblyVersion("0.7.5.0")]
+[assembly: AssemblyVersion("0.7.6.0")]
 
 internal static class TreasuryLauncher {
     private const string Key = @"Software\Classes\treasury";
@@ -32,8 +32,12 @@ internal static class TreasuryLauncher {
     private static string Root { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Suez", "TreasuryLauncher"); } }
     private static string Installed { get { return Path.Combine(Root, "TreasuryLauncher.exe"); } }
     private static string Command { get { return "\"" + Installed + "\" \"%1\""; } }
-    private static bool Allowed(string uri) { return string.Equals(uri, "treasury://setup", StringComparison.OrdinalIgnoreCase) || string.Equals(uri, "treasury://setup/", StringComparison.OrdinalIgnoreCase) || Reconnect(uri); }
+    private static bool Allowed(string uri) { return string.Equals(uri, "treasury://setup", StringComparison.OrdinalIgnoreCase) || string.Equals(uri, "treasury://setup/", StringComparison.OrdinalIgnoreCase) || Reconnect(uri) || MarketOnly(uri); }
     private static bool Reconnect(string uri) { return string.Equals(uri, "treasury://reconnect", StringComparison.OrdinalIgnoreCase) || string.Equals(uri, "treasury://reconnect/", StringComparison.OrdinalIgnoreCase); }
+    private static bool MarketOnly(string uri) {
+        return string.Equals(uri, "treasury://reconnect-market", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(uri, "treasury://reconnect-market/", StringComparison.OrdinalIgnoreCase);
+    }
     private static void Alert(string message) { MessageBox.Show(message, "Treasury Setup", MessageBoxButtons.OK, MessageBoxIcon.Information); }
     private static byte[] Script() {
         using (Stream src = Assembly.GetExecutingAssembly().GetManifestResourceStream(Resource)) {
@@ -94,7 +98,7 @@ internal static class TreasuryLauncher {
         using (var k = Registry.CurrentUser.CreateSubKey(Key + @"\shell\open\command")) { k.SetValue(null, Command); }
         if (!Registered()) throw new InvalidOperationException("Protocol registration failed.");
     }
-    private static int OpenSetup(bool reconnect, bool approved) {
+    private static int OpenSetup(bool reconnect, bool approved, bool marketOnly) {
         // The script is an embedded build resource, never supplied by a URI or remote command.
         byte[] payload = Script();
         Directory.CreateDirectory(Root);
@@ -104,7 +108,7 @@ internal static class TreasuryLauncher {
             if (Hash(File.ReadAllBytes(path)) != Hash(payload)) throw new InvalidOperationException("Embedded script integrity check failed.");
             var info = new ProcessStartInfo {
                 FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe"),
-                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + path + "\" -LauncherManaged" + (reconnect ? " -Reconnect" : "") + (approved ? " -ApprovedReconnect" : ""),
+                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + path + "\" -LauncherManaged" + (reconnect ? " -Reconnect" : "") + (approved ? " -ApprovedReconnect" : "") + (marketOnly ? " -MarketOnly" : ""),
                 UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = Root
             };
@@ -176,7 +180,7 @@ internal static class TreasuryLauncher {
             return latest > current ? latest : null;
         } catch (Exception e) { TraceUpgrade("version check unavailable: " + e.GetType().Name); return null; }
     }
-    private static void StageUpdate(Version version) {
+    private static void StageUpdate(Version version, bool marketOnly) {
         TraceUpgrade("download requested: " + version.ToString(3));
         string tag = "launcher-v" + version.ToString(3);
         string name = "TreasuryLauncher-v" + version.ToString(3) + ".exe";
@@ -202,7 +206,7 @@ internal static class TreasuryLauncher {
                 throw new IOException("The downloaded launcher version did not match.");
             using (var child = Process.Start(new ProcessStartInfo {
                 FileName = staged,
-                Arguments = "--apply-update " + Process.GetCurrentProcess().Id.ToString(),
+                Arguments = "--apply-update " + Process.GetCurrentProcess().Id.ToString() + (marketOnly ? " market-only" : ""),
                 UseShellExecute = false
             })) { if (child == null) throw new IOException("The downloaded launcher could not be started."); }
         } catch {
@@ -223,6 +227,7 @@ internal static class TreasuryLauncher {
         var manifest = json.Deserialize<VersionManifest>("{\"version\":\"0.7.6\"}");
         var release = json.Deserialize<ReleaseInfo>("{\"assets\":[{\"name\":\"TreasuryLauncher-v0.7.6.exe\",\"size\":65000}]}");
         return manifest.version == "0.7.6" && release.assets.Length == 1 && release.assets[0].size == 65000
+            && Allowed("treasury://reconnect-market") && !Allowed("treasury://reconnect-market?x=1")
             && !Allowed("treasury://reconnect?apply-update=1")
             && IsStagedUpdater(Path.Combine(Root, "update-0123456789abcdef0123456789abcdef.exe"))
             && !IsStagedUpdater(Installed);
@@ -251,7 +256,8 @@ internal static class TreasuryLauncher {
     [STAThread]
     private static int Main(string[] args) {
         if (args.Length == 1 && args[0] == "--self-test") return Allowed("treasury://setup") && Allowed("treasury://setup/") && Allowed("treasury://reconnect") && !Allowed("treasury://reconnect?cmd=x") && !Allowed("treasury://setup?cmd=x") && !Allowed("treasury://install") && !Allowed("treasury://setup/anything") && Script().Length > 1000 && TestReopen() && TestUpdateMetadata() && TestUpgradeReplacement() ? 0 : 1;
-        bool applyingUpdate = args.Length == 2 && args[0] == "--apply-update";
+        bool applyingUpdate = (args.Length == 2 || (args.Length == 3 && args[2] == "market-only")) && args[0] == "--apply-update";
+        bool marketOnly = applyingUpdate ? args.Length == 3 : args.Length == 1 && MarketOnly(args[0]);
         if (!applyingUpdate && (args.Length > 1 || (args.Length == 1 && !Allowed(args[0]) && args[0] != "--unregister"))) return 2;
         try {
             if (!Environment.Is64BitOperatingSystem || !Environment.Is64BitProcess) throw new InvalidOperationException("Windows x64 required.");
@@ -278,7 +284,7 @@ internal static class TreasuryLauncher {
                         if (Registered() && MessageBox.Show("Remove the Treasury browser protocol for this Windows user? Installed models and connectors are retained.", "Treasury Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) Registry.CurrentUser.DeleteSubKeyTree(Key, false);
                         return 0;
                     }
-                    bool reconnect = applyingUpdate || (args.Length == 1 && Reconnect(args[0]));
+                    bool reconnect = applyingUpdate || marketOnly || (args.Length == 1 && Reconnect(args[0]));
                     bool approved = applyingUpdate;
                     if (applyingUpdate) {
                         var installed = InstalledVersion();
@@ -311,14 +317,14 @@ internal static class TreasuryLauncher {
                     if (reconnect && !approved) {
                         var available = AvailableUpdate(Assembly.GetExecutingAssembly().GetName().Version);
                         if (available == null) {
-                            if (!Confirm("Start MetaTrader and the Treasury services saved on this PC?")) return 0;
+                            if (!Confirm(marketOnly ? "Start MetaTrader and Treasury market data on this PC?" : "Start MetaTrader and the Treasury services saved on this PC?")) return 0;
                         } else {
                             var choice = MessageBox.Show(
                                 "Treasury Launcher " + available.ToString(3) + " is available.\n\nYes: upgrade and connect.\nNo: connect with the installed version.\nCancel: close.",
                                 "Treasury Launcher", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                             if (choice == DialogResult.Cancel) return 0;
                             if (choice == DialogResult.Yes) {
-                                try { StageUpdate(available); return 0; }
+                                try { StageUpdate(available, marketOnly); return 0; }
                                 catch (Exception e) {
                                     TraceUpgrade("upgrade failed: " + e.GetType().Name);
                                     if (!Confirm("Upgrade could not start: " + e.Message + "\n\nConnect with the installed version?")) return 1;
@@ -327,7 +333,7 @@ internal static class TreasuryLauncher {
                         }
                         approved = true;
                     }
-                    using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ReopenEvent)) { return OpenSetup(reconnect, approved); }
+                    using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ReopenEvent)) { return OpenSetup(reconnect, approved, marketOnly); }
                 } finally { if (owned) mutex.ReleaseMutex(); }
             }
         } catch (Exception e) { TraceUpgrade("launcher failed: " + e.GetType().Name); Alert("Treasury Launcher: " + e.Message); return 1; }
