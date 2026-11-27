@@ -1,5 +1,15 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Draft · queued":"مسودّة · في الانتظار",
+"Processing":"جاري المعالجة",
+"Needs clarification":"يلزم توضيح",
+"Developed · validation pending":"تطوّرت · نستناو الاختبار",
+"Validated · awaiting demo approval":"اختُبرت · نستناو الموافقة على التجربة",
+"Ready for Demo":"جاهزة للتجربة",
+"Processing failed":"المعالجة ما نجحتش",
+"Live execution disabled":"التداول الحقيقي معطّل",
+"Next scheduled check (estimate)":"المراجعة الجاية (تقدير)",
+"Idea saved · queued for scheduled review":"الفكرة تسجّلت · تستنّى المراجعة",
 "Wallet online · waiting for fresh XAUUSD quotes":"المحفظة متّصلة · نستناو أسعار XAUUSD جديدة",
 "Waiting for verified broker clock alignment":"نستناو التثبّت من توقيت الوسيط",
 "Waiting for continuous market candles":"نستناو شموع سوق متواصلة",

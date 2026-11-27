@@ -4,8 +4,9 @@ export const SESSION_ABSOLUTE=90*86400;
 export const RENEW_WINDOW=7*86400;
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const valid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
-export async function createRememberedSession(db,subject){
+export async function createRememberedSession(db,subject,remembered=true){
  const token=randomBytes(32).toString('base64url');
+ if(!remembered){await db.query(`INSERT INTO treasury.browser_session(token_digest,subject,expires_at,absolute_expires_at) VALUES($1,$2,now()+interval '30 minutes',now()+interval '30 minutes')`,[digest(token),subject]);return token;}
  await db.query(`INSERT INTO treasury.browser_session(token_digest,subject,expires_at,absolute_expires_at)
  VALUES($1,$2,now()+interval '30 days',now()+interval '90 days')`,[digest(token),subject]);
  return token;
