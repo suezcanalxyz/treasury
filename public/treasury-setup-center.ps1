@@ -152,15 +152,17 @@ function Get-Package($kind){
  return $path
 }
 $token=New-Secret
-$listener=New-Object System.Net.HttpListener
-$listener.IgnoreWriteExceptions=$true
+$listener=$null
 $port=0
 for($i=0;$i -lt 12;$i++){
+ $candidate=New-Object System.Net.HttpListener
+ $candidate.IgnoreWriteExceptions=$true
  $port=Get-Random -Minimum 49152 -Maximum 65535
- $listener.Prefixes.Clear();$listener.Prefixes.Add("http://127.0.0.1:$port/")
- try{$listener.Start();break}catch{}
+ $candidate.Prefixes.Add("http://127.0.0.1:$port/")
+ try{$candidate.Start();$listener=$candidate;break}
+ catch{$candidate.Close()}
 }
-if(-not $listener.IsListening){throw 'Local HTTP listener could not bind. No firewall or admin changes made. Use the manual setup guide.'}
+if(-not $listener){throw 'Local HTTP listener could not bind. No firewall or admin changes made. Use the manual setup guide.'}
 $origin="http://127.0.0.1:$port"
 if($SelfTest){try{if(-not (Valid-Model 'qwen3:4b') -or (Valid-Model 'x;cmd:1') -or (Valid-Model 'nomic-embed-text:latest')){throw 'Model guard failed'};foreach($expected in @(0,7)){ $out=Join-Path $root ('test-'+[guid]::NewGuid().ToString('N')+'.out');$err=$out+'.err';$p=$null;try{$p=Start-TrackedChild ('-NoProfile -NonInteractive -Command "Start-Sleep -Milliseconds 250; exit '+$expected+'"') $out $err;if(-not $p.WaitForExit(15000)){throw 'Test child timeout'};if((Read-ChildExit $p) -ne $expected){throw 'Child exit code regression'}}finally{if($p){$p.Dispose()};Remove-Item -LiteralPath $out,$err -Force -ErrorAction SilentlyContinue}};if(-not (Test-StepEvidence 'core' @{coreReady=$true} '') -or (Test-StepEvidence 'core' @{coreReady=$false} '')){throw 'Core evidence guard regression'};Write-Host 'Loopback listener, model guard and child exit verification passed'}finally{if($reopen){$reopen.Dispose()};$listener.Close()};return}
 $html=@'
