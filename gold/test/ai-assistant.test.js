@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {renderDashboard} from '../dashboard.js';
+test('session drawer and delegation are gated until authenticated node readiness',()=>{const h=renderDashboard({});assert.match(h,/id="ai-assistant-panel"/);assert.match(h,/id="ai-delegate-builder" disabled/);assert.match(h,/id="ai-analyze-session" disabled/);assert.match(h,/treasury-research-console.js/);});

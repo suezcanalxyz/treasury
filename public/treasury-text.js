@@ -1,5 +1,20 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"AI Assistant":"مساعد الذكاء الاصطناعي",
+"Develop with AI":"طوّر بالذكاء الاصطناعي",
+"Analyze current session":"حلّل الجلسة الحالية",
+"Connect your local research agent to enable AI.":"اربط وكيل البحث المحلّي باش تستعمل الذكاء الاصطناعي.",
+"Local agent ready · review proposals before saving":"الوكيل المحلّي حاضر · راجع المقترحات قبل التسجيل",
+"Treasury AI Assistant":"مساعد Treasury",
+"Install or connect agent":"ثبّت أو اربط الوكيل",
+"Requirements and models":"المتطلّبات والموديلات",
+"Session review":"مراجعة الجلسة",
+"Strategy review":"مراجعة الاستراتيجية",
+"History audit":"مراجعة التاريخ",
+"Ask about Treasury":"اسأل على Treasury",
+"Copy proposal to Strategy Builder":"انسخ المقترح لمحرّر الاستراتيجية",
+"AI proposal appended · not saved":"المقترح تزاد · ما تسجّلش",
+
 "Copy setup command":"انسخ أمر التركيب",
 "Setup command copied. It downloads and opens the script for review.":"الأمر تنسخ. يهبّط السكريبت ويفتحه للمراجعة.",
 "Idea saved · manual review available":"الفكرة تسجّلت · المراجعة اليدوية متاحة",
