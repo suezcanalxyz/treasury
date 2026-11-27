@@ -71,9 +71,7 @@
   document.querySelectorAll('[data-open-wallet]').forEach(b=>b.addEventListener('click',openWalletDialog));
   const menu=document.querySelector('.account-menu');document.addEventListener('click',e=>{if(menu?.open&&!menu.contains(e.target))menu.open=false;});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu?.open){menu.open=false;menu.querySelector('summary')?.focus();}});
   document.getElementById('wallet-connect')?.addEventListener('click',openWalletDialog);
-  if(location.hash==='#mt5-connect'||new URLSearchParams(location.search).get('view')==='wallet')openWalletDialog();
-  if(new URLSearchParams(location.search).get('view')==='builder')selectWorkspace('strategy');
-  if(new URLSearchParams(location.search).get('view')==='results')setTimeout(()=>document.getElementById('session-history-nav')?.click(),0);
+  if(location.hash==='#mt5-connect')openWalletDialog();
   const installerCommand = window.TreasurySetup.connectorCommand;
   document.getElementById('copy-install-command')?.addEventListener('click',async()=>{const status=document.getElementById('copy-install-status');try{await navigator.clipboard.writeText(installerCommand);localized(status,'Copied. Paste into Windows PowerShell and press Enter. Setup installs and starts the connector.');}catch{const area=document.createElement('textarea');area.readOnly=true;area.value=installerCommand;delete status.dataset.text;status.replaceChildren(area);area.select();}});
   document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.closeDialog)?.close()));
