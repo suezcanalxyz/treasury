@@ -44,7 +44,8 @@ export async function accountOverview(pool,subject,admin){
    (SELECT count(*) FROM treasury.strategy_draft WHERE created_by=$1 AND archived_at IS NULL)::int AS drafts,
    (SELECT count(*) FROM treasury.strategy_library_revision WHERE author_subject=$1)::int AS revisions,
    (SELECT count(*) FROM treasury.research_processing p JOIN treasury.strategy_observation o ON p.source_kind='observation' AND p.source_id=o.id WHERE o.author_subject=$1 AND o.archived_at IS NULL AND p.state IN ('queued','processing'))::int AS queued`,[subject]);
-  return {nickname:profile?.nickname??author(subject).name,admin,wallets,classic:classic?.running?{capital:classic.capital,pnl:classic.pnl,running:true}:null,arena:arena?presentArena(arena):null,devices,counts};
+  const display=profile?.nickname??author(subject).name;const nickname=/^[a-zA-Z0-9_][a-zA-Z0-9_-]{2,31}$/.test(display)?display:'Member';
+  return {nickname,admin,wallets,classic:classic?.running?{capital:classic.capital,pnl:classic.pnl,running:true}:null,arena:arena?presentArena(arena):null,devices,counts};
  });
 }
 export function renderAccountDashboard(data){

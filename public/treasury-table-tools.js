@@ -2,7 +2,7 @@
  const tr=text=>window.TreasuryText?.(text)||text;
  const stateByTable=new WeakMap(),preferences=new Map();
  const labels={PF:'Profit factor','Win %':'Win rate','DD %':'Drawdown',Realized:'Realized P&L',Unrealized:'Unrealized P&L'};
- const tables='.dashboard table';
+ const tables='.dashboard table,.account-page table';
  function value(cell){
   if(!cell)return null;
   if(cell.hasAttribute('data-sort-value')){const raw=cell.dataset.sortValue;if(raw==='')return null;return Number.isFinite(Number(raw))?Number(raw):raw;}
@@ -115,5 +115,5 @@
   queued=true;queueMicrotask(()=>{queued=false;scan();});
  });
  scan();
- observer.observe(document.querySelector('.dashboard'),{childList:true,subtree:true});
+ const scope=document.querySelector('.dashboard,.account-page');if(scope)observer.observe(scope,{childList:true,subtree:true});
 })();
