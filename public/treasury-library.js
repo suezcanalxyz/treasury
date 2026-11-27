@@ -19,7 +19,7 @@ const selectedRevisions=()=>{
  return Object.fromEntries(current().filter(s=>selected.has(s.id)&&author&&author!=='ALL'&&s.author?.id===author)
  .map(s=>[s.id,s.activeRevision]));
 };
-const contextKeys=['timeframe','timezone','window','entry','exit'];
+const contextKeys=['timeframe','timezone','window','entry','exit','direction','avoid','risk','counterexample'];
 const readContext=()=>Object.fromEntries(contextKeys.map(key=>[key,$('observation-'+key).value]));
 function setContext(context={}) {
  for(const key of contextKeys)$('observation-'+key).value=context[key]||'';

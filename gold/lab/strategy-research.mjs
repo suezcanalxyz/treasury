@@ -26,8 +26,9 @@ export function validateResearch(input){
   if(marker!==null&&(mime!=='image/jpeg'||!['x','y'].every(k=>Number.isFinite(marker[k])&&marker[k]>=0&&marker[k]<=1)))throw new RangeError('Invalid screenshot marker');
   return {name,note,marker:marker?{x:marker.x,y:marker.y}:null,mime,base64:f.base64,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
  });
- const context=Object.fromEntries(Object.entries({timeframe:80,timezone:80,window:200,entry:2000,exit:2000}).map(([key,max])=>[key,bounded(input.context?.[key]??'',max)]));
+ const context=Object.fromEntries(Object.entries({timeframe:80,timezone:80,window:200,entry:2000,exit:2000,direction:8,avoid:2000,risk:2000,counterexample:2000}).map(([key,max])=>[key,bounded(input.context?.[key]??'',max)]));
  if(!note&&!cleanFiles.length&&!Object.values(context).some(Boolean))throw new RangeError('Add a note, screenshot or trading rule');
+ if(context.direction&&!['buy','sell','both'].includes(context.direction))throw new RangeError('Invalid trade direction');
  if(context.timezone) {
   try { new Intl.DateTimeFormat('en',{timeZone:context.timezone}); }
   catch { throw new RangeError('Use a time zone such as Africa/Tunis or Europe/London'); }

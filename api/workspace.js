@@ -26,6 +26,6 @@ header{color:#d5b36e;letter-spacing:.12em}h1{font-size:clamp(2.5rem,8vw,5rem);ma
 p{line-height:1.6;color:#d0cdc3}a,button{display:inline-block;border:0;border-radius:.4rem;padding:.8rem 1.1rem;background:#d5b36e;color:#16140f;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
 </style>
 <main><nav><button type="button" data-lang="en">EN</button> <button type="button" data-lang="aeb" lang="aeb">تونسي</button></nav><header>SUEZ CANAL</header><h1>Treasury Gold</h1>
-<p data-text>Invitation-only private workspace.</p>${message ? `<p role="alert" data-text>${message}</p>` : ''}<a href="/api/auth/login?remember=1" data-text>Remember this browser</a> <a href="/api/auth/login?remember=0" data-text>Temporary login</a><p data-text>Use remembered login on a personal computer only. On a shared device, choose temporary login.</p>
+<p data-text>Invitation-only private workspace.</p>${message ? `<p role="alert" data-text>${message}</p>` : ''}<a href="/api/auth/login?remember=1" data-text>Remember this browser</a> <a href="/api/auth/login?remember=0" data-text>Temporary login</a><p data-text>Remembered sign-in applies to this browser and IP address. A new browser or IP address requires sign-in again. On a shared device, choose temporary login.</p>
 <p><a href="/privacy.html" data-text>Data &amp; privacy</a></p></main><script defer src="/treasury-text.js"></script><script defer src="/treasury-locale.js"></script></html>`);
 }

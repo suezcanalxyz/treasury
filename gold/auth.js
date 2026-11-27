@@ -1,3 +1,4 @@
+import {rememberedClient,matchesRememberedClient} from './remembered-client.js';
 import {SESSION_IDLE,RENEW_WINDOW,createRememberedSession,verifyRememberedSession,renewRememberedSession,revokeRememberedSession} from './browser-session.js';
 import {enrollInvitedMember} from './team-membership.js';
 import {database} from './store.js';
@@ -94,6 +95,7 @@ export async function workspaceSubjectForRequest(req,res){
   const db=database();
   if(subject!==adminSubject&&!await hasWorkspaceMembership(db,subject))return null;
   if(payload.remembered){
+    if(!matchesRememberedClient(req,key,payload.client))return null;
     let stored=await verifyRememberedSession(db,subject,payload.token);
     if(!stored)return null;
     if(res){
@@ -102,7 +104,7 @@ export async function workspaceSubjectForRequest(req,res){
         if(renewed)stored={...stored,...renewed};
       }
       const expiry=new Date(stored.expires_at).getTime();
-      if(expiry-payload.expires>60000){const seconds=Math.floor((expiry-Date.now())/1000);if(seconds>0)res.setHeader('Set-Cookie',seal(session,{subject,remembered:true,token:payload.token},key,seconds));}
+      if(expiry-payload.expires>60000){const seconds=Math.floor((expiry-Date.now())/1000);if(seconds>0)res.setHeader('Set-Cookie',seal(session,{subject,remembered:true,token:payload.token,client:payload.client},key,seconds));}
     }
     if(subject===adminSubject)validatedAdminRequests.add(req);
   }
@@ -156,8 +158,9 @@ export function callback(req, res) {
     if (!isTreasuryAdmin(claims, config.adminSubject) && !(claims?.email_verified===true && claims.sub!==config.adminSubject && (await hasWorkspaceMembership(database(),claims.sub)||await enrollInvitedMember(database(),claims)))) return redirect(res, '/?auth=denied');
     // Both administrators and verified, authorized members use the same browser-session policy.
     const remembered=pending.remember===true;
-    const token=remembered?await createRememberedSession(database(),claims.sub):null;
-    res.setHeader('Set-Cookie', [clearTransaction,seal(session,remembered?{subject:claims.sub,remembered:true,token}:{subject:claims.sub},config.key,remembered?SESSION_IDLE:1800)]);
+    const client=remembered?rememberedClient(req,config.key):null;
+    const token=client?await createRememberedSession(database(),claims.sub):null;
+    res.setHeader('Set-Cookie', [clearTransaction,seal(session,token?{subject:claims.sub,remembered:true,token,client}:{subject:claims.sub},config.key,token?SESSION_IDLE:1800)]);
     redirect(res, '/');
   });
 }

@@ -28,3 +28,15 @@ test('remember option is available after authorized OIDC login; admin elevation 
  assert.match(auth,/await verifyRememberedSession/);
  assert.match(auth,/await revokeRememberedSession/);
 });
+
+test('remembered cookie is restricted to the same network address and browser',async()=>{
+ const {rememberedClient,matchesRememberedClient}=await import('../remembered-client.js');
+ const key=Buffer.alloc(32);
+ const req={headers:{'user-agent':'Test browser','x-forwarded-for':'192.0.2.7'},socket:{remoteAddress:'192.0.2.7'}};
+ const binding=rememberedClient(req,key);
+ assert.match(binding,/^[0-9a-f]{64}$/);
+ assert.equal(matchesRememberedClient(req,key,binding),true);
+ assert.equal(matchesRememberedClient({...req,headers:{...req.headers,'user-agent':'Other browser'}},key,binding),false);
+ assert.equal(matchesRememberedClient({...req,headers:{...req.headers,'x-forwarded-for':'192.0.2.8'},socket:{remoteAddress:'192.0.2.8'}},key,binding),false);
+ assert.equal(matchesRememberedClient(req,key,undefined),false);
+});
