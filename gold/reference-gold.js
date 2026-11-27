@@ -52,3 +52,15 @@ export async function loadGoldReferenceHistory(db,limit=500){
  return rows.reverse().map(r=>({t:new Date(r.observed_at).getTime(),price:Number(r.price_usd)}))
  .filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.price)&&p.price>0);
 }
+
+export async function loadGoldReferenceArchive(db,days,resolution){
+ const {rows}=await db.query(`SELECT CASE WHEN $2='M15' THEN date_trunc('hour',observed_at)+make_interval(mins => (extract(minute FROM observed_at)::int/15)*15)
+   WHEN $2='M1' THEN date_trunc('minute',observed_at) ELSE date_trunc('hour',observed_at) END AS bucket,
+  (array_agg(price_usd ORDER BY observed_at ASC))[1] AS open,
+  max(price_usd) AS high,min(price_usd) AS low,
+  (array_agg(price_usd ORDER BY observed_at DESC))[1] AS close
+  FROM treasury.treasury_gold_reference_history
+  WHERE source=$1 AND observed_at>=now()-make_interval(days => $3)
+  GROUP BY 1 ORDER BY 1`,['gold-api.com',resolution,days]);
+ return rows.map(row=>({t:new Date(row.bucket).getTime(),open:Number(row.open),high:Number(row.high),low:Number(row.low),close:Number(row.close)}));
+}
