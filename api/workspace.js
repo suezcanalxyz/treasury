@@ -7,10 +7,18 @@ import {accountOverview,renderAccountDashboard,saveAppearance,getAvatar} from '.
 import {researchSnapshot,exportVerifiedHistory} from '../gold/local-research-snapshot.js';
 import {browserAgent,nodeAgent} from '../gold/local-agent.js';
 import {supportAction,renderSupportPage} from '../gold/support.js';
+import {setupChecklist} from '../gold/setup-checklist.js';
 
 export default async function workspace(req, res) {
   securityHeaders(res);
   const accountQuery=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams;
+  if(accountQuery.has('setup_checklist')){
+    res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','private, no-store');
+    if(req.method!=='GET'){res.statusCode=405;return res.end(JSON.stringify({ok:false}));}
+    const subject=await workspaceSubjectForRequest(req,res);
+    if(!subject){res.statusCode=401;return res.end(JSON.stringify({ok:false}));}
+    try{return res.end(JSON.stringify(await setupChecklist(database(),subject)));}catch{res.statusCode=503;return res.end(JSON.stringify({ok:false}));}
+  }
   if(accountQuery.has('account_metrics')){
     const subject=await workspaceSubjectForRequest(req,res);
     res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','private, no-store');
