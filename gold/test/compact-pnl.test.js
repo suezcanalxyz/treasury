@@ -28,14 +28,12 @@ test('older single position snapshots retain PnL; ambiguous multi-position marks
  const multi=sessionPositions({...s,positions:[a,b]},100,[{strategy_id:'a',allocated_usd:50,paper_state:{equity:50.1,realized:0,lastTick:6000,position:a}}]);
  assert.equal(multi[0].pnl,null);assert.equal(multi[1].pnl,null);
 });
-test('wallet cash is in modal, not desk; session capital and live PnL have distinct display fields',()=>{
+test('wallet and session cash have separate fields; session capital and live PnL have distinct display fields',()=>{
  const page=renderDashboard({sessions:[{id:'session',capital_usd:125,mode:'manual',paper_state:{equity:124}}]});
  assert.match(page,/id="research-equity">\$124\.00 \/ \$125\.00/);
  assert.match(page,/id="wallet-total-balance"/);
  assert.match(page,/id="research-pnl"/);
  assert.match(page,/id="session-pnl-percent"/);
- assert.ok(page.indexOf('id="mt5-wallet-balance"')>page.indexOf('<dialog id="mt5-connect"'));
- assert.equal((page.match(/id="mt5-wallet-balance"/g)||[]).length,1);
  const js=readFileSync(new URL('../../public/treasury-workspace.js',import.meta.url),'utf8');
  assert.match(js,/signedUsd\(t.pnl\)/);assert.match(js,/pnlDisplay\('session-unrealized',s.unrealized\)/);
  assert.match(js,/Paper · stale marks/);

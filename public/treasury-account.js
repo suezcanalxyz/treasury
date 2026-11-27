@@ -2,3 +2,78 @@
 (()=>{const b=document.getElementById('copy-agent-preflight');if(!b)return;const tr=s=>window.TreasuryText?.(s)||s;b.addEventListener('click',async()=>{const status=document.getElementById('agent-command-status');const command=window.TreasurySetup.agentCommand;try{await navigator.clipboard.writeText(command);status.textContent=tr('Setup command copied. Paste into PowerShell, review the script and type RUN. Setup installs missing runtimes and recommends a model.');}catch{status.textContent=command;}});})();
 
 (()=>{const root=document.getElementById('account-live-kpis'),status=document.getElementById('account-live-status');if(!root||!status)return;const tr=s=>window.TreasuryText?.(s)||s;let busy=false;async function refresh(){if(busy||document.hidden)return;busy=true;try{const r=await fetch('/api/workspace?account_metrics=1',{credentials:'same-origin',cache:'no-store'}),j=await r.json();if(!r.ok||!j.ok)throw Error();for(const el of root.querySelectorAll('[data-account-kpi]')){const value=j.metrics[el.dataset.accountKpi];if(value!==undefined)el.textContent=tr(String(value));}status.textContent=tr('Updated')+' · '+new Date(j.asOf).toLocaleTimeString();}catch{status.textContent=tr('Sync unavailable · last confirmed values');}finally{busy=false;}}refresh();setInterval(refresh,10000);document.addEventListener('visibilitychange',refresh);})();
+
+(()=>{
+ const controls=document.getElementById('account-connect-controls');
+ if(!controls)return;
+ const get=id=>document.getElementById(id);
+ const tr=text=>window.TreasuryText?.(text)||text;
+ const status=get('account-wallet-identity'),card=get('account-wallet-summary-live');
+ const output=get('device-pair-result'),pair=get('device-pair');
+ let pending=null,pairingAt=0,requestedAt=0,busy=false,hadWallet=false;
+ async function device(body){
+  const response=await fetch('/api/gold/device',{credentials:'same-origin',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+  if(response.status===401)throw Error('Sign in to Treasury again.');
+  const payload=await response.json();
+  if(!response.ok||!payload.ok)throw Error('Wallet status unavailable · retrying');
+  return payload;
+ }
+ async function refresh(){
+  if(busy||document.hidden)return;
+  busy=true;
+  try{
+   const {accounts}=await device();
+   if(pending&&Date.now()-pairingAt>=600000){
+    pending=null;output.replaceChildren();get('wizard-wait').textContent=tr('Pairing code expired. Generate a new code if the terminal still asks for one.');
+   }
+   const wallet=(pending&&accounts.find(a=>a.device_id===pending))||accounts.find(a=>a.state==='connected')||accounts[0];
+   const online=wallet?.state==='connected'&&wallet.status==='verified_readonly';
+   card.hidden=false;
+   const summary=wallet?[wallet.environment?.toUpperCase(),wallet.broker_server,wallet.account_suffix&&'••••'+wallet.account_suffix].filter(Boolean).join(' · '):'';
+   const message=online?(wallet.feed_ready?'Connected · XAUUSD':'Wallet connected · waiting for a fresh MT5 tick'):
+    requestedAt&&Date.now()-requestedAt<90000?'Waiting for local launcher and MetaTrader…':
+    pending?'Waiting for the pairing code in Treasury Connect':requestedAt?'Local connection not confirmed · check the Setup Center window':wallet?'Wallet offline · reconnect this PC':'Connect or pair a workstation';
+   status.textContent=[summary,tr(message)].filter(Boolean).join(' · ');
+   const snapshot=online?wallet.wallet:null;
+   get('account-wallet-balance').textContent=snapshot&&Number.isFinite(Number(snapshot.balance))?
+    new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(Number(snapshot.balance))+' '+snapshot.currency:'';
+   const metrics=get('account-wallet-metrics');
+   metrics.hidden=!snapshot;
+   metrics.replaceChildren();
+   if(snapshot)for(const [label,key] of [['Equity','equity'],['Free margin','freeMargin'],['Floating P&L','profit'],['Positions','positions']]){
+    const term=document.createElement('dt'),value=document.createElement('dd');
+    term.textContent=tr(label);
+    value.textContent=Number.isFinite(snapshot[key])?new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(snapshot[key]):'—';
+    metrics.append(term,value);
+   }
+   if(online){requestedAt=0;if(wallet.device_id===pending){pending=null;output.replaceChildren();get('wizard-wait').textContent=tr('Device paired');}}
+   if(online&&!hadWallet)controls.open=false;
+   hadWallet=online;
+  }catch(error){card.hidden=false;status.textContent=tr(error.message);get('account-wallet-balance').textContent='';get('account-wallet-metrics').hidden=true;}
+  finally{busy=false;}
+ }
+ controls.querySelector('a[href="treasury://reconnect"]').addEventListener('click',()=>{
+  requestedAt=Date.now();card.hidden=false;status.textContent=tr('Waiting for local launcher and MetaTrader…');
+ });
+ pair.addEventListener('click',async()=>{
+  pair.disabled=true;
+  try{
+   const {code,deviceId}=await device({action:'create'});
+   pending=deviceId;pairingAt=Date.now();
+   const field=document.createElement('input');field.value=code;field.readOnly=true;field.setAttribute('aria-label',tr('One-time pairing code'));
+   const copy=document.createElement('button');copy.type='button';copy.textContent=tr('Copy code');
+   copy.onclick=async()=>{try{await navigator.clipboard.writeText(code);}catch{field.select();}};
+   output.replaceChildren(field,copy);field.select();
+   get('wizard-wait').textContent=tr('Paste this code into Treasury Connect. Expires in 10 minutes.');
+  }catch(error){output.textContent=tr(error.message);}
+  finally{pair.disabled=false;}
+ });
+ document.querySelectorAll('[data-revoke-device]').forEach(button=>button.addEventListener('click',async()=>{
+  if(!confirm(tr('Revoke this companion?')))return;
+  button.disabled=true;
+  try{await device({action:'revoke',id:button.dataset.revokeDevice});location.reload();}
+  catch(error){button.disabled=false;card.hidden=false;status.textContent=tr(error.message);}
+ }));
+ refresh();setInterval(refresh,2500);
+ document.addEventListener('visibilitychange',refresh);
+})();

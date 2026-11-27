@@ -1,3 +1,4 @@
+import {loadGoldReferenceArchive} from '../../gold/reference-gold.js';
 import {securityHeaders,workspaceSubjectForRequest} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
 import {readJsonBody} from '../../gold/feed-policy.js';
@@ -46,11 +47,15 @@ export default async function history(req,res){
  if(req.method!=='GET')return reply(405,{ok:false});
  const subject=await workspaceSubjectForRequest(req);if(!subject)return reply(401,{ok:false});
  const p=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams, wallet=p.get('wallet'),days=Number(p.get('days')||93),resolution=p.get('resolution')||'H1';
- if(!uuid.test(wallet||'')||![1,7,30,93].includes(days)||!['M1','M15','H1'].includes(resolution)||(resolution==='M1'&&days!==1)||(resolution==='M15'&&days>7))return reply(400,{ok:false});
- const db=database(),{rows:[account]}=await db.query("SELECT c.id,c.broker_server FROM treasury.treasury_mt5_connection c WHERE c.id=$1 AND c.author_subject=$2 AND c.status='verified_readonly'",[wallet,subject]);
+ if((wallet&&!uuid.test(wallet))||![1,7,30,93].includes(days)||!['M1','M15','H1'].includes(resolution)||(resolution==='M1'&&days!==1)||(resolution==='M15'&&days>7))return reply(400,{ok:false});
+ const db=database();
+ const referenceArchive=async()=>reply(200,{ok:true,source:'gold_reference_archive',resolution,points:await loadGoldReferenceArchive(db,days,resolution)});
+ if(!wallet)return await referenceArchive();
+ const {rows:[account]}=await db.query("SELECT c.id,c.broker_server FROM treasury.treasury_mt5_connection c WHERE c.id=$1 AND c.author_subject=$2 AND c.status='verified_readonly'",[wallet,subject]);
  if(!account)return reply(404,{ok:false});
  const now=Date.now(),history=await loadCalibratedHistory(db,account.id,now,account.broker_server),step=resolution==='M1'?60000:resolution==='M15'?900000:3600000;
  const points=history.rows.filter(r=>r.resolution===resolution&&Date.parse(r.bar_at)>=now-days*86400000&&Date.parse(r.bar_at)+step<=now).sort((a,b)=>Date.parse(a.bar_at)-Date.parse(b.bar_at)).slice(-2500).map(r=>({t:Date.parse(r.bar_at),open:Number(r.open_price),high:Number(r.high_price),low:Number(r.low_price),close:Number(r.close_price)}));
+ if(!points.length)return await referenceArchive();
  return reply(200,{ok:true,source:'mt5_bid_ohlc_calibrated',resolution,clock:history.clock,points});
  }catch(e){return reply(e instanceof RangeError||e instanceof SyntaxError?400:503,{ok:false,error:'history_unavailable'});}
 }

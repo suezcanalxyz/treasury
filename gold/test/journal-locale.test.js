@@ -30,6 +30,6 @@ test('the empty state keeps Demo safe and never invents quotes',()=>{
  const html=renderDashboard({});
  assert.match(html,/No quote history available/);
  assert.match(html,/PAPER MODE/);
- assert.match(html,/MetaTrader 5/);
+ assert.match(html,/account=1#connection/);
  assert.doesNotMatch(html,/\$0\.00/);
 });

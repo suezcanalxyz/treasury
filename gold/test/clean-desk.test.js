@@ -1,13 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {renderDashboard} from '../dashboard.js';
-test('wallet settings live in a dialog outside the trading sidebar',()=>{
+test('wallet setup is linked from the trading sidebar',()=>{
  const page=renderDashboard({});
- assert.match(page,/id="wallet-connect" type="button" aria-haspopup="dialog" aria-controls="mt5-connect"/);
- assert.match(page,/<dialog id="mt5-connect"/);
- assert.ok(page.indexOf('<dialog id="mt5-connect"')>page.indexOf('</main>'));
- assert.match(page,/id="device-pair"/);
- assert.match(page,/href="treasury:\/\/reconnect"/);assert.match(page,/Download Treasury Launcher/);assert.doesNotMatch(page,/id="wallet-reconnect"/);
+ assert.match(page,/id="wallet-connect" type="button"/);
+ assert.doesNotMatch(page,/<dialog id="mt5-connect"|id="device-pair"/);
+ assert.match(page,/account=1#connection/);
 });
 test('one active session has one start and one stop control, classic session is retained',()=>{
  const page=renderDashboard({sessions:[{id:'s',capital_usd:125,mode:'manual',paper_state:{equity:124}}]});

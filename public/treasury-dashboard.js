@@ -13,7 +13,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
   let rangeMinutes=15;
   let lastFull=0;
   let recentTicks=[];
-  let hover=-1, noteMode=false, historyPoints=[], historyKey='', historyBusy=false, historyRequest=0, historyFetched=0;
+  let hover=-1, noteMode=false, historyPoints=[], historyKey='', historySource='', historyBusy=false, historyRequest=0, historyFetched=0;
   const markerLayer=document.getElementById('trade-markers');
   const markerPanel=document.getElementById('trade-marker-panel');
   const markerForm=document.getElementById('trade-marker-form');
@@ -94,17 +94,17 @@ const tr=text=>window.TreasuryText?.(text)||text;
   async function refreshHistory(){
     if(!archived())return;
     const wallet=document.getElementById('wallet-select')?.value||'',days=Math.ceil(rangeMinutes/1440),key=wallet+':'+days;
-    if(key!==historyKey){historyKey=key;historyPoints=[];historyFetched=0;draw();}
-    if(!wallet||historyBusy||Date.now()-historyFetched<60000)return;
+    if(key!==historyKey){historyKey=key;historyPoints=[];historySource='';historyFetched=0;draw();}
+    if(historyBusy||Date.now()-historyFetched<60000)return;
     historyBusy=true;const request=++historyRequest;
-    try{const response=await fetch('/api/gold/history?'+new URLSearchParams({wallet,days:String(days),resolution:days===1?'M1':'H1'}),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok||!result.ok||!Array.isArray(result.points))throw Error('History unavailable');if(request===historyRequest&&historyKey===key&&archived()){historyPoints=result.points;historyFetched=Date.now();draw();}}
+    try{const response=await fetch('/api/gold/history?'+new URLSearchParams({wallet,days:String(days),resolution:days===1?'M1':'H1'}),{credentials:'same-origin',cache:'no-store'});const result=await response.json();if(!response.ok||!result.ok||!Array.isArray(result.points))throw Error('History unavailable');if(request===historyRequest&&historyKey===key&&archived()){historyPoints=result.points;historySource=result.source;historyFetched=Date.now();draw();}}
     catch{const label=document.getElementById('gold-chart-coverage');if(label&&historyKey===key)label.textContent=tr('Historical archive unavailable · retrying');}finally{historyBusy=false;}
   }
   const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
   const chartInterval=()=>archived()?(rangeMinutes===1440?60000:3600000):rangeMinutes<=5&&recentTicks.length?5000:60000;
   function aggregate(){
     const buckets=new Map();
-    const referenceMode=data.displaySource==='reference'&&!(data.points||[]).length;
+    const referenceMode=data.displaySource==='reference';
     const shortRange=rangeMinutes<=5;
     const interval=chartInterval();
     const observations=archived()?historyPoints.map(p=>({t:p.t,mid:p.close,open:p.open,high:p.high,low:p.low})):referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
@@ -127,10 +127,10 @@ const tr=text=>window.TreasuryText?.(text)||text;
     const interval=chartInterval();
     const coverage=chartWindow(bars,rangeMinutes,interval);
     const coverageLabel=document.getElementById('gold-chart-coverage');
-    const referenceOnly=!archived()&&!(data.points||[]).length&&data.displaySource==='reference';
-    const candles=archived()||Boolean((data.points||[]).length);
+    const referenceOnly=!archived()&&data.displaySource==='reference';
+    const candles=archived()||(!referenceOnly&&Boolean((data.points||[]).length));
     const resolution=interval===5000?'5s':interval===3600000?'H1':'M1';
-    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+' '+(referenceOnly?tr('reference observations'):archived()?'MT5 bid '+resolution+' '+tr('candles'):tr('observed')+' '+resolution+' '+tr('candles'))+' · '+(archived()?((coverage.end-bars[0].t+interval)/86400000).toFixed(1)+' '+tr('days'):Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s')+' '+tr('coverage')+(coverage.span<rangeMinutes*60000?' · '+tr('Auto-fit'):''):tr(archived()?'Waiting for MT5 history import':'Waiting for observed candles');
+    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+' '+(referenceOnly?tr('reference observations'):archived()?(historySource==='gold_reference_archive'?tr('Reference archive'):'MT5 bid '+resolution+' '+tr('candles')):tr('observed')+' '+resolution+' '+tr('candles'))+' · '+(archived()?((coverage.end-bars[0].t+interval)/86400000).toFixed(1)+' '+tr('days'):Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s')+' '+tr('coverage')+(coverage.span<rangeMinutes*60000?' · '+tr('Auto-fit'):''):tr(archived()?'Waiting for recorded history':'Waiting for observed candles');
     const pad={l:16,r:88,t:15,b:32},pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b);
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='12px system-ui, sans-serif';
@@ -255,7 +255,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     try{
       const wallet=document.getElementById('wallet-select')?.value||'';
       const switched=wallet!==lastWallet;
-      if(switched){historyKey='';historyPoints=[];historyFetched=0;historyRequest++;if(lastWallet!==null){markerPanel.close();data.points=[];data.annotations=[];recentTicks=[];}lastFull=0;lastWallet=wallet;draw();}
+      if(switched){historyKey='';historyPoints=[];historySource='';historyFetched=0;historyRequest++;if(lastWallet!==null){markerPanel.close();data.points=[];data.annotations=[];recentTicks=[];}lastFull=0;lastWallet=wallet;draw();}
       const full=switched||Date.now()-lastFull>10000;
       const params=new URLSearchParams();if(wallet)params.set('wallet',wallet);if(!full)params.set('fast','1');
       const response=await fetch('/api/gold/market?'+params.toString(),{credentials:'same-origin',cache:'no-store',
@@ -288,7 +288,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
       const status=document.getElementById('gold-feed-status');
       const tick=document.getElementById('gold-last-tick');
       const detail=document.getElementById('gold-status-text');
-      const last=data.points?.at(-1);const historical=!brokerFresh&&Boolean(last);const mid=brokerFresh?(Number(quote.bid)+Number(quote.ask))/2:historical?Number(last.close??(last.bid+last.ask)/2):refFresh?Number(ref.price):NaN;
+      const last=data.points?.at(-1);const historical=!brokerFresh&&!refFresh&&Boolean(last);const mid=brokerFresh?(Number(quote.bid)+Number(quote.ask))/2:historical?Number(last.close??(last.bid+last.ask)/2):refFresh?Number(ref.price):NaN;
       const text=usd(mid);
       if(headerPrice)headerPrice.textContent=text;
       if(chartPrice)chartPrice.textContent=text;
@@ -297,8 +297,8 @@ const tr=text=>window.TreasuryText?.(text)||text;
       if(tick)tick.textContent=stamp?stamp.slice(0,19).replace('T',' ')+' UTC':'—';
       if(status){status.textContent=tr(historical?'BROKER HISTORY · STALE':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE');status.className='status '+(brokerFresh?'positive':refFresh?'neutral':'negative');}
       const source=document.getElementById('gold-source-label');
-      if(source)source.textContent=tr(!brokerFresh&&(data.points||[]).length?'BROKER HISTORY':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE');
-      if(detail)detail.textContent=!brokerFresh&&(data.points||[]).length?tr('HISTORICAL BROKER CANDLES · FEED STALE'):brokerFresh?`${Math.round((quote.ageMs||0)/100)/10}s ${tr('quote age')}`:tr(refFresh?'REFERENCE ONLY · NOT EXECUTABLE':'OFFLINE / STALE');
+      if(source)source.textContent=tr(historical?'BROKER HISTORY':brokerFresh?'BROKER MT5':refFresh?'INDICATIVE · Gold API':'NO FRESH PRICE');
+      if(detail)detail.textContent=historical?tr('HISTORICAL BROKER CANDLES · FEED STALE'):brokerFresh?`${Math.round((quote.ageMs||0)/100)/10}s ${tr('quote age')}`:tr(refFresh?'REFERENCE ONLY · NOT EXECUTABLE':'OFFLINE / STALE');
       if(canvas.offsetParent)draw();
     }catch(error){
       const status=document.getElementById('gold-feed-status');

@@ -54,6 +54,7 @@ export default async function market(req,res){
    environment:feed.environment,brokerServer:feed.broker_server,heartbeatFresh,quoteFresh:Boolean(freshness),wallet:heartbeatFresh&&feed.state==='connected'&&Date.now()-Date.parse(feed.wallet_at)<45000?feed.wallet:null}:null}));
  }catch(error){
   console.warn('Treasury market snapshot unavailable',error?.code||error?.name);
+  if(!reference)reference=await getGoldReference();
   if(reference){
     const t=Date.parse(reference.updatedAt);
     return res.end(JSON.stringify({ok:true,displaySource:reference.fresh?'reference':'none',
