@@ -1,5 +1,5 @@
 # Treasury Research Agent v0.3 — adaptive setup and temporary dashboard research connection.
-param([switch]$Test,[switch]$Connect,[string]$SnapshotPath,[string]$Model)
+param([switch]$Test,[switch]$Connect,[string]$SnapshotPath,[string]$Model,[string]$HistoryPath)
 $ErrorActionPreference='Stop'
 $root=Join-Path $env:LOCALAPPDATA 'TreasuryResearchAgent'
 New-Item -ItemType Directory -Force -Path $root | Out-Null
@@ -13,6 +13,7 @@ $catalog=@(
  [pscustomobject]@{id='vision';model='qwen3.5:4b';size=4;disk=9;ram=16;freeRam=7},
  [pscustomobject]@{id='pro';model='qwen3.5:9b';size=7.6;disk=15;ram=24;freeRam=11}
 )
+if($HistoryPath -and (-not $SnapshotPath -or $Connect -or $Test)){throw 'Use -HistoryPath with -SnapshotPath only.'}
 if(($Test -and $SnapshotPath) -or ($Connect -and ($Test -or $SnapshotPath))){throw 'Choose one mode.'}
 $os=Get-CimInstance Win32_OperatingSystem
 $ram=(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB
@@ -83,7 +84,20 @@ if($SnapshotPath){
  $data=[IO.File]::ReadAllText($source.FullName)|ConvertFrom-Json
  if($data.schema -ne 'treasury-research-snapshot-v1'){throw 'Invalid snapshot'}
  if((Read-Host 'Review the snapshot first. Type LOCAL to analyze') -cne 'LOCAL'){return}
- Write-Host (Invoke-LocalReview @{question='Review current paper session and ideas';snapshot=$data});return
+ $historySummary=$null
+ if($HistoryPath){
+  $archive=Get-Item -LiteralPath $HistoryPath
+  if($archive.PSIsContainer -or $archive.Length -gt 16777216 -or $archive.Extension -ne '.json'){throw 'Choose a verified history JSON up to 16 MB'}
+  $history=[IO.File]::ReadAllText($archive.FullName)|ConvertFrom-Json
+  if($history.schema -ne 'treasury-verified-history-v1' -or $history.status -ne 'calibrated' -or -not $history.clock){throw 'History is not clock-calibrated'}
+  $historySummary=@{asOf=$history.asOf;clock=$history.clock;conflicts=$history.conflicts;coverage=@{}}
+  foreach($frame in @('M1','M15','H1')){
+   $rows=@($history.series.$frame);$prev=-1;$changes=@();$step=@{M1=60000;M15=900000;H1=3600000}[$frame]
+   foreach($b in $rows){if($b.Count -ne 5 -or [double]$b[0] -le $prev -or [double]$b[0]%$step -ne 0 -or [double]$b[3] -le 0 -or [double]$b[2] -lt [Math]::Max([double]$b[1],[double]$b[4]) -or [double]$b[3] -gt [Math]::Min([double]$b[1],[double]$b[4])){throw 'Invalid or unordered candle'};$prev=[double]$b[0];$changes+=([double]$b[4]-[double]$b[1])}
+   $historySummary.coverage[$frame]=@{count=$rows.Count;meanBarMove=if($changes.Count){($changes|Measure-Object -Average).Average}else{$null};recent=@($rows|Select-Object -Last 12)}
+  }
+ }
+ Write-Host (Invoke-LocalReview @{question='Review current paper session and ideas; explain archived candle coverage without predicting profitability';snapshot=$data;verifiedArchiveSummary=$historySummary});return
 }
 if(-not $Connect){if((Read-Host 'Type CONNECT to start dashboard research connection, or Enter to finish setup') -cne 'CONNECT'){return}}
 Write-Host 'Dashboard > Research console > Generate connection code. Paste the code below (not saved on disk).'

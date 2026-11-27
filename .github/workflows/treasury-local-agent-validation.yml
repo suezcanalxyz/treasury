@@ -2,7 +2,7 @@ name: Treasury local agent validation
 on:
   pull_request:
     branches: [master]
-    paths: ['public/treasury-research-agent.ps1','.github/workflows/treasury-local-agent-validation.yml']
+    paths: ['public/treasury-research-agent.ps1','public/treasury-connect-v3.7.ps1','.github/workflows/treasury-local-agent-validation.yml']
 permissions:
   contents: read
 jobs:
@@ -18,5 +18,9 @@ jobs:
           $tokens=$null
           $errors=$null
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'public/treasury-research-agent.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
+          if($errors.Count){$errors | Format-List;exit 1}
+          $tokens=$null
+          $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'public/treasury-connect-v3.7.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
           if($errors.Count){$errors | Format-List;exit 1}
           Write-Host 'Windows PowerShell syntax valid'

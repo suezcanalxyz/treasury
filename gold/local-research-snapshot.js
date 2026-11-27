@@ -25,3 +25,13 @@ export async function researchSnapshot(pool,subject){
   return {schema:'treasury-research-snapshot-v1',asOf:new Date(now).toISOString(),mode:'read_only_manual_export',market:quote?{symbol:quote.symbol,bid:numeric(quote.bid),ask:numeric(quote.ask),tickAt:quote.tick_at,receivedAt:quote.received_at,fresh:Number.isFinite(tick)&&tick<=now+5000&&now-tick<=45000}:null,session:projectArena(row?presentArena(row):null),catalogue,history,recentTrades:trades,ideas:ideas.map(projectIdea),drafts:drafts.map(r=>({createdAt:r.created_at,title:bounded(r.payload?.title,120),idea:bounded(r.payload?.idea,1500),entry:bounded(r.payload?.entry,700),exit:bounded(r.payload?.exit,700)})),limitations:['Own account financial data and personal notes only; shared catalogue definitions; no other member notes or attachments','Snapshot, not a streaming feed; no market forecast or execution permission','Free text may contain personal information: review before sharing with any model']};
  });
 }
+
+export async function exportVerifiedHistory(pool,subject){
+ return scopedAccount(pool,subject,async db=>{
+  const {rows:[account]}=await db.query("SELECT c.id,c.broker_server FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject WHERE c.author_subject=$1 AND c.environment='demo' AND c.status='verified_readonly' AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL ORDER BY (c.id=(SELECT connection_id FROM treasury.gold_arena WHERE author_subject=$1 AND stopped_at IS NULL LIMIT 1)) DESC NULLS LAST,c.wallet_observed_at DESC NULLS LAST LIMIT 1",[subject]);
+  const now=Date.now();if(!account)return {schema:'treasury-verified-history-v1',asOf:new Date(now).toISOString(),clock:null,series:{},status:'no_demo_wallet'};
+  const h=await loadCalibratedHistory(db,account.id,now,account.broker_server,true);
+  const series=Object.fromEntries(['M1','M15','H1'].map(res=>[res,h.rows.filter(r=>r.resolution===res).sort((a,b)=>Date.parse(a.bar_at)-Date.parse(b.bar_at)).map(r=>[Date.parse(r.bar_at),numeric(r.open_price),numeric(r.high_price),numeric(r.low_price),numeric(r.close_price)])]));
+  return {schema:'treasury-verified-history-v1',asOf:new Date(now).toISOString(),clock:h.clock,status:h.clock?'calibrated':'clock_unverified',series,silver:h.silver??[],conflicts:h.conflicts?.length??0,limitations:['Current verified clock regime only','No tick execution, synthetic fill or external replay data','Unresolved native conflicts excluded; coverage gaps may remain']};
+ });
+}
