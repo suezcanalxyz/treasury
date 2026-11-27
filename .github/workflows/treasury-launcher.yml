@@ -24,7 +24,12 @@ jobs:
           $csc=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           if(-not(Test-Path $csc)){throw 'Windows .NET Framework compiler unavailable'}
           New-Item -ItemType Directory -Force dist|Out-Null
-          & $csc /nologo /target:winexe /platform:x64 /optimize+ /out:dist/TreasuryLauncher.exe /reference:System.Windows.Forms.dll /win32manifest:launcher/app.manifest /resource:public/treasury-setup-center.ps1,Treasury.SetupCenter.ps1 launcher/TreasuryLauncher.cs
+          $source=(Resolve-Path 'launcher/TreasuryLauncher.cs').Path
+          $manifest=(Resolve-Path 'launcher/app.manifest').Path
+          $resource=(Resolve-Path 'public/treasury-setup-center.ps1').Path
+          $output=Join-Path $PWD 'dist\TreasuryLauncher.exe'
+          $compilerArgs=@('/nologo','/target:winexe','/platform:x64','/optimize+',('/out:"'+$output+'"'),'/reference:System.Windows.Forms.dll',('/win32manifest:"'+$manifest+'"'),('/resource:"'+$resource+'",Treasury.SetupCenter.ps1'),('"'+$source+'"'))
+          & $csc @compilerArgs
           if($LASTEXITCODE -ne 0){throw 'Build failed'}
           foreach($test in @('--self-test','treasury://setup?cmd=bad')){
             $p=Start-Process -FilePath (Join-Path $PWD 'dist/TreasuryLauncher.exe') -ArgumentList $test -Wait -PassThru
