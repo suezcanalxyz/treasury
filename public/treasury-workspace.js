@@ -93,7 +93,7 @@
       quickConsent.checked=false;quickAction.disabled=true;quickStatus.hidden=false;
       if(choice==='first'){
         localized(quickStatus,'Download requested. Open the file and approve registration locally.');
-        window.location.assign('https://github.com/suezcanalxyz/treasury/releases/download/launcher-v0.3.0/TreasuryLauncher.exe');
+        window.location.assign('https://github.com/suezcanalxyz/treasury/releases/download/launcher-v0.4.0/TreasuryLauncher.exe');
       }else if(choice==='installed'){
         localized(quickStatus,'Opening requested. Approve the browser prompt. If nothing opens, choose First time.');
         window.location.assign('treasury://setup');
