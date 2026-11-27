@@ -9,7 +9,7 @@ import {listLibrary,libraryDetail,saveLibraryRevision,reviewLibrary} from '../..
 import {workspaceSubjectForRequest,securityHeaders} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
 import {STRATEGIES,DESKS} from '../../gold/lab/strategy-library.mjs';
-import {needsExternal} from '../../gold/lab/arena.mjs';
+import {ANALYTICAL_PAUSE_UTC,needsExternal} from '../../gold/lab/arena.mjs';
 import {scopeArena,arenaConnections,presentArena,startArena,stopArena,getDemoPreparation} from '../../gold/lab/arena-store.mjs';
 const ORIGIN='https://treasury.suezcanal.xyz';
 const send=(res,status,body)=>{res.statusCode=status;return res.end(JSON.stringify(body));};
@@ -41,7 +41,15 @@ export default async function handler(req,res){
    }else{
    const {rows:history}=await db.query('SELECT id,started_at,stopped_at,updated_at FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY started_at DESC LIMIT 20',[subject]);
    const author=await loadTeamAuthors(db);
-   payload={classic:await loadSession(db,subject),drafts:(await listDrafts(db)).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,author:author(s.approvedAuthor),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
+   const {rows:catalogueNotes}=await db.query(`
+    SELECT DISTINCT ON (payload->>'strategyId') payload->>'strategyId' AS strategy_id,
+      payload->>'note' AS note, author_subject
+    FROM treasury.strategy_observation
+    WHERE archived_at IS NULL AND payload->>'strategyId' IS NOT NULL
+      AND length(trim(payload->>'note'))>0
+    ORDER BY payload->>'strategyId',created_at DESC,id DESC`);
+   const notesByStrategy=new Map(catalogueNotes.map(note=>[note.strategy_id,{text:note.note,author:author(note.author_subject).name}]));
+   payload={classic:await loadSession(db,subject),drafts:(await listDrafts(db)).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,catalogueNote:notesByStrategy.get(s.id)||null,author:author(s.approvedAuthor),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,analyticalPause:ANALYTICAL_PAUSE_UTC,connections:await arenaConnections(db,subject),arena:presentArena(rows[0]),history};
    }
   }else{
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});
