@@ -118,6 +118,7 @@ internal static class TreasuryLauncher {
                         if (Registered() && MessageBox.Show("Remove the Treasury browser protocol for this Windows user? Installed models and connectors are retained.", "Treasury Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) Registry.CurrentUser.DeleteSubKeyTree(Key, false);
                         return 0;
                     }
+                    bool reconnect = args.Length == 1 && Reconnect(args[0]);
                     if (args.Length == 0) {
                         var current = Assembly.GetExecutingAssembly();
                         Version version = current.GetName().Version;
@@ -128,11 +129,9 @@ internal static class TreasuryLauncher {
                             return 0;
                         }
                         if (registered && installed != null && installed < version) {
-                            if (Confirm("Upgrade launcher from " + installed.ToString(3) + " to " + version.ToString(3) + "?")) {
-                                CopyLauncher();
-                                Alert("Launcher upgraded. Use Connect in the Treasury dashboard when you are ready.");
-                            }
-                            return 0;
+                            if (!Confirm("Upgrade launcher from " + installed.ToString(3) + " to " + version.ToString(3) + " and open Reconnect?")) return 0;
+                            CopyLauncher();
+                            reconnect = true;
                         }
                         if (!registered || installed == null) {
                             string action = registered || installed != null || File.Exists(Installed) ? "Repair launcher registration" : "Install launcher";
@@ -141,7 +140,7 @@ internal static class TreasuryLauncher {
                             if (installed != version) CopyLauncher();
                         }
                     } else if (!Registered()) { Alert("Download and open Treasury Launcher once to register it."); return 3; }
-                    using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ReopenEvent)) { return OpenSetup(args.Length == 1 && Reconnect(args[0])); }
+                    using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ReopenEvent)) { return OpenSetup(reconnect); }
                 } finally { if (owned) mutex.ReleaseMutex(); }
             }
         } catch (Exception e) { Alert("Treasury Launcher: " + e.Message); return 1; }

@@ -65,7 +65,7 @@
   document.querySelectorAll('[data-life]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-life]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));document.querySelectorAll('[data-life-panel]').forEach(x=>x.hidden=x.dataset.lifePanel!==b.dataset.life);}));
   const tr=text=>window.TreasuryText?.(text)||text;
   function localized(el,english){if(el){el.dataset.text=english;el.textContent=tr(english);}}
-  let pendingDevice=null, walletPollBusy=false;
+  let pendingDevice=null, walletPollBusy=false, reconnectAttempt=null;
   const walletDialog=document.getElementById('mt5-connect');
   function openWalletDialog(){document.querySelector('.account-menu')?.removeAttribute('open');if(walletDialog&&!walletDialog.open)walletDialog.showModal();}
   document.querySelectorAll('[data-open-wallet]').forEach(b=>b.addEventListener('click',openWalletDialog));
@@ -78,11 +78,11 @@
     const choiceButtons=[...quick.querySelectorAll('[data-broker-setup-choice]')];
     function selectSetupChoice(choice){
       if(!['first','installed'].includes(choice))return;
-      quick.dataset.choice=choice;quickConsent.checked=false;quickAction.disabled=true;quickStatus.hidden=true;
+      reconnectAttempt=null;quick.dataset.choice=choice;quickConsent.checked=false;quickAction.disabled=true;quickStatus.hidden=true;
       for(const b of choiceButtons)b.setAttribute('aria-pressed',String(b.dataset.brokerSetupChoice===choice));
       for(const p of quick.querySelectorAll('[data-broker-choice-detail]'))p.hidden=p.dataset.brokerChoiceDetail!==choice;
       localized(document.getElementById('broker-consent-text'),choice==='first'?'I approve downloading the unsigned Windows launcher.':'I approve opening the registered local Treasury application.');
-      localized(quickAction,choice==='first'?'Download Treasury Launcher':'Open Treasury Setup');
+      localized(quickAction,choice==='first'?'Download Treasury Launcher':'Connect');
     }
     for(const b of choiceButtons)b.addEventListener('click',()=>selectSetupChoice(b.dataset.brokerSetupChoice));
     quickConsent.addEventListener('change',()=>{quickAction.disabled=!quickConsent.checked;});
@@ -95,7 +95,8 @@
         localized(quickStatus,'Download requested. Open the file and approve registration locally.');
         window.location.assign('https://github.com/suezcanalxyz/treasury/releases/download/launcher-v0.7.0/TreasuryLauncher.exe');
       }else if(choice==='installed'){
-        localized(quickStatus,'Opening requested. Approve the browser prompt. If nothing opens, choose First time.');
+        reconnectAttempt={wallet:walletSelect?.value,startedAt:Date.now()};
+        localized(quickStatus,'Connecting. Approve the browser prompt and confirm on this PC.');
         window.location.assign('treasury://reconnect');
       }
     });
@@ -128,6 +129,18 @@
     document.body.dataset.accountMode=accountMode;
     put('broker-environment-description',accountMode==='live'?'Live wallet is read-only. Real orders are disabled.':'Demo uses virtual capital. No real orders.');
     const connected=activeWallet?.status==='verified_readonly'&&activeWallet.state==='connected'&&Date.now()-Date.parse(activeWallet.last_heartbeat_at)<45000;
+    if(reconnectAttempt&&quickStatus){
+      if(reconnectAttempt.wallet&&activeWallet?.id!==reconnectAttempt.wallet){
+        reconnectAttempt=null;
+        quickStatus.hidden=true;
+      }else if(connected&&activeWallet?.feed_ready){
+        reconnectAttempt=null;
+        localized(quickStatus,'Connected');
+      }else if(Date.now()-reconnectAttempt.startedAt>90000){
+        reconnectAttempt=null;
+        localized(quickStatus,'Connection still pending. Check the local launcher and MetaTrader.');
+      }
+    }
     put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':'Feed waiting'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Offline':activeWallet?.status==='awaiting_bridge'?'Pairing':'Connect wallet');
     document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected&&activeWallet?.feed_ready));
     put('wallet-total-balance',fmt(w?.balance));
