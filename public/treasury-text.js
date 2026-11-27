@@ -1,5 +1,12 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"What Treasury Connect installs":"شنوة يثبّت Treasury Connect",
+"For optional AI, the Research Agent installs missing OpenCode and Ollama after your confirmation. A GPU is optional. The market connector works without AI.":"للذكاء الاصطناعي الاختياري، وكيل البحث يثبّت OpenCode وOllama إذا ناقصين بعد موافقتك. GPU اختياري. رابط السوق يخدم من غير AI.",
+"You need an invited Suez Identity account, Windows x64 and MetaTrader 5 signed into your broker account. For optional AI, the Research Agent installs missing OpenCode and Ollama after your confirmation. A GPU is optional. The market connector works without AI.":"يلزمك حساب Suez Identity مدعو وWindows x64 وMT5 مربوط بحساب الوسيط. وكيل البحث يثبّت OpenCode وOllama الناقصين بعد موافقتك. GPU اختياري ورابط السوق يخدم من غير AI.",
+"Run the Research Agent package first: it checks Windows x64, RAM, free memory, disk and GPU name. It lists missing components and installs them only after INSTALL RUNTIMES. It reuses compatible OpenCode and Ollama, then rechecks resources and recommends one model. Choose a profile and type INSTALL to download only that model.":"شغّل حزمة وكيل البحث: يتثبّت من Windows وRAM والقرص وGPU، يعرض البرامج الناقصة ويثبّتها كان بعد INSTALL RUNTIMES. يعاود يستعمل الموجود ويقترح موديل واحد. اختارو واكتب INSTALL.",
+"Copy the setup command, paste into PowerShell and press Enter. Review the downloaded script and type RUN to approve running it. Read the component plan, confirm INSTALL RUNTIMES if needed, choose the recommended model or a smaller one, confirm INSTALL, then CONNECT and READY after the synthetic test.":"انسخ الأمر في PowerShell واضغط Enter. راجع السكريبت واكتب RUN. اقرا قائمة البرامج واكتب INSTALL RUNTIMES إذا يلزم، اختار الموديل المقترح ولا أصغر، أكّد INSTALL وبعد CONNECT وREADY بعد الاختبار.",
+"Allow at least 8 GB free on the runtime drive when Ollama is missing, in addition to the selected model budget. Actual installed size and temporary space vary. Existing global OpenCode settings are not replaced.":"خلّي 8 GB على الأقل فارغين في قرص البرامج إذا Ollama ناقص، زيادة على مساحة الموديل. المساحة الفعلية تتبدّل. إعدادات OpenCode العامة ما تتبدّلش.",
+
 "Account":"الحساب",
 "Install & Use":"التثبيت والاستعمال",
 "Setup checklist":"قائمة خطوات التثبيت",
