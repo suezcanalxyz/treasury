@@ -28,8 +28,8 @@ function Find-MT5 {
  foreach($key in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')){
   foreach($app in @(Get-ItemProperty -Path $key -ErrorAction SilentlyContinue|Where-Object {$_.DisplayName -match 'MetaTrader 5|MT5'})){if($app.InstallLocation){$paths+=Join-Path $app.InstallLocation 'terminal64.exe'}}
  }
- $found=@($paths|Where-Object {Test-Path -LiteralPath $_ -PathType Leaf})
- return @{detected=($found.Count -gt 0);running=$false}
+ $found=@($paths|Where-Object {Test-Path -LiteralPath $_ -PathType Leaf}|Sort-Object -Unique)
+ return @{detected=($found.Count -gt 0);running=$false;paths=$found}
 }
 function Start-TrackedChild($arguments,$stdout,$stderr){
  $p=Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $arguments -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden -PassThru
@@ -172,7 +172,7 @@ main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:1
 .package-components{border-top:1px solid #34464c;padding-top:12px;display:grid;gap:8px;font-size:13px}.preview-list{display:grid;gap:6px}.preview-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:12px;line-height:1.4}.preview-row span:first-child{min-width:0;overflow-wrap:anywhere}.preview-state{font-size:11px;text-align:end;color:#d9b969;flex:none;max-width:55%}.preview-state.ok{color:#81c8a8}.model-inventory{border:1px solid #34464c;background:#172126;border-radius:7px;padding:10px;display:grid;gap:6px}.model-inventory strong{font-size:12px}.model-inventory p{font-size:11px!important;color:#aabcb9}.model-inventory .preview-row{font-size:11px}.model-inventory .preview-state{font-size:10px}.package .requirements{min-height:0}.package-top .tag{max-width:66%;text-align:end}.package[data-compatible=false] .tag.pending{color:#d9b969}
 </style></head><body><main><header><div><small>SUEZ / TREASURY</small><h1>Setup Center</h1><small>Local installation · Windows x64 · v0.5</small></div><button id="close">Close</button></header>
 <div class="steps" aria-label="Setup progress"><span id="step-scan" class="current">01 Scan</span><span>→</span><span id="step-choose">02 Choose</span><span>→</span><span id="step-review">03 Install</span><span>→</span><span id="step-finish">04 Connect</span></div>
-<section id="reconnect-section" hidden><h2>Reconnect this PC</h2><p>Authorize Treasury to start the installed connector and, if configured, the local AI. Treasury will reopen when the services have been launched.</p><div class="actions"><button id="reconnect" class="primary">Authorize reconnect</button><button id="guided">Open guided setup</button></div><p id="launcher-update" class="muted" hidden></p><p id="reconnect-status" role="status"></p></section>
+<section id="reconnect-section" hidden><h2>Reconnect this PC</h2><p>Authorize Treasury to open MetaTrader 5, start the connector, and start local AI if configured. Treasury will reopen to show the updated connection and market data.</p><div class="actions"><button id="reconnect" class="primary">Authorize reconnect</button><button id="guided">Open guided setup</button></div><p id="launcher-update" class="muted" hidden></p><p id="reconnect-status" role="status"></p></section>
 <section id="scan-section"><div class="choice-heading"><small class="eyebrow">BEFORE YOU START</small><h2>Check your computer</h2><p>Allow Treasury to check which version will work on this computer.</p></div>
 <div class="scan-permission-card"><div class="package-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/></svg></div><h3>What we check</h3><ul class="feature-list"><li>Windows version, processor and GPU</li><li>Installed RAM, available memory and free disk space</li><li>MetaTrader, Python, OpenCode, Ollama and installed AI models</li></ul><div class="scan-privacy">The scan stays on your computer. No personal files, broker passwords or hardware inventory are uploaded. This step does not install software.</div></div>
 <label class="consent-row"><input type="checkbox" id="scan-consent"> <span>I authorize this local compatibility scan.</span></label><button class="primary full" id="authorize-scan" disabled>Scan my computer</button><p id="scan-feedback" role="status" aria-live="polite">Waiting for your permission.</p></section>
@@ -251,11 +251,30 @@ function Start-ExistingOllama {
  }
  throw 'The installed Ollama service did not start. Open guided setup to check the local AI.'
 }
+function Open-MT5 {
+ $terminal=Find-MT5
+ if($terminal.running){return}
+ if(-not $terminal.detected){throw 'MetaTrader 5 is missing. Open guided setup.'}
+ if($terminal.paths.Count -ne 1){throw 'Multiple MetaTrader 5 installations found. Open your broker terminal, then retry.'}
+ $exe=$terminal.paths[0]
+ Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe)
+ for($i=0;$i -lt 15;$i++){
+  Start-Sleep -Seconds 1
+  if((Find-MT5).running){return}
+ }
+ throw 'MetaTrader 5 did not start. Open your broker terminal and retry.'
+}
 function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
  if($mode -cnotin @('core','ai')){throw 'Select a package in guided setup first'}
  $script:scan=Scan
  if(-not $script:scan.coreReady){throw 'Treasury Connect needs attention. Open guided setup.'}
- if(-not $script:scan.mt5Running){throw 'Open MetaTrader 5, sign in, and try again.'}
+ if(-not $script:scan.mt5Running){Open-MT5}
+ $py=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\venv\Scripts\python.exe'
+ if(-not (Test-CoreRunning)){
+  # Check the local broker session without reading or transmitting login details.
+  & $py -c "import MetaTrader5 as mt5; ready = mt5.initialize(timeout=10000) and mt5.account_info() is not None; mt5.shutdown(); raise SystemExit(0 if ready else 1)"
+  if($LASTEXITCODE -ne 0){throw 'MetaTrader 5 is open. Sign in to your broker account, then retry.'}
+ }
  $agentPath=$null
  if($mode -eq 'ai'){
   if($ReuseProfile -and $script:scan.ollama -and -not $script:scan.ollamaOnline){
@@ -269,7 +288,6 @@ function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
   if(-not $active){$agentPath=Get-Package agent}
  }
  if(-not (Test-CoreRunning)){
-  $py=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\venv\Scripts\python.exe'
   $file=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\mt5_start.py'
   Start-Process -FilePath $py -ArgumentList ('-u "'+$file+'"')
  }
