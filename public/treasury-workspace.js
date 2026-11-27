@@ -72,6 +72,34 @@
   const menu=document.querySelector('.account-menu');document.addEventListener('click',e=>{if(menu?.open&&!menu.contains(e.target))menu.open=false;});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu?.open){menu.open=false;menu.querySelector('summary')?.focus();}});
   document.getElementById('wallet-connect')?.addEventListener('click',openWalletDialog);
   if(location.hash==='#mt5-connect')openWalletDialog();
+  // Consent is intentionally ephemeral. Never launch or download on menu open, environment change, or telemetry refresh.
+  const quick=document.getElementById('broker-quick-setup'),quickConsent=document.getElementById('broker-setup-consent'),quickAction=document.getElementById('broker-setup-action'),quickStatus=document.getElementById('broker-setup-status');
+  if(quick&&quickConsent&&quickAction){
+    const choiceButtons=[...quick.querySelectorAll('[data-broker-setup-choice]')];
+    function selectSetupChoice(choice){
+      if(!['first','installed'].includes(choice))return;
+      quick.dataset.choice=choice;quickConsent.checked=false;quickAction.disabled=true;quickStatus.hidden=true;
+      for(const b of choiceButtons)b.setAttribute('aria-pressed',String(b.dataset.brokerSetupChoice===choice));
+      for(const p of quick.querySelectorAll('[data-broker-choice-detail]'))p.hidden=p.dataset.brokerChoiceDetail!==choice;
+      localized(document.getElementById('broker-consent-text'),choice==='first'?'I approve downloading the unsigned Windows launcher.':'I approve opening the registered local Treasury application.');
+      localized(quickAction,choice==='first'?'Download Treasury Launcher':'Open Treasury Setup');
+    }
+    for(const b of choiceButtons)b.addEventListener('click',()=>selectSetupChoice(b.dataset.brokerSetupChoice));
+    quickConsent.addEventListener('change',()=>{quickAction.disabled=!quickConsent.checked;});
+    menu?.addEventListener('toggle',()=>{if(!menu.open){quickConsent.checked=false;quickAction.disabled=true;}});
+    quickAction.addEventListener('click',()=>{
+      if(!quickConsent.checked)return;
+      const choice=quick.dataset.choice;
+      quickConsent.checked=false;quickAction.disabled=true;quickStatus.hidden=false;
+      if(choice==='first'){
+        localized(quickStatus,'Download requested. Open the file and approve registration locally.');
+        window.location.assign('https://github.com/suezcanalxyz/treasury/releases/download/launcher-v0.2.0/TreasuryLauncher.exe');
+      }else if(choice==='installed'){
+        localized(quickStatus,'Opening requested. Approve the browser prompt. If nothing opens, choose First time.');
+        window.location.assign('treasury://setup');
+      }
+    });
+  }
   const installerCommand = window.TreasurySetup.connectorCommand;
   document.getElementById('copy-install-command')?.addEventListener('click',async()=>{const status=document.getElementById('copy-install-status');try{await navigator.clipboard.writeText(installerCommand);localized(status,'Copied. Paste into Windows PowerShell and press Enter. Setup installs and starts the connector.');}catch{const area=document.createElement('textarea');area.readOnly=true;area.value=installerCommand;delete status.dataset.text;status.replaceChildren(area);area.select();}});
   document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.closeDialog)?.close()));
@@ -98,6 +126,7 @@
     put('mt5-wallet-state',w?activeWallet.broker_server+(' · '+tr(activeWallet.feed_ready?'Wallet + feed READY':'Wallet online / waiting for feed')):activeWallet?'Waiting for verified account telemetry':tr('Select a paired')+' '+tr(accountMode==='demo'?'Demo':'Live')+' '+tr('wallet'));
     put('wallet-dialog-state',w?activeWallet.broker_server+' · '+activeWallet.environment.toUpperCase()+' · '+tr(activeWallet.feed_ready?'Wallet and feed ready':'Waiting for market feed'):'No connected wallet selected');
     document.body.dataset.accountMode=accountMode;
+    put('broker-environment-description',accountMode==='live'?'Live wallet is read-only. Real orders are disabled.':'Demo uses virtual capital. No real orders.');
     const connected=activeWallet?.status==='verified_readonly'&&activeWallet.state==='connected'&&Date.now()-Date.parse(activeWallet.last_heartbeat_at)<45000;
     put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':'Feed waiting'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Offline':activeWallet?.status==='awaiting_bridge'?'Pairing':'Connect wallet');
     document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected&&activeWallet?.feed_ready));
