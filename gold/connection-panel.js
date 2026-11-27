@@ -1,4 +1,4 @@
-export const launcherDownload='https://github.com/suezcanalxyz/treasury/releases/download/launcher-v0.6.0/TreasuryLauncher.exe';
+export const launcherDownload='https://github.com/suezcanalxyz/treasury/releases/download/launcher-v0.7.0/TreasuryLauncher.exe';
 const icon=(path)=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>';
 const openIcon=icon('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4m-3-10h6m-3-3 3 3-3 3"/>');
 const downloadIcon=icon('<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>');
@@ -10,10 +10,10 @@ export function renderBrokerQuickSetup({paired=false}={}){
  const choice=paired?'installed':'first';
  return `<div class="broker-quick-setup" id="broker-quick-setup" data-choice="${choice}" aria-label="Workstation setup">
  <div class="broker-quick-heading"><strong data-text>Workstation setup</strong><small data-text>Windows x64 · local installation</small></div>
- <div class="broker-setup-choices" role="group" aria-label="Setup path"><button type="button" data-broker-setup-choice="first" aria-pressed="${choice==='first'}"><span data-text>First time</span><small data-text>Download launcher</small></button><button type="button" data-broker-setup-choice="installed" aria-pressed="${choice==='installed'}"><span data-text>Already installed</span><small data-text>Open setup</small></button></div>
- <div class="broker-setup-description"><p data-broker-choice-detail="first"${choice==='first'?'':' hidden'} data-text>Download the portable launcher and open it once. Windows will ask you to approve registration. Choose Connect or Connect + AI in the local wizard.</p><p data-broker-choice-detail="installed"${choice==='installed'?'':' hidden'} data-text>Allow the browser to open Treasury Setup. Reuse your existing components or choose a package after the computer scan.</p></div>
+ <div class="broker-setup-choices" role="group" aria-label="Setup path"><button type="button" data-broker-setup-choice="first" aria-pressed="${choice==='first'}"><span data-text>First time</span><small data-text>Download launcher</small></button><button type="button" data-broker-setup-choice="installed" aria-pressed="${choice==='installed'}"><span data-text>Already installed</span><small data-text>Connect this PC</small></button></div>
+ <div class="broker-setup-description"><p data-broker-choice-detail="first"${choice==='first'?'':' hidden'} data-text>Download the portable launcher and open it once. Windows will ask you to approve registration. Choose Connect or Connect + AI in the local wizard.</p><p data-broker-choice-detail="installed"${choice==='installed'?'':' hidden'} data-text>Open the installed launcher and authorize this PC to reconnect. Saved pairings are reused.</p></div>
  <div class="broker-consent"><strong data-text>Explicit permission</strong><label><input id="broker-setup-consent" type="checkbox"><span id="broker-consent-text" data-text>${choice==='first'?'I approve downloading the unsigned Windows launcher.':'I approve opening the registered local Treasury application.'}</span></label><small data-text>Opening setup does not authorize installation, private AI analysis, or real orders. Each installation needs local approval.</small></div>
- <button type="button" id="broker-setup-action" class="broker-setup-primary" disabled data-text>${choice==='first'?'Download Treasury Launcher':'Open Treasury Setup'}</button>
+ <button type="button" id="broker-setup-action" class="broker-setup-primary" disabled data-text>${choice==='first'?'Download Treasury Launcher':'Connect'}</button>
  <p id="broker-setup-status" class="broker-setup-status" role="status" hidden></p>
  <div class="broker-setup-links"><a href="/api/workspace?account=1#connection" data-text>Manage setup in Account</a><a href="${launcherDownload}.sha256" data-text>SHA-256 checksum</a></div>
  </div>`;

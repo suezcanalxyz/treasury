@@ -1,4 +1,4 @@
-﻿# Treasury Setup Center v0.6. Windows x64, current user, local browser only.
+﻿# Treasury Setup Center v0.7. Windows x64, current user, local browser only.
 param([switch]$SelfTest,[switch]$LauncherManaged,[switch]$Reconnect)
 $ErrorActionPreference='Stop'
 if($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64'){throw 'Windows x64 required'}
@@ -28,8 +28,8 @@ function Find-MT5 {
  foreach($key in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')){
   foreach($app in @(Get-ItemProperty -Path $key -ErrorAction SilentlyContinue|Where-Object {$_.DisplayName -match 'MetaTrader 5|MT5'})){if($app.InstallLocation){$paths+=Join-Path $app.InstallLocation 'terminal64.exe'}}
  }
- $found=@($paths|Where-Object {Test-Path -LiteralPath $_ -PathType Leaf})
- return @{detected=($found.Count -gt 0);running=$false}
+ $found=@($paths|Where-Object {Test-Path -LiteralPath $_ -PathType Leaf}|Sort-Object -Unique)
+ return @{detected=($found.Count -gt 0);running=$false;paths=$found}
 }
 function Start-TrackedChild($arguments,$stdout,$stderr){
  $p=Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $arguments -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden -PassThru
@@ -172,7 +172,7 @@ main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:1
 .package-components{border-top:1px solid #34464c;padding-top:12px;display:grid;gap:8px;font-size:13px}.preview-list{display:grid;gap:6px}.preview-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:12px;line-height:1.4}.preview-row span:first-child{min-width:0;overflow-wrap:anywhere}.preview-state{font-size:11px;text-align:end;color:#d9b969;flex:none;max-width:55%}.preview-state.ok{color:#81c8a8}.model-inventory{border:1px solid #34464c;background:#172126;border-radius:7px;padding:10px;display:grid;gap:6px}.model-inventory strong{font-size:12px}.model-inventory p{font-size:11px!important;color:#aabcb9}.model-inventory .preview-row{font-size:11px}.model-inventory .preview-state{font-size:10px}.package .requirements{min-height:0}.package-top .tag{max-width:66%;text-align:end}.package[data-compatible=false] .tag.pending{color:#d9b969}
 </style></head><body><main><header><div><small>SUEZ / TREASURY</small><h1>Setup Center</h1><small>Local installation · Windows x64 · v0.5</small></div><button id="close">Close</button></header>
 <div class="steps" aria-label="Setup progress"><span id="step-scan" class="current">01 Scan</span><span>→</span><span id="step-choose">02 Choose</span><span>→</span><span id="step-review">03 Install</span><span>→</span><span id="step-finish">04 Connect</span></div>
-<section id="reconnect-section" hidden><h2>Reconnect this PC</h2><p>Authorize Treasury to start the installed connector and, if configured, the local AI. Treasury will reopen when the services have been launched.</p><div class="actions"><button id="reconnect" class="primary">Authorize reconnect</button><button id="guided">Open guided setup</button></div><p id="reconnect-status" role="status"></p></section>
+<section id="reconnect-section" hidden><h2>Reconnect this PC</h2><p>Authorize Treasury to open MetaTrader 5, start the connector, and start local AI if configured. Treasury will reopen to show the updated connection and market data.</p><div class="actions"><button id="reconnect" class="primary">Authorize reconnect</button><button id="guided">Open guided setup</button></div><div id="launcher-update" class="muted" hidden><p id="launcher-update-message"></p><a href="https://treasury.suezcanal.xyz/treasury-guide.html#setup-center" target="_blank" rel="noopener noreferrer">Get launcher update</a></div><p id="reconnect-status" role="status"></p></section>
 <section id="scan-section"><div class="choice-heading"><small class="eyebrow">BEFORE YOU START</small><h2>Check your computer</h2><p>Allow Treasury to check which version will work on this computer.</p></div>
 <div class="scan-permission-card"><div class="package-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/></svg></div><h3>What we check</h3><ul class="feature-list"><li>Windows version, processor and GPU</li><li>Installed RAM, available memory and free disk space</li><li>MetaTrader, Python, OpenCode, Ollama and installed AI models</li></ul><div class="scan-privacy">The scan stays on your computer. No personal files, broker passwords or hardware inventory are uploaded. This step does not install software.</div></div>
 <label class="consent-row"><input type="checkbox" id="scan-consent"> <span>I authorize this local compatibility scan.</span></label><button class="primary full" id="authorize-scan" disabled>Scan my computer</button><p id="scan-feedback" role="status" aria-live="polite">Waiting for your permission.</p></section>
@@ -189,12 +189,18 @@ main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:1
 <h3 style="margin-top:18px">Installation plan</h3><p>Only missing or incompatible components will be installed. Existing compatible components are retained.</p><div id="plan" class="list"></div><p id="block" role="status"></p><label id="install-consent-row" class="consent-row"><input type="checkbox" id="consent"> <span>I approve the listed installation and local service startup. No private AI analysis or broker orders are authorized.</span></label><div class="actions"><button class="primary full" id="install" disabled>Install selected package</button></div>
 <div id="progress" hidden><h3 style="margin-top:18px">Installation status</h3><p id="state" role="status"></p><button id="retry-scan" class="quiet">Verify installed components again</button><details><summary>Technical details / installer log</summary><pre id="log"></pre></details></div></section>
 <section id="finish-section" hidden><small class="eyebrow">READY TO CONNECT</small><h2>Finish setup</h2><p id="finish-info">The selected components have been verified. Open MetaTrader and sign in before finishing. Saved pairings are reused. Keep the service terminals open and check the connection in Treasury.</p><div id="finish-components" class="preview-list" style="margin-bottom:16px"></div><button class="primary full" id="finish" disabled>Connect</button><p id="finish-status" role="status"></p></section>
-<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.6</footer>
+<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.7</footer>
 </main><script nonce="NONCE">
 const token=location.hash.slice(1)||sessionStorage.getItem('treasury-setup-token')||'';if(location.hash)sessionStorage.setItem('treasury-setup-token',token);history.replaceState(null,'',location.pathname);
 const $=id=>document.getElementById(id);let reconnect=__RECONNECT_MODE__;
 function returnToTreasury(){sessionStorage.removeItem('treasury-setup-token');location.replace('https://treasury.suezcanal.xyz/')}
 $('reconnect-section').hidden=!reconnect;$('scan-section').hidden=reconnect;
+if(reconnect)api('/launcher-version').then(({installed,latest})=>{
+ if(!installed||!latest)return;
+ const note=$('launcher-update');
+ $('launcher-update-message').textContent='Launcher '+latest+' is available. You can reconnect with '+installed+'.';
+ note.hidden=false;
+}).catch(()=>{});
 $('guided').onclick=()=>{reconnect=false;$('reconnect-section').hidden=true;controls()};
 $('reconnect').onclick=async()=>{const b=$('reconnect');b.disabled=true;$('reconnect-status').textContent='Starting installed services…';try{await api('/action',{action:'reconnect',approved:true});returnToTreasury()}catch(e){$('reconnect-status').textContent=e.message;b.disabled=false}};let scan=null,mode='',selected='',busy=false,signature='',status='',inFlight=false,hadInstall=false,stage='scan';function node(tag,txt){const e=document.createElement(tag);e.textContent=txt;return e}
 async function api(path,body){const r=await fetch(path,{cache:'no-store',headers:{'X-Treasury-Token':token,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'Local setup unavailable');return j}
@@ -245,11 +251,30 @@ function Start-ExistingOllama {
  }
  throw 'The installed Ollama service did not start. Open guided setup to check the local AI.'
 }
+function Open-MT5 {
+ $terminal=Find-MT5
+ if($terminal.running){return}
+ if(-not $terminal.detected){throw 'MetaTrader 5 is missing. Open guided setup.'}
+ if($terminal.paths.Count -ne 1){throw 'Multiple MetaTrader 5 installations found. Open your broker terminal, then retry.'}
+ $exe=$terminal.paths[0]
+ Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe)
+ for($i=0;$i -lt 15;$i++){
+  Start-Sleep -Seconds 1
+  if((Find-MT5).running){return}
+ }
+ throw 'MetaTrader 5 did not start. Open your broker terminal and retry.'
+}
 function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
  if($mode -cnotin @('core','ai')){throw 'Select a package in guided setup first'}
  $script:scan=Scan
  if(-not $script:scan.coreReady){throw 'Treasury Connect needs attention. Open guided setup.'}
- if(-not $script:scan.mt5Running){throw 'Open MetaTrader 5, sign in, and try again.'}
+ if(-not $script:scan.mt5Running){Open-MT5}
+ $py=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\venv\Scripts\python.exe'
+ if(-not (Test-CoreRunning)){
+  # Check the local broker session without reading or transmitting login details.
+  & $py -c "import MetaTrader5 as mt5; ready = mt5.initialize(timeout=10000) and mt5.account_info() is not None; mt5.shutdown(); raise SystemExit(0 if ready else 1)"
+  if($LASTEXITCODE -ne 0){throw 'MetaTrader 5 is open. Sign in to your broker account, then retry.'}
+ }
  $agentPath=$null
  if($mode -eq 'ai'){
   if($ReuseProfile -and $script:scan.ollama -and -not $script:scan.ollamaOnline){
@@ -263,7 +288,6 @@ function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
   if(-not $active){$agentPath=Get-Package agent}
  }
  if(-not (Test-CoreRunning)){
-  $py=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\venv\Scripts\python.exe'
   $file=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\mt5_start.py'
   Start-Process -FilePath $py -ArgumentList ('-u "'+$file+'"')
  }
@@ -352,6 +376,19 @@ try{
    if($r.HttpMethod -eq 'GET' -and $r.Url.AbsolutePath -eq '/'){Send-Response $ctx 200 $html 'text/html; charset=utf-8';continue}
    if($r.Headers['X-Treasury-Token'] -cne $token){Reply $ctx 403 @{error='Invalid setup session'};continue}
    $idle=[DateTime]::UtcNow
+   if($r.HttpMethod -eq 'GET' -and $r.Url.AbsolutePath -eq '/launcher-version' -and $Reconnect){
+    $versions=@{}
+    try{
+     $exe=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryLauncher\TreasuryLauncher.exe'
+     $installed=[Reflection.AssemblyName]::GetAssemblyName($exe).Version
+     $release=Invoke-RestMethod -Uri "$base/treasury-launcher-version.json" -TimeoutSec 3 -MaximumRedirection 0
+     if($release.version -match '^\d{1,3}\.\d{1,3}\.\d{1,3}$'){
+      $latest=[version]($release.version+'.0')
+      if($latest -gt $installed){$versions=@{installed=$installed.ToString(3);latest=$latest.ToString(3)}}
+     }
+    }catch{}
+    Reply $ctx 200 $versions;continue
+   }
    if($r.HttpMethod -eq 'GET' -and $r.Url.AbsolutePath -eq '/state'){Reply $ctx 200 (Get-State);continue}
    if($r.HttpMethod -ne 'POST' -or $r.Url.AbsolutePath -ne '/action' -or $r.Headers['Origin'] -cne $origin -or $r.ContentType -ne 'application/json' -or $r.ContentLength64 -lt 2 -or $r.ContentLength64 -gt 4096){Reply $ctx 403 @{error='Invalid local request'};continue}
    $reader=New-Object IO.StreamReader($r.InputStream,[Text.Encoding]::UTF8);try{$b=$reader.ReadToEnd()|ConvertFrom-Json}finally{$reader.Dispose()}
