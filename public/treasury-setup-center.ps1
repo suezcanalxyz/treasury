@@ -1,5 +1,5 @@
-﻿# Treasury Setup Center v0.2. Windows x64, current user, local browser only.
-param([switch]$SelfTest)
+﻿# Treasury Setup Center v0.3. Windows x64, current user, local browser only.
+param([switch]$SelfTest,[switch]$LauncherManaged)
 $ErrorActionPreference='Stop'
 if($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64'){throw 'Windows x64 required'}
 $base='https://treasury.suezcanal.xyz'
@@ -110,7 +110,7 @@ for($i=0;$i -lt 12;$i++){
 }
 if(-not $listener.IsListening){throw 'Local HTTP listener could not bind. No firewall or admin changes made. Use the manual setup guide.'}
 $origin="http://127.0.0.1:$port"
-if($SelfTest){try{if(-not (Valid-Model 'qwen3:4b') -or (Valid-Model 'x;cmd:1') -or (Valid-Model 'nomic-embed-text:latest')){throw 'Model guard failed'};Write-Host 'Loopback listener and model guard passed'}finally{$listener.Close()};return}
+if($SelfTest){try{if(-not (Valid-Model 'qwen3:4b') -or (Valid-Model 'x;cmd:1') -or (Valid-Model 'nomic-embed-text:latest')){throw 'Model guard failed'};Write-Host 'Loopback listener and model guard passed'}finally{if($reopen){$reopen.Dispose()};$listener.Close()};return}
 $html=@'
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Treasury · Setup Center</title><style>
 :root{color-scheme:dark;font:15px system-ui;background:#10171b;color:#e8efec}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{max-width:1030px;margin:auto;padding:28px 22px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #34464c;padding-bottom:20px}h1{font-size:29px;margin:4px 0}h2{font-size:21px;margin:0 0 10px}h3{font-size:17px;margin:0}small,.muted{color:#aabcb9}p{color:#c0cdca;line-height:1.55;margin:8px 0 14px}section{background:#172126;border:1px solid #35464b;border-radius:12px;padding:20px;margin-top:18px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.metric{background:#10191d;padding:13px;border-radius:7px}.metric strong{display:block;margin-top:6px;font-size:21px}.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}.package{background:#111b20;border:1px solid #405259;border-radius:10px;padding:19px;display:flex;flex-direction:column;gap:10px}.package[data-selected=true]{border:2px solid #d9b969;padding:18px}.package[data-compatible=false]{opacity:.65}.package p{font-size:13px;margin:0}.package .tag{align-self:flex-start;font-size:12px;font-weight:650}.tag.ok{color:#81c8a8}.tag.no{color:#f1aa90}.package .pick{margin-top:auto;width:100%}.requirements{font-size:12px;color:#aabcb9;border-top:1px solid #34464c;padding-top:10px;line-height:1.55}.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}button,a.action{font:inherit;font-weight:650;padding:13px 16px;border:1px solid #52666a;border-radius:7px;background:#25353b;color:#e8efec;cursor:pointer;text-decoration:none;display:inline-block}button.primary,.package[data-selected=true] .pick{background:#d9b969;color:#142025;border-color:#d9b969}button:disabled{opacity:.4;cursor:not-allowed}button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}.full{width:100%}.steps{display:flex;gap:12px;flex-wrap:wrap;padding:16px 0;color:#aabcb9;font-size:12px}.steps b{color:#d9b969}.notice{background:#111b20;border:1px solid #43555a;border-radius:8px;padding:14px}.notice strong{display:block;margin-bottom:6px}.list{display:grid;gap:0}.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #34464c}.line small{display:block;margin-top:4px;line-height:1.4}.line .status{font-size:12px;text-align:end;color:#d9b969}.line .status.ok{color:#81c8a8}table{width:100%;border-collapse:collapse}th,td{padding:11px 8px;text-align:start;border-bottom:1px solid #34464c}th{font-size:11px;color:#aabcb9}tr:has(input:checked){background:#2b342d}input{accent-color:#d9b969}.scroll{overflow:auto}pre{background:#111b20;padding:12px;border-radius:6px;white-space:pre-wrap;overflow:auto;max-height:230px;font:12px monospace}a{color:#d9b969}label{cursor:pointer}footer{margin-top:16px;color:#aabcb9;font-size:12px}@media(max-width:620px){main{padding:14px}section{padding:14px}.cards,.grid{grid-template-columns:1fr 1fr}.cards{grid-template-columns:1fr}header{display:block}.line{grid-template-columns:1fr}.line .status{text-align:start}}
@@ -126,7 +126,7 @@ $html=@'
 <h3 style="margin-top:18px">Installation plan</h3><p>Only missing or incompatible components will be installed. Existing compatible components are retained.</p><div id="plan" class="list"></div><p id="block" role="status"></p><label><input type="checkbox" id="consent"> I approve the listed installation and local service startup. No private AI analysis or broker orders are authorized.</label><div class="actions"><button class="primary full" id="install" disabled>Install selected package</button></div>
 <div id="progress" hidden><h3 style="margin-top:18px">Installation status</h3><p id="state" role="status"></p><details><summary>Technical details / installer log</summary><pre id="log"></pre></details></div></section>
 <section id="finish-section" hidden><h2>4 · Finish setup</h2><p id="finish-info">The selected components have been verified. Open MetaTrader and sign in before finishing. The local connector will request pairing only if needed; local AI still requires its synthetic test and approval.</p><button class="primary full" id="finish" disabled>Finish setup</button><div id="finished" hidden class="notice" style="margin-top:12px"><strong>Local services launched</strong><p>Complete any pairing prompts in their windows. Connection is verified by Treasury telemetry, not by this button.</p><a class="action" href="https://treasury.suezcanal.xyz/" target="_blank" rel="noopener noreferrer">Open Treasury dashboard</a></div></section>
-<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.2</footer>
+<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.3</footer>
 </main><script nonce="NONCE">
 const token=location.hash.slice(1)||sessionStorage.getItem('treasury-setup-token')||'';if(location.hash)sessionStorage.setItem('treasury-setup-token',token);history.replaceState(null,'',location.pathname);
 const $=id=>document.getElementById(id);let scan=null,mode='',selected='',busy=false,signature='',status='',finished=false,inFlight=false,hadInstall=false;function node(tag,txt){const e=document.createElement(tag);e.textContent=txt;return e}
@@ -179,15 +179,20 @@ function Send-Response($ctx,$code,$body,$mime){
  $bytes=[Text.Encoding]::UTF8.GetBytes($body);$r.ContentLength64=$bytes.Length;try{$r.OutputStream.Write($bytes,0,$bytes.Length)}finally{$r.Close()}
 }
 function Reply($ctx,$code,$value){Send-Response $ctx $code ($value|ConvertTo-Json -Depth 10 -Compress) 'application/json; charset=utf-8'}
+$reopen=$null
 try{
+ if($LauncherManaged){$reopen=[Threading.EventWaitHandle]::OpenExisting('Local\SuezTreasurySetupReopenV3')}
  $script:scan=Scan
  Write-Host "Treasury Setup Center: open your local browser. Close this terminal only after installation ends."
  Start-Process "$origin/#$token"
  $pending=$listener.BeginGetContext($null,$null);$idle=[DateTime]::UtcNow
  while(-not $script:done){
+  if($reopen -and $reopen.WaitOne(0)){
+   try{Start-Process "$origin/#$token";$idle=[DateTime]::UtcNow}catch{Write-Warning 'Could not reopen the local browser'}
+  }
   if(-not $pending.AsyncWaitHandle.WaitOne(1000)){
    $null=Get-State
-   if(-not $script:proc -and ([DateTime]::UtcNow-$idle).TotalMinutes -gt 30){break}
+   if(-not $script:proc -and ([DateTime]::UtcNow-$idle).TotalMinutes -gt 5){break}
    continue
   }
   $ctx=$listener.EndGetContext($pending);$pending=$listener.BeginGetContext($null,$null)

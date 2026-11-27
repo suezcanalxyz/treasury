@@ -10,11 +10,21 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Treasury Launcher")]
 [assembly: AssemblyProduct("Treasury")]
 [assembly: AssemblyCompany("Suez Republic")]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
 
 internal static class TreasuryLauncher {
     private const string Key = @"Software\Classes\treasury";
     private const string Resource = "Treasury.SetupCenter.ps1";
+    private const string ReopenEvent = @"Local\SuezTreasurySetupReopenV3";
+    private static bool RequestReopen() {
+        try { using (var signal = EventWaitHandle.OpenExisting(ReopenEvent)) { return signal.Set(); } }
+        catch (WaitHandleCannotBeOpenedException) { return false; }
+    }
+    private static bool TestReopen() {
+        using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ReopenEvent)) {
+            return RequestReopen() && signal.WaitOne(2000) && !signal.WaitOne(0);
+        }
+    }
     private static string Root { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Suez", "TreasuryLauncher"); } }
     private static string Installed { get { return Path.Combine(Root, "TreasuryLauncher.exe"); } }
     private static string Command { get { return "\"" + Installed + "\" \"%1\""; } }
@@ -59,7 +69,7 @@ internal static class TreasuryLauncher {
             if (Hash(File.ReadAllBytes(path)) != Hash(payload)) throw new InvalidOperationException("Embedded script integrity check failed.");
             var info = new ProcessStartInfo {
                 FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe"),
-                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + path + "\"",
+                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + path + "\" -LauncherManaged",
                 UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = Root
             };
@@ -72,14 +82,20 @@ internal static class TreasuryLauncher {
     }
     [STAThread]
     private static int Main(string[] args) {
-        if (args.Length == 1 && args[0] == "--self-test") return Allowed("treasury://setup") && Allowed("treasury://setup/") && !Allowed("treasury://setup?cmd=x") && !Allowed("treasury://install") && !Allowed("treasury://setup/anything") && Script().Length > 1000 ? 0 : 1;
+        if (args.Length == 1 && args[0] == "--self-test") return Allowed("treasury://setup") && Allowed("treasury://setup/") && !Allowed("treasury://setup?cmd=x") && !Allowed("treasury://install") && !Allowed("treasury://setup/anything") && Script().Length > 1000 && TestReopen() ? 0 : 1;
         if (args.Length > 1 || (args.Length == 1 && !Allowed(args[0]) && args[0] != "--unregister")) return 2;
         try {
             if (!Environment.Is64BitOperatingSystem || !Environment.Is64BitProcess) throw new InvalidOperationException("Windows x64 required.");
             using (var mutex = new Mutex(false, @"Local\SuezTreasuryLauncher")) {
                 bool owned = false;
                 try { try { owned = mutex.WaitOne(0); } catch (AbandonedMutexException) { owned = true; }
-                    if (!owned) { Alert("Setup Center is already running. Return to its browser window."); return 0; }
+                    if (!owned) {
+                        if (args.Length == 1 && args[0] == "--unregister") { Alert("Close Setup Center before unregistering."); return 0; }
+                        // The running wizard owns its private URL and token. Send only a local signal.
+                        for (int i = 0; i < 10; i++) { if (RequestReopen()) return 0; Thread.Sleep(100); }
+                        Alert("An older Setup Center is still active. Restore the closed browser tab with Ctrl+Shift+T and click Close. If no installation is running, the old setup exits after 30 minutes without activity. Then open the new launcher again.");
+                        return 0;
+                    }
                     if (args.Length == 1 && args[0] == "--unregister") {
                         if (Registered() && MessageBox.Show("Remove the Treasury browser protocol for this Windows user? Installed models and connectors are retained.", "Treasury Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) Registry.CurrentUser.DeleteSubKeyTree(Key, false);
                         return 0;
@@ -88,7 +104,7 @@ internal static class TreasuryLauncher {
                         if (MessageBox.Show("Register or update Treasury Launcher for your Windows account and open Setup Center? No administrator permissions, startup service or broker orders. The local browser will ask before installing components.", "Treasury Setup", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 0;
                         Register();
                     } else if (!Registered()) { Alert("Download and open Treasury Launcher once to register it."); return 3; }
-                    return OpenSetup();
+                    using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ReopenEvent)) { return OpenSetup(); }
                 } finally { if (owned) mutex.ReleaseMutex(); }
             }
         } catch (Exception e) { Alert("Treasury Launcher: " + e.Message); return 1; }
