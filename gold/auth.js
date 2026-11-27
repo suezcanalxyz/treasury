@@ -75,7 +75,7 @@ export function adminSubjectForRequest(req) {
   try {
     const { key, adminSubject } = settings();
     const payload=unseal(req,session,key);
-    return payload?.subject===adminSubject&&(!payload.remembered||validatedAdminRequests.has(req))?adminSubject:null;
+    return payload?.subject===adminSubject&&validatedAdminRequests.has(req)?adminSubject:null;
   } catch {
     return false;
   }
@@ -94,11 +94,12 @@ export async function workspaceSubjectForRequest(req,res){
   if(!subject)return null;
   const db=database();
   if(subject!==adminSubject&&!await hasWorkspaceMembership(db,subject))return null;
-  if(payload.remembered){
-    if(!matchesRememberedClient(req,key,payload.client))return null;
+  if(!payload.token)return null;
+  {
+    if(payload.remembered&&!matchesRememberedClient(req,key,payload.client))return null;
     let stored=await verifyRememberedSession(db,subject,payload.token);
     if(!stored)return null;
-    if(res){
+    if(res&&payload.remembered){
       if(new Date(stored.expires_at).getTime()-Date.now()<RENEW_WINDOW*1000&&new Date(stored.expires_at)<new Date(stored.absolute_expires_at)){
         const renewed=await renewRememberedSession(db,subject,payload.token);
         if(renewed)stored={...stored,...renewed};
@@ -159,8 +160,9 @@ export function callback(req, res) {
     // Both administrators and verified, authorized members use the same browser-session policy.
     const remembered=pending.remember===true;
     const client=remembered?rememberedClient(req,config.key):null;
-    const token=client?await createRememberedSession(database(),claims.sub):null;
-    res.setHeader('Set-Cookie', [clearTransaction,seal(session,token?{subject:claims.sub,remembered:true,token,client}:{subject:claims.sub},config.key,token?SESSION_IDLE:1800)]);
+    const persistent=!!client;
+    const token=await createRememberedSession(database(),claims.sub,persistent);
+    res.setHeader('Set-Cookie', [clearTransaction,seal(session,{subject:claims.sub,remembered:persistent,token,...(persistent?{client}:{})},config.key,persistent?SESSION_IDLE:1800)]);
     redirect(res, '/');
   });
 }
@@ -173,7 +175,7 @@ export function logout(req, res) {
     }
     res.setHeader('Set-Cookie', [cookie(session, '', 0), cookie(transaction, '', 0)]);
     const payload=unseal(req,session,settings().key);
-    if(payload?.remembered)await revokeRememberedSession(database(),payload.subject,payload.token);
+    if(payload?.token)await revokeRememberedSession(database(),payload.subject,payload.token);
     redirect(res, '/');
   });
 }

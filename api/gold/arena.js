@@ -1,3 +1,4 @@
+import {loadProcessing} from '../../gold/lab/research-cycle.mjs';
 import {loadChartResearch,saveChartResearch} from '../../gold/lab/research-link.mjs';
 import {saveTradeReview} from '../../gold/lab/trade-review.mjs';
 import {loadTeamAuthors} from '../../gold/team-authors.js';
@@ -35,7 +36,7 @@ export default async function handler(req,res){
     if(query.has('image')||query.has('file')){const index=Number(query.get('index')||0),x=query.has('file')?r.payload.files?.[index]:r.payload.files?.[index]?.mime==='image/jpeg'?r.payload.files[index]:r.payload.screenshot;if(!x)return send(res,404,{ok:false,error:'No image'});res.setHeader('Content-Type',query.has('file')?'application/octet-stream':'image/jpeg');if(query.has('file'))res.setHeader('Content-Disposition','attachment');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','private, no-store');res.statusCode=200;return res.end(Buffer.from(x.base64,'base64'));}
     return send(res,200,{ok:true,observation:r});
    }
-   if(query.has('observations')){const author=await loadTeamAuthors(db);const observations=(await listObservations(db,query.get('observations')||null)).map(x=>({...x,author:author(x.author_subject),own:x.author_subject===subject}));await db.query('COMMIT');return send(res,200,{ok:true,observations});}
+   if(query.has('observations')){const author=await loadTeamAuthors(db);const observations=(await loadProcessing(db,'observation',await listObservations(db,query.get('observations')||null))).map(x=>({...x,author:author(x.author_subject),own:x.author_subject===subject}));await db.query('COMMIT');return send(res,200,{ok:true,observations});}
    const {rows}=await db.query('SELECT * FROM treasury.gold_arena WHERE author_subject=$1 ORDER BY (stopped_at IS NULL) DESC,started_at DESC LIMIT 1',[subject]);
    if(new URL(req.url||'/api/gold/arena',ORIGIN).searchParams.get('view')==='summary'){
     const a=presentArena(rows[0]);payload={arena:a?{id:a.id,stoppedAt:a.stoppedAt,equity:a.equity,allocated:a.allocated,trades:a.trades,open:a.open,lastTick:a.lastTick,strategies:a.rows.length,external:a.rows.filter(r=>r.external).length}:null,connections:await arenaConnections(db,subject)};
@@ -51,7 +52,7 @@ export default async function handler(req,res){
       AND length(trim(payload->>'note'))>0
     ORDER BY payload->>'strategyId',created_at DESC,id DESC`);
    const notesByStrategy=new Map(catalogueNotes.map(note=>[note.strategy_id,{text:note.note,author:author(note.author_subject).name}]));
-   payload={viewer:author(subject),accounts:author.directory,chartNotes:await loadChartResearch(db,subject,author),classic:await loadSession(db,subject),drafts:(await listDrafts(db)).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,catalogueNote:notesByStrategy.get(s.id)||null,author:author(s.approvedAuthor||process.env.TREASURY_ADMIN_SUBJECT),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,analyticalPause:ANALYTICAL_PAUSE_UTC,connections:await arenaConnections(db,subject),arena:rows[0]?{...presentArena(rows[0]),author:author(subject)}:null,history:history.map(({author_subject,...run})=>({...run,author:author(author_subject)}))};
+   payload={viewer:author(subject),accounts:author.directory,chartNotes:await loadChartResearch(db,subject,author),classic:await loadSession(db,subject),drafts:(await loadProcessing(db,'draft',await listDrafts(db))).map(d=>({...d,author:author(d.created_by)})),registry:(await listLibrary(db)).map(s=>({...s,catalogueNote:notesByStrategy.get(s.id)||null,author:author(s.approvedAuthor||process.env.TREASURY_ADMIN_SUBJECT),external:needsExternal(s.paperOptimized||s.definition)})),desks:DESKS,analyticalPause:ANALYTICAL_PAUSE_UTC,connections:await arenaConnections(db,subject),arena:rows[0]?{...presentArena(rows[0]),author:author(subject)}:null,history:history.map(({author_subject,...run})=>({...run,author:author(author_subject)}))};
    }
   }else{
    const raw=typeof req.body==='string'?req.body:JSON.stringify(req.body||{});

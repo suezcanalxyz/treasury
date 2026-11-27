@@ -729,3 +729,5 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 .dashboard tr[hidden],.dashboard .table-filtered-detail { display: none; }
 #demo-history-sessions tr[data-table-detail] > td { padding: 9px 12px; background: #182226; }
 .session-snapshot { margin-block: 12px; }
+
+.research-processing-state{display:block;margin:6px 0;color:#c9b17d;line-height:1.45;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

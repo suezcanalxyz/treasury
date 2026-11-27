@@ -1,5 +1,15 @@
 // UI copy only; never translate user-entered data, identifiers or financial values.
 window.TreasuryTranslations = Object.freeze({
+"Draft · queued":"مسودّة · في الانتظار",
+"Processing":"جاري المعالجة",
+"Needs clarification":"يلزم توضيح",
+"Developed · validation pending":"تطوّرت · نستناو الاختبار",
+"Validated · awaiting demo approval":"اختُبرت · نستناو الموافقة على التجربة",
+"Ready for Demo":"جاهزة للتجربة",
+"Processing failed":"المعالجة ما نجحتش",
+"Live execution disabled":"التداول الحقيقي معطّل",
+"Next scheduled check (estimate)":"المراجعة الجاية (تقدير)",
+"Idea saved · queued for scheduled review":"الفكرة تسجّلت · تستنّى المراجعة",
 "Profit or loss in USD for the displayed result. A closed trade shows realized P&L.":"الربح ولا الخسارة بالدولار للنتيجة المعروضة. الصفقة المسكّرة تبيّن النتيجة المحقّقة.",
 "Time when the Demo trade entered the market.":"وقت دخول الصفقة التجريبية.",
 "Time when the Demo trade exited.":"وقت خروج الصفقة التجريبية.",
