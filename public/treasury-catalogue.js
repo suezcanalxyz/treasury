@@ -1,7 +1,9 @@
 (()=>{
   const root=document.getElementById('strategy-catalogue');
-  const tooltip=document.getElementById('catalogue-definition');
-  if(!root||!tooltip)return;
+  const tooltip=document.createElement('div');
+  tooltip.id='catalogue-definition';tooltip.className='catalogue-definition';
+  tooltip.setAttribute('role','tooltip');tooltip.setAttribute('popover','manual');
+  document.body.append(tooltip);
   const tr=text=>window.TreasuryText?.(text)||text;
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
   const time=minutes=>String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
@@ -16,6 +18,17 @@
     'Swing':'Looks for price movements that develop over longer holding periods.',
     'Intermarket':'Uses another instrument or market as confirmation.',
     'Intrabar · experimental':'Uses sampled quotes within a candle before that candle closes.',
+    'GOLD':'Archived gold strategy kept for comparison with historical Demo results.',
+    'Stop loss':'A rule that closes a position when the price moves against it by the configured amount.',
+    'Take profit':'A rule that closes a position at the specified profit level.',
+    'OHLC':'Open, high, low and close prices for the selected candle.',
+    'Moving average':'An average of recent candle closes. The fast line uses fewer candles than the slow line.',
+    'Win rate':'Winning closed trades divided by all closed trades.',
+    'Profit factor':'Gross profit divided by gross loss across closed trades.',
+    'Realized P&L':'Net profit or loss from positions that have closed.',
+    'Marked P&L':'Profit or loss including open positions valued at the last available price.',
+    'Expectancy':'Average realized profit or loss per closed trade.',
+    'Drawdown':'The largest measured drop from a previous equity peak.',
     'Timeframe':'Duration of one candle used by the strategy.',
     'Risk per trade':'Share of the Demo allocation the strategy aims to risk on one trade.',
     'ATR stop':'Stop distance expressed as a multiple of Average True Range, a measure of recent price movement.',
@@ -28,11 +41,11 @@
   const columns=[
     ['strategy','Strategy'],['geography','Geography'],['author','Author'],['hours','Trading hours'],
     ['timeframe','Timeframe'],['risk','Risk per trade'],['stop','ATR stop'],['target','Target (R)'],
-    ['hold','Max hold'],['cost','Cost cap'],['note','Notes'],['manage','Manage']
+    ['hold','Max hold'],['cost','Cost cap'],['note','Notes']
   ];
   let sortKey='geography',direction=1,signature='',current;
-  function term(label,text=label){
-    const button=el('button',tr(text));
+  function term(label,text=label,translate=true){
+    const button=el('button',translate?tr(text):text);
     button.type='button';button.className='catalogue-term';
     button.setAttribute('aria-describedby',tooltip.id);
     const show=()=>{
@@ -46,6 +59,7 @@
     button.onpointerenter=show;button.onpointerleave=()=>{if(document.activeElement!==button)hide();};
     button.onfocus=show;button.onblur=hide;button.onclick=show;
     button.onkeydown=event=>{if(event.key==='Escape')hide();};
+    if(translate)button.dataset.text=text;
     return button;
   }
   function describe(strategy,desks,pause){
@@ -72,17 +86,14 @@
     for(const [key,label] of columns){
       const th=el('th');th.scope='col';
       if(definitionHelp[label])th.append(term(label));
-      else if(key==='manage')th.append(el('span',tr(label)));
-      if(key!=='manage'){
-        const active=sortKey===key;
-        if(active)th.setAttribute('aria-sort',direction===1?'ascending':'descending');
-        const arrow=active?(direction===1?'↑':'↓'):'↕';
-        const sort=el('button',definitionHelp[label]?arrow:tr(label)+' '+arrow);
-        sort.type='button';sort.className='catalogue-sort';
-        sort.setAttribute('aria-label',tr('Sort by')+' '+tr(label));
-        sort.onclick=()=>{direction=active?-direction:1;sortKey=key;render();root.querySelector('[data-sort-key="'+key+'"]')?.focus();};
-        sort.dataset.sortKey=key;th.append(sort);
-      }
+      const active=sortKey===key;
+      if(active)th.setAttribute('aria-sort',direction===1?'ascending':'descending');
+      const arrow=active?(direction===1?'↑':'↓'):'↕';
+      const sort=el('button',definitionHelp[label]?arrow:tr(label)+' '+arrow);
+      sort.type='button';sort.className='catalogue-sort';
+      sort.setAttribute('aria-label',tr('Sort by')+' '+tr(label));
+      sort.onclick=()=>{direction=active?-direction:1;sortKey=key;render();root.querySelector('[data-sort-key="'+key+'"]')?.focus();};
+      sort.dataset.sortKey=key;th.append(sort);
       headRow.append(th);
     }
     const rows=registry.map(strategy=>describe(strategy,desks,analyticalPause));
@@ -92,11 +103,15 @@
       return direction*(typeof x==='string'?x.localeCompare(y,undefined,{numeric:true}):x-y)||a.id.localeCompare(b.id);
     });
     for(const data of rows){
-      const row=el('tr'),strategy=el('td'),hours=el('td'),note=el('td'),action=el('td');
+      const row=el('tr'),strategy=el('td'),hours=el('td'),note=el('td');
       const family=familyNames[data.family]||data.family;
-      const info=el('small',data.id+' · r'+data.version+' · ');
-      info.append(definitionHelp[family]?term(family):document.createTextNode(tr(family)));
-      strategy.append(el('strong',data.strategy),info);
+      const title=el('strong'),heading=el('div');
+      heading.className='catalogue-title-row';
+      title.append(definitionHelp[family]?term(family,data.strategy,false):document.createTextNode(data.strategy));
+      const manage=el('button',tr('Manage'));manage.type='button';manage.className='catalogue-manage';
+      manage.onclick=()=>openStrategy(data.id);
+      heading.append(title,manage);
+      strategy.append(heading,el('small',data.id+' · r'+data.version+' · '+tr(family)));
       hours.append(el('span',tr(data.hours)));
       if(data.zone)hours.append(el('small',tr('Mon–Fri')+' · '+data.zone));
       if(data.opening){
@@ -111,15 +126,23 @@
         if(data.noteAuthor)details.append(el('small',data.noteAuthor));
         note.append(details);
       }else note.textContent='—';
-      const manage=el('button',tr('Manage'));manage.type='button';manage.onclick=()=>openStrategy(data.id);action.append(manage);
       row.append(strategy,el('td',data.geography),el('td',data.author),hours);
       for(const [key,suffix] of [['timeframe',' '+tr('min')],['risk','%'],['stop','×'],['target','R'],['hold',' '+tr('min')],['cost','%']]){
         row.append(el('td',data[key]==null?'—':data[key]+suffix));
       }
-      row.append(note,action);body.append(row);
+      row.append(note);body.append(row);
     }
     head.append(headRow);table.append(head,body);root.replaceChildren(table);
   }
+  window.TreasuryTechnicalTerm=(key,label=key,translate=true)=>definitionHelp[key]
+    ?term(key,label,translate):document.createTextNode(translate?tr(label):label);
+  window.TreasuryApplyGlossary=(container=document)=>{
+    for(const field of container.querySelectorAll('[data-technical-term]')){
+      field.replaceWith(window.TreasuryTechnicalTerm(field.dataset.technicalTerm,field.textContent.trim()));
+    }
+  };
+  window.TreasuryApplyGlossary();
+  if(!root)return;
   window.TreasuryRenderCatalogue=data=>{
     current=data;
     const next=JSON.stringify([document.documentElement.lang,data.registry,data.desks,data.analyticalPause]);

@@ -3,8 +3,13 @@ import {createHash} from 'node:crypto';
 import {baseDefinition,saveLibraryRevision} from './library-review.mjs';
 const bounded=(v,max,required=false)=>{if(typeof v!=='string'||v.length>max||required&&!v.trim())throw new RangeError('Invalid field');return v.trim();};
 function tradingContext(value){
- const context=Object.fromEntries(Object.entries({timeframe:80,timezone:80,window:200,entry:2000,exit:2000,direction:8,avoid:2000,risk:2000,counterexample:2000}).map(([key,max])=>[key,bounded(value?.[key]??'',max)]));
+ const context=Object.fromEntries(Object.entries({timeframe:80,timezone:80,window:200,entry:2000,exit:2000,direction:8,avoid:2000,risk:2000,counterexample:2000,mediaUrl:2048,mediaNote:2000}).map(([key,max])=>[key,bounded(value?.[key]??'',max)]));
  if(context.direction&&!['buy','sell','both'].includes(context.direction))throw new RangeError('Invalid trade direction');
+ if(context.mediaUrl){
+  let url;
+  try{url=new URL(context.mediaUrl);}catch{throw new RangeError('Enter a valid source URL');}
+  if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw new RangeError('Use a public HTTP or HTTPS source URL');
+ }
  if(context.timezone) {
   try { new Intl.DateTimeFormat('en',{timeZone:context.timezone}); }
   catch { throw new RangeError('Use a time zone such as Africa/Tunis or Europe/London'); }

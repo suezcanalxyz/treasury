@@ -16,7 +16,9 @@ function match(r){
  if(family!=='all'&&!r.legs.some(l=>l.family===family))return false;
  return !q||[r.id,r.author?.name,r.kind,r.mode,r.source,...r.legs.flatMap(l=>[l.id,l.title,l.family,l.desk,l.version])].some(x=>String(x??'').toLowerCase().includes(q));
 }
-function kpi(root,label,value){const b=el('div');b.className='library-record';b.append(el('small',tr(label)),el('strong',value));root.append(b);}
+const help={'Win %':'Win rate',PF:'Profit factor','DD %':'Drawdown'};
+function glossary(label){return window.TreasuryTechnicalTerm?.(help[label]||label,label)||el('span',tr(label));}
+function kpi(root,label,value){const b=el('div');b.className='library-record';const title=el('small');title.append(glossary(label));b.append(title,el('strong',value));root.append(b);}
 function render(){
  visible=sessions.filter(match);const sort=$('demo-history-sort').value;
  visible.sort((a,b)=>sort==='pnl'?(b.marked??-Infinity)-(a.marked??-Infinity):sort==='loss'?(a.marked??Infinity)-(b.marked??Infinity):Date.parse(b.startedAt)-Date.parse(a.startedAt));
@@ -72,7 +74,7 @@ async function load(reset=false){
  }catch(e){msg.textContent=e.message;}finally{busy=false;}
 }
 function tableView(root,headings,rows){
- const wrap=el('div');wrap.className='library-table';const table=el('table'),thead=el('thead'),head=el('tr'),body=el('tbody');for(const h of headings)head.append(el('th',tr(h)));thead.append(head);table.append(thead,body);
+ const wrap=el('div');wrap.className='library-table';const table=el('table'),thead=el('thead'),head=el('tr'),body=el('tbody');for(const h of headings){const th=el('th');th.append(glossary(h));head.append(th);}thead.append(head);table.append(thead,body);
  for(const cells of rows){const row=el('tr');for(const v of cells)if(v instanceof Node){const td=el('td');td.append(v);row.append(td);}else cell(row,v);body.append(row);}
  if(!rows.length){const row=el('tr'),td=el('td',tr('No recorded observations'));td.colSpan=headings.length;row.append(td);body.append(row);}
  wrap.append(table);root.append(wrap);return wrap;

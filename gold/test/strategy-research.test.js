@@ -43,3 +43,16 @@ test('rule groups keep independent hours and their attachments',()=>{
  assert.equal(result.files[0].groupId,'london');
  assert.throws(()=>validateResearch({...input,groups:[]}),/Unknown attachment group/);
 });
+
+test('media references survive on main and named rules without permitting unsafe URL schemes',()=>{
+ const input={
+  title:'News context',
+  context:{mediaUrl:'https://example.org/profile',mediaNote:'Watch this profile around the open'},
+  groups:[{id:'us',name:'US open',context:{mediaUrl:'https://example.org/feed',mediaNote:'Watch before entry'}}]
+ };
+ const saved=validateResearch(input);
+ assert.equal(saved.context.mediaNote,'Watch this profile around the open');
+ assert.equal(saved.groups[0].context.mediaUrl,'https://example.org/feed');
+ assert.throws(()=>validateResearch({...input,context:{mediaUrl:'javascript:alert(1)'}}),RangeError);
+ assert.throws(()=>validateResearch({...input,context:{mediaUrl:'https://user:password@example.org/'}}),RangeError);
+});

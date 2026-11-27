@@ -12,9 +12,9 @@ test('long history preserves requested time span and visible gaps',()=>{
  assert.deepEqual(chartWindow(bars,60,60000),{start:0,end:3540000,span:3600000,count:3});
  assert.equal(chartWindow([],5,5000).count,0);
 });
-test('dashboard defaults to five minutes and displays actual coverage',()=>{
+test('dashboard defaults to fifteen minutes and displays actual coverage',()=>{
  const page=renderDashboard({});
- assert.match(page,/data-timeframe="5" class="active"/);
+ assert.match(page,/data-timeframe="15" class="active"/);
  assert.match(page,/id="gold-chart-coverage"/);
  assert.match(page,/type="module" src="\/treasury-dashboard.js"/);
 });
