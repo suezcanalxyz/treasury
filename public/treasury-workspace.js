@@ -100,7 +100,7 @@
   const running=desk?.dataset.sessionRunning==='yes';
   let accounts=[],accountMode='demo',brokerMode=running?desk.dataset.sessionMode:'manual',activeWallet=null,userSelectedWallet=false;
   const brokerModes=[...document.querySelectorAll('[data-broker-mode]')],brokerStrategy=document.getElementById('broker-strategy');
-  const put=(id,value)=>{const el=document.getElementById(id);if(el){el.textContent=tr(value);}};
+  const put=(id,value)=>{const el=document.getElementById(id);if(el){const label=tr(value);if(el.textContent!==label)el.textContent=label;}};
   const approvedOptions=()=>[...(brokerStrategy?.options||[])].filter(o=>o.value&&o.dataset.approved==='yes');
   const planCount=()=>brokerMode==='gold_basket'?5:brokerMode==='auto'?Math.min(3,approvedOptions().length):brokerStrategy?.value?1:0;
   const planTotal=()=>Math.round(Number(allocation?.value)*100)*planCount()/100;
@@ -110,15 +110,16 @@
     document.body.dataset.accountMode=accountMode;
     put('broker-environment-description',accountMode==='live'?'Live wallet is read-only. Real orders are disabled.':'Demo uses virtual capital. No real orders.');
     const connected=activeWallet?.status==='verified_readonly'&&activeWallet.state==='connected'&&Date.now()-Date.parse(activeWallet.last_heartbeat_at)<45000;
+    const closed=connected?window.TreasuryMarketHours?.closedLabel(activeWallet,tr):'';
     const launching=menuConnectionRequested&&Date.now()-menuConnectionRequested<90000;
     if(connected)menuConnectionRequested=0;
-    put('menu-wallet-state',connected?(activeWallet.feed_ready?'Connected':'Wallet connected · feed waiting'):
+    put('menu-wallet-state',connected?(activeWallet.feed_ready?'Connected':closed||'Wallet connected · feed waiting'):
       launching?'Waiting for local launcher…':menuConnectionRequested?'Local connection not confirmed':
       activeWallet?.device_id?'Offline':'Wallet not paired');
-    put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':'Feed waiting'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Offline':activeWallet?.status==='awaiting_bridge'?'Pairing':'Connect wallet');
+    put('wallet-connect-status',connected?(activeWallet?.feed_ready?'Connected':closed||'Feed waiting'):activeWallet?.device_id&&activeWallet.status==='verified_readonly'?'Offline':activeWallet?.status==='awaiting_bridge'?'Pairing':'Connect wallet');
     document.getElementById('wallet-connect')?.classList.toggle('connected',Boolean(connected&&activeWallet?.feed_ready));
     put('wallet-total-balance',fmt(w?.balance));
-    put('account-connection-label',connected?(activeWallet?.feed_ready?'Connected':'Feed waiting'):'Offline');
+    put('account-connection-label',connected?(activeWallet?.feed_ready?'Connected':closed?'Market closed':'Feed waiting'):'Offline');
     document.getElementById('account-connection-dot')?.classList.toggle('is-online',!!(connected&&activeWallet?.feed_ready));
     put('account-wallet-summary',activeWallet?activeWallet.environment.toUpperCase()+' · '+activeWallet.broker_server+' · ••••'+activeWallet.account_suffix+' · '+fmt(w?.balance):'Select a paired wallet');
     put('broker-currency',w?'('+w.currency+')':accountMode==='demo'?'(virtual USD)':'(account currency)');
