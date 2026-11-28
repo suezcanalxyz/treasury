@@ -57,8 +57,19 @@ export async function nodeAgent(pool,token,body){
   }else if(body.action==='poll'){
    await db.query("UPDATE treasury.local_research_node SET last_seen_at=now(),model=$2 WHERE subject=$1",[subject,body.model]);
    const {rows:[j]}=await db.query("UPDATE treasury.local_research_job SET status='running',started_at=now(),lease_until=now()+interval '12 minutes' WHERE subject=$1 AND generation=$2 AND status='queued' RETURNING id,question",[subject,locked.generation]);claimed=j??null;
-   // Build context before commit: a failed snapshot rolls the claim back instead of orphaning the job.
-   if(claimed)snapshot=compactResearchSnapshot(await researchSnapshotForDb(db,subject),body.model);
+   if(claimed){
+    await db.query('SAVEPOINT research_snapshot');
+    try{
+     snapshot=compactResearchSnapshot(await researchSnapshotForDb(db,subject),body.model);
+    }catch(error){
+     await db.query('ROLLBACK TO SAVEPOINT research_snapshot');
+     const message=error instanceof RangeError ? 'Research context exceeds the model limit' : 'Treasury could not load the research context';
+     await db.query("UPDATE treasury.local_research_job SET status='failed',result=$2,finished_at=now(),lease_until=NULL WHERE id=$1",[claimed.id,message]);
+     console.error('Treasury research snapshot failed',{code:/^[0-9A-Z]{5}$/.test(error?.code??'')?error.code:undefined,type:error instanceof RangeError?'range':'snapshot'});
+     claimed=null;
+    }
+    await db.query('RELEASE SAVEPOINT research_snapshot');
+   }
   }else{
    const {rowCount}=await db.query("UPDATE treasury.local_research_job SET status=$4,result=$5,finished_at=now() WHERE id=$1 AND subject=$2 AND generation=$3 AND status='running' AND lease_until>now()",[body.id,subject,locked.generation,body.ok?'completed':'failed',body.result]);if(!rowCount)throw new RangeError('Request no longer active');
    await db.query("UPDATE treasury.local_research_node SET last_seen_at=now() WHERE subject=$1",[subject]);
