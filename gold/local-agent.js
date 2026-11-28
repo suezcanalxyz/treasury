@@ -1,5 +1,5 @@
 import {getMacroSeries} from './lab/chat-macro-series.mjs';
-import {hourlyQuestion,parseHourlyBrief,applyHourlyProposal,readOwnedDraft} from './hourly-agent.js';
+import {hourlyQuestion,parseHourlyBrief,applyHourlyProposal,readOwnedDraft,hourlyEvidenceKey} from './hourly-agent.js';
 import {getMacroHeadlines} from './market-headlines.js';
 import {randomBytes,createHash} from 'node:crypto';
 import {scopedAccount} from './account-dashboard.js';
@@ -95,11 +95,25 @@ export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,mac
     try{
      const [news,series]=await Promise.all([headlines().catch(()=>({items:[],stale:true})),macro().catch(()=>[])]);
      const context=await researchSnapshotForDb(db,subject,news,series);
-     const {rows:prior}=await db.query(
-      "SELECT question,left(result,900) AS answer FROM treasury.local_research_job WHERE subject=$1 AND status='completed' AND kind='chat' AND result IS NOT NULL ORDER BY created_at DESC LIMIT 3",
-      [subject]
-     );
-     snapshot=compactResearchSnapshot({...context,conversation:prior.reverse()},body.model);
+     if(claimed.kind==='hourly'){
+      const {rows:[previous]}=await db.query("SELECT evidence_key,result,finished_at FROM treasury.local_research_job WHERE subject=$1 AND kind='hourly' AND status='completed' AND evidence_key IS NOT NULL ORDER BY finished_at DESC LIMIT 1",[subject]);
+      const key=hourlyEvidenceKey(context);
+      const lastBrief=parseHourlyBrief(previous?.result);
+      await db.query("UPDATE treasury.local_research_job SET evidence_key=$2 WHERE id=$1",[claimed.id,key]);
+      if(lastBrief&&previous.evidence_key===key){
+       const unchanged={summary:'No material change in verified evidence since the previous brief.',bullets:[],proposal:lastBrief.proposal};
+       await db.query("UPDATE treasury.local_research_job SET status='completed',result=$2,finished_at=now(),lease_until=NULL WHERE id=$1",[claimed.id,JSON.stringify(unchanged)]);
+       claimed=null;
+      }else{
+       snapshot=compactResearchSnapshot({...context,priorBrief:lastBrief?{at:previous.finished_at,summary:lastBrief.summary,bullets:lastBrief.bullets}:null},body.model);
+      }
+     }else{
+      const {rows:prior}=await db.query(
+       "SELECT question,left(result,900) AS answer FROM treasury.local_research_job WHERE subject=$1 AND status='completed' AND kind='chat' AND result IS NOT NULL ORDER BY created_at DESC LIMIT 3",
+       [subject]
+      );
+      snapshot=compactResearchSnapshot({...context,conversation:prior.reverse()},body.model);
+     }
     }catch(error){
      await db.query('ROLLBACK TO SAVEPOINT research_snapshot');
      const message=error instanceof RangeError ? 'Research context exceeds the model limit' : 'Treasury could not load the research context';

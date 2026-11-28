@@ -41,3 +41,10 @@ test('an hourly job is claimed only when the account opts in and the node suppor
   else process.env.TREASURY_ADMIN_SUBJECT=previous;
  }
 });
+test('hourly fingerprint excludes fetch timestamps and changes when evidence changes',async()=>{
+ const {hourlyEvidenceKey}=await import('../hourly-agent.js');
+ const state={asOf:'first',news:{updatedAt:'first',items:[{id:'N1',title:'Fed decision'}],stale:false},market:{bid:4100,tickAt:'a'},editableDrafts:[{id:'draft',revision:2}]};
+ assert.equal(hourlyEvidenceKey(state),hourlyEvidenceKey({...state,asOf:'later',news:{...state.news,updatedAt:'later'}}));
+ assert.notEqual(hourlyEvidenceKey(state),hourlyEvidenceKey({...state,market:{...state.market,bid:4102}}));
+ assert.notEqual(hourlyEvidenceKey(state),hourlyEvidenceKey({...state,editableDrafts:[{id:'draft',revision:3}]}));
+});
