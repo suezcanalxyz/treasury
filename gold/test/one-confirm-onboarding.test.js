@@ -22,3 +22,12 @@ test('managed research checks the model without requesting READY and preserves p
  assert.match(agent,/Invoke-LocalReview @\{question='Explain the synthetic spread/);
  assert.match(agent,/Type LOCAL to approve this analysis/);
 });
+test('reconnect offers verified upgrade and start in the same approval',()=>{
+ const launcher=read('launcher/TreasuryLauncher.cs');
+ assert.match(launcher,/Text = "Update and start"/);
+ assert.match(launcher,/Text = "Start installed version"/);
+ assert.match(launcher,/if \(!ApproveReconnect\(marketOnly, out updateStaged\)\)/);
+ assert.match(launcher,/if \(updateStaged\) return 0;\s+approved = true;/);
+ assert.match(launcher,/if \(!MatchesAsset\(bytes, asset\)\)/);
+ assert.match(launcher,/bool approved = applyingUpdate;/);
+});
