@@ -36,9 +36,11 @@
    const online=wallet?.state==='connected'&&wallet.status==='verified_readonly';
    card.hidden=false;
    const summary=wallet?[wallet.environment?.toUpperCase(),wallet.broker_server,wallet.account_suffix&&'••••'+wallet.account_suffix].filter(Boolean).join(' · '):'';
-   const message=online?(wallet.feed_ready?'Connected · XAUUSD':'Wallet connected · waiting for a fresh MT5 tick'):
+   const closed=online?window.TreasuryMarketHours?.closedLabel(wallet,tr):'';
+   const message=online?(wallet.feed_ready?'Connected · XAUUSD':closed||'Wallet connected · waiting for a fresh MT5 tick'):
     pending?'Waiting for the pairing code in Treasury Connect':wallet?'Wallet offline · reconnect this PC':'Connect or pair a workstation';
-   status.textContent=[summary,tr(message)].filter(Boolean).join(' · ');
+   const label=[summary,tr(message)].filter(Boolean).join(' · ');
+   if(status.textContent!==label)status.textContent=label;
    const snapshot=online?wallet.wallet:null;
    get('account-wallet-balance').textContent=snapshot&&Number.isFinite(Number(snapshot.balance))?
     new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(Number(snapshot.balance))+' '+snapshot.currency:'';

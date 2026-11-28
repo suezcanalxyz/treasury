@@ -787,6 +787,8 @@ window.TreasuryTranslations = Object.freeze({
   "Waiting for market feed": "نستنّاو أسعار السوق",
   "No connected wallet selected": "ما اخترتش محفظة مربوطة",
   "Connected": "مربوط",
+  "Market closed": "السوق مسكّر",
+  "Expected reopening in": "إعادة الفتح المتوقّعة بعد",
   "Feed waiting": "نستنّاو الأسعار",
   "Offline": "موش متّصل",
   "Pairing": "جاري الربط",
