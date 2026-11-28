@@ -816,3 +816,10 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 .ai-drawer #node-question{padding-top:10px;border-top:1px solid #354248}
 .ai-drawer #node-question textarea{min-height:64px;max-height:24dvh}
 .ai-drawer #node-message{margin:6px 0 0}
+
+.market-ai-brief{margin-top:12px;padding:14px;border:1px solid #354248;border-radius:8px;background:#162126;color:#edf0ee}
+.market-ai-brief header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.market-ai-brief h2{font-size:16px;margin:0}
+.market-ai-brief p,.market-ai-brief li{font-size:13px;line-height:1.5}
+.market-ai-brief ul{padding-inline-start:1.2em;margin:8px 0}
+#market-ai-proposal{border-top:1px solid #46565c;padding-top:10px;margin-top:12px}
