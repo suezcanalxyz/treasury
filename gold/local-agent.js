@@ -60,7 +60,12 @@ export async function nodeAgent(pool,token,body){
    if(claimed){
     await db.query('SAVEPOINT research_snapshot');
     try{
-     snapshot=compactResearchSnapshot(await researchSnapshotForDb(db,subject),body.model);
+     const context=await researchSnapshotForDb(db,subject);
+     const {rows:prior}=await db.query(
+      "SELECT question,left(result,900) AS answer FROM treasury.local_research_job WHERE subject=$1 AND status='completed' AND result IS NOT NULL ORDER BY created_at DESC LIMIT 3",
+      [subject]
+     );
+     snapshot=compactResearchSnapshot({...context,conversation:prior.reverse()},body.model);
     }catch(error){
      await db.query('ROLLBACK TO SAVEPOINT research_snapshot');
      const message=error instanceof RangeError ? 'Research context exceeds the model limit' : 'Treasury could not load the research context';
