@@ -55,7 +55,7 @@
   else if(job?.status==='running'){state='working';label=node?.online?'Processing':'Waiting on agent';}
   else if(job?.status==='queued'){state='working';label='Queued';}
   else if(node?.online){state='online';label='Online';}
-  else if(current){state='offline';label=node?.expired&&!node.revoked?'Pairing expired':node&&!node.revoked?'Waiting for agent':'Disconnected';}
+  else if(current){state='offline';label=node?.expired&&!node.revoked?'Pairing expired':node?.trusted&&!node.revoked?'Trusted device · offline':node&&!node.revoked?'Waiting for agent':'Disconnected';}
   status.dataset.state=state;
   setText(status,tr(label)+(!model&&node?.model?' · '+node.model:''));
   if(model){
@@ -136,7 +136,7 @@
    const node=current.node;
    window.dispatchEvent(new CustomEvent('treasury:ai-background',{detail:{...current.background,online:node?.online===true}}));
    renderStatus();renderTranscript(current.jobs??[]);renderActivity();
-   if(node?.online&&get('node-code')){token='';get('node-code').hidden=true;get('node-code-value').textContent='';}
+   if((node?.online||node?.expired||node?.revoked)&&get('node-code')){token='';get('node-code').hidden=true;get('node-code-value').textContent='';}
   }catch{retrying=true;renderStatus();renderActivity();}
   finally{fetching=false;}
  }
@@ -144,9 +144,9 @@
  if(get('node-pair'))get('node-pair').onclick=async()=>{
   if(!confirm(tr('Generate a new code? This replaces your previous AI pairing.')))return;
   try{
-   const result=await api({action:'pair',remember:!!get('node-remember')?.checked});
+   const result=await api({action:'pair',remember:!!get('node-remember')?.checked,protocol:2});
    token=result.token;get('node-code-value').textContent=token;get('node-code').hidden=false;
-   say('Connection code created. Paste into the terminal.');await refresh();
+   say(result.trustRequested?'One-time code expires in 10 minutes. Use the latest launcher.':'Connection code created. Paste into the terminal.');await refresh();
   }catch(error){say(error.message);}
  };
  if(get('node-copy'))get('node-copy').onclick=async()=>{

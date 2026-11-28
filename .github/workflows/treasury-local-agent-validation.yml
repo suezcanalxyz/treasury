@@ -2,7 +2,7 @@ name: Treasury local agent validation
 on:
   pull_request:
     branches: [master]
-    paths: ['public/treasury-research-agent.ps1','public/treasury-connect-v3.7.ps1','public/treasury-connect-v3.8.ps1','public/treasury-research-agent-v*.ps1','public/treasury-setup-center.ps1','.github/workflows/treasury-local-agent-validation.yml']
+    paths: ['public/treasury-research-agent.ps1','public/treasury-connect-v3.7.ps1','public/treasury-connect-v3.8.ps1','public/treasury-research-agent-v*.ps1','public/treasury-setup-center.ps1','scripts/test-treasury-trusted-pairing.ps1','.github/workflows/treasury-local-agent-validation.yml']
 permissions:
   contents: read
 jobs:
@@ -25,10 +25,14 @@ jobs:
           if($errors.Count){$errors | Format-List;exit 1}
           Write-Host 'Windows PowerShell syntax valid'
 
-          foreach($file in @('treasury-connect-v3.9.ps1','treasury-research-agent-v0.10.ps1','treasury-setup-center.ps1')){
+          foreach($file in @('treasury-connect-v3.9.ps1','treasury-research-agent-v0.11.ps1','treasury-setup-center.ps1')){
             Write-Host ('Parsing '+$file)
             $tokens=$null;$errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD ('public/'+$file)),[ref]$tokens,[ref]$errors)|Out-Null
             if($errors.Count){$errors|Format-List;exit 1}
           }
           & (Join-Path $PWD 'public/treasury-setup-center.ps1') -SelfTest
+
+      - name: Test trusted-device credential and renewal
+        shell: powershell
+        run: ./scripts/test-treasury-trusted-pairing.ps1

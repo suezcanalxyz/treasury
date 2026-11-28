@@ -20,7 +20,7 @@ export async function setupChecklist(pool,subject){
  (EXISTS(SELECT 1 FROM treasury.gold_arena WHERE author_subject=$1 AND stopped_at IS NULL) OR EXISTS(SELECT 1 FROM treasury.treasury_demo WHERE author_subject=$1 AND market_source='live_quote' AND stopped_at IS NULL)) AS active_demo,
  (EXISTS(SELECT 1 FROM treasury.gold_arena WHERE author_subject=$1) OR EXISTS(SELECT 1 FROM treasury.treasury_demo WHERE author_subject=$1 AND market_source='live_quote')) AS demo_started,
  (EXISTS(SELECT 1 FROM treasury.gold_arena WHERE author_subject=$1 AND stopped_at IS NOT NULL) OR EXISTS(SELECT 1 FROM treasury.treasury_demo WHERE author_subject=$1 AND market_source='live_quote' AND stopped_at IS NOT NULL)) AS closed_demo,
- EXISTS(SELECT 1 FROM treasury.local_research_node WHERE subject=$1 AND revoked_at IS NULL AND expires_at>now() AND last_seen_at>now()-interval '35 seconds') AS ai_online,
+ EXISTS(SELECT 1 FROM treasury.local_research_node WHERE subject=$1 AND revoked_at IS NULL AND (trusted_at IS NOT NULL OR (NOT trust_requested AND expires_at>now())) AND last_seen_at>now()-interval '35 seconds') AS ai_online,
  (EXISTS(SELECT 1 FROM treasury.local_research_node WHERE subject=$1 AND last_seen_at IS NOT NULL) OR EXISTS(SELECT 1 FROM treasury.local_research_job WHERE subject=$1 AND status='completed')) AS ai_seen,
  (EXISTS(SELECT 1 FROM treasury.strategy_observation WHERE author_subject=$1 AND archived_at IS NULL) OR EXISTS(SELECT 1 FROM treasury.strategy_draft WHERE created_by=$1 AND archived_at IS NULL) OR EXISTS(SELECT 1 FROM treasury.strategy_library_revision WHERE author_subject=$1)) AS has_strategy`,[subject]);
  return {ok:true,steps:checklistStates(r),asOf:new Date().toISOString()};

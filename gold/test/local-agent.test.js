@@ -2,14 +2,15 @@ import test from 'node:test';import assert from 'node:assert/strict';import {val
 test('research question and bearer boundaries',()=>{assert.equal(validQuestion('  review paper trades  '),'review paper trades');assert.throws(()=>validQuestion(' '));assert.throws(()=>validQuestion('x'.repeat(2001)));assert.equal(tokenDigest('short'),null);assert.match(tokenDigest('a'.repeat(43)),/^[a-f0-9]{64}$/);});
 test('account includes private research console',()=>{const h=renderAccountDashboard({nickname:'Member'});assert.match(h,/id="research-console"/);assert.match(h,/id="node-question"/);assert.match(h,/treasury-research-console.js/);});
 
-test('remembered pairing is explicit and leaves temporary codes at two hours',async()=>{
+test('remembered pairing is explicit, legacy compatible and trusted codes are short-lived',async()=>{
  const {browserAgent}=await import('../local-agent.js');
- for(const [remember,expectedInterval,expectedMinutes] of [[true,'90 days',129600],[false,'2 hours',120],['true','2 hours',120]]){
+ for(const [remember,protocol,expectedInterval,expectedMinutes,trust] of [[true,undefined,'90 days',129600,false],[false,2,'2 hours',120,false],['true',2,'2 hours',120,false],[true,2,'10 minutes',10,true]]){
   const statements=[];
   const db={async query(sql,params){statements.push({sql,params});return {rows:[]};},release(){}};
-  const result=await browserAgent({connect:async()=>db},'subject',{action:'pair',remember});
+  const result=await browserAgent({connect:async()=>db},'subject',{action:'pair',remember,protocol});
   const pair=statements.find(({sql})=>sql.startsWith('INSERT INTO treasury.local_research_node'));
-  assert.deepEqual(pair.params,['subject',tokenDigest(result.token),expectedInterval]);
+  assert.deepEqual(pair.params,['subject',tokenDigest(result.token),expectedInterval,trust]);
+  assert.equal(result.trustRequested,trust);
   assert.equal(result.expiresInMinutes,expectedMinutes);
  }
 });
@@ -101,5 +102,64 @@ test('poll claims at most one queued research job and does not overlap active wo
  }finally{
   if(previous===undefined)delete process.env.TREASURY_ADMIN_SUBJECT;
   else process.env.TREASURY_ADMIN_SUBJECT=previous;
+ }
+});
+
+test('trusted device exchanges a one-time code, receives short sessions, and revocation fails closed',async()=>{
+ const {nodeAgent,browserAgent}=await import('../local-agent.js');
+ const previous=process.env.TREASURY_ADMIN_SUBJECT;
+ process.env.TREASURY_ADMIN_SUBJECT='owner';
+ const bootstrap='a'.repeat(43),device='b'.repeat(43),deviceDigest=tokenDigest(device);
+ let row={subject:'owner',generation:'g',token_digest:tokenDigest(bootstrap),trust_requested:true,trusted_at:null,expires_at:Date.now()+600000,session_digest:null,session_expires_at:null,revoked_at:null};
+ const calls=[];
+ const db={async query(sql,params=[]){
+  calls.push({sql,params});
+  const auth=(hash,action)=>{
+   if(row.revoked_at)return false;
+   if(action==='exchange')return row.trust_requested&&!row.trusted_at&&row.token_digest===hash&&row.expires_at>Date.now();
+   if(action==='session')return !!row.trusted_at&&row.token_digest===hash;
+   return (!row.trust_requested&&!row.trusted_at&&row.token_digest===hash&&row.expires_at>Date.now())||!!(row.trusted_at&&row.session_digest===hash&&row.session_expires_at>Date.now());
+  };
+  if(sql.startsWith('SELECT subject,generation')){
+   assert.match(sql,/CASE WHEN \$2='exchange'/);assert.match(sql,/session_expires_at>now\(\)/);
+   return {rows:auth(...params)?[{subject:'owner',generation:'g'}]:[]};
+  }
+  if(sql.startsWith('SELECT generation,(')){
+   assert.match(sql,/FOR UPDATE/);
+   return {rows:auth(params[1],params[2])?[{generation:'g',persistent:true}]:[]};
+  }
+  if(sql.startsWith('UPDATE treasury.local_research_node SET token_digest=')){
+   assert.equal(params[1],deviceDigest);
+   row={...row,token_digest:params[1],trusted_at:Date.now(),expires_at:Date.now(),session_digest:null,session_expires_at:null};
+  }
+  if(sql.startsWith('UPDATE treasury.local_research_node SET session_digest=')){
+   assert.match(sql,/interval '30 minutes'/);
+   row.session_digest=params[1];row.session_expires_at=Date.now()+1800000;
+  }
+  if(sql.startsWith('UPDATE treasury.local_research_node SET revoked_at=')){
+   row.revoked_at=Date.now();row.session_digest=null;row.session_expires_at=null;
+  }
+  return {rows:[],rowCount:1};
+ },release(){}};
+ const pool={connect:async()=>db};
+ try{
+  assert.equal(await nodeAgent(pool,bootstrap,{action:'poll',model:'qwen3:1.7b'}),null);
+  assert.deepEqual(await nodeAgent(pool,bootstrap,{action:'exchange',deviceDigest}),{ok:true,trusted:true});
+  assert.equal(await nodeAgent(pool,bootstrap,{action:'exchange',deviceDigest}),null);
+  assert.equal(await nodeAgent(pool,device,{action:'poll',model:'qwen3:1.7b'}),null);
+  const first=await nodeAgent(pool,device,{action:'session'});
+  assert.equal(first.expiresInSeconds,1800);assert.equal(row.session_digest,tokenDigest(first.sessionToken));
+  assert.equal((await nodeAgent(pool,first.sessionToken,{action:'poll',model:'qwen3:1.7b'})).persistent,true);
+  const second=await nodeAgent(pool,device,{action:'session'});
+  assert.notEqual(first.sessionToken,second.sessionToken);
+  assert.equal(await nodeAgent(pool,first.sessionToken,{action:'heartbeat',model:'qwen3:1.7b'}),null);
+  row.session_expires_at=Date.now()-1;
+  assert.equal(await nodeAgent(pool,second.sessionToken,{action:'heartbeat',model:'qwen3:1.7b'}),null);
+  const third=await nodeAgent(pool,device,{action:'session'});
+  await browserAgent(pool,'owner',{action:'disconnect'});
+  assert.equal(await nodeAgent(pool,third.sessionToken,{action:'poll',model:'qwen3:1.7b'}),null);
+  assert.equal(await nodeAgent(pool,device,{action:'session'}),null);
+ }finally{
+  if(previous===undefined)delete process.env.TREASURY_ADMIN_SUBJECT;else process.env.TREASURY_ADMIN_SUBJECT=previous;
  }
 });

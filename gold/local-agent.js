@@ -26,26 +26,27 @@ export async function browserAgent(pool,subject,body=null){
  return scopedAccount(pool,subject,async db=>{
   if(body?.action==='background'){
    if(typeof body.enabled!=='boolean')throw new RangeError('Invalid background setting');
-   const {rowCount}=await db.query("UPDATE treasury.local_research_node SET background_enabled=$2 WHERE subject=$1 AND revoked_at IS NULL AND expires_at>now() AND (NOT $2 OR background_capable)",[subject,body.enabled]);
+   const {rowCount}=await db.query("UPDATE treasury.local_research_node SET background_enabled=$2 WHERE subject=$1 AND revoked_at IS NULL AND (trusted_at IS NOT NULL OR expires_at>now()) AND (NOT $2 OR background_capable)",[subject,body.enabled]);
    if(!rowCount)throw new RangeError('Update and reconnect the local research agent first');
    return {enabled:body.enabled};
   }
   if(body?.action==='pair'){
    const persistent=body.remember===true;
+   const trust=persistent&&body.protocol===2;
    const token=randomBytes(32).toString('base64url');
-   await db.query("INSERT INTO treasury.local_research_node(subject,token_digest,expires_at) VALUES($1,$2,now()+$3::interval) ON CONFLICT(subject) DO UPDATE SET token_digest=excluded.token_digest,generation=gen_random_uuid(),expires_at=excluded.expires_at,revoked_at=NULL,last_seen_at=NULL,model=NULL,background_capable=false,background_enabled=false,created_at=now()",[subject,digest(token),persistent?'90 days':'2 hours']);
-   await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);return {token,expiresInMinutes:persistent?129600:120};
+   await db.query("INSERT INTO treasury.local_research_node(subject,token_digest,expires_at,trust_requested) VALUES($1,$2,now()+$3::interval,$4) ON CONFLICT(subject) DO UPDATE SET token_digest=excluded.token_digest,generation=gen_random_uuid(),expires_at=excluded.expires_at,trust_requested=excluded.trust_requested,trusted_at=NULL,session_digest=NULL,session_expires_at=NULL,revoked_at=NULL,last_seen_at=NULL,model=NULL,background_capable=false,background_enabled=false,created_at=now()",[subject,digest(token),trust?'10 minutes':persistent?'90 days':'2 hours',trust]);
+   await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);return {token,expiresInMinutes:trust?10:persistent?129600:120,trustRequested:trust};
   }
   if(body?.action==='disconnect'){
-   await db.query("UPDATE treasury.local_research_node SET revoked_at=now() WHERE subject=$1",[subject]);
+   await db.query("UPDATE treasury.local_research_node SET revoked_at=now(),session_digest=NULL,session_expires_at=NULL WHERE subject=$1",[subject]);
    await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);return {ok:true};
   }
   if(body?.action!=='ask')await expire(db,subject);
-  const {rows:[node]}=await db.query("SELECT generation,expires_at,last_seen_at,model,revoked_at,background_enabled,background_capable,expires_at<=now() AS expired,(revoked_at IS NULL AND expires_at>now() AND last_seen_at>now()-interval '35 seconds') AS online FROM treasury.local_research_node WHERE subject=$1",[subject]);
+  const {rows:[node]}=await db.query("SELECT generation,expires_at,last_seen_at,model,revoked_at,background_enabled,background_capable,trusted_at,trust_requested,(trusted_at IS NULL AND expires_at<=now()) AS expired,(revoked_at IS NULL AND (trusted_at IS NOT NULL OR (NOT trust_requested AND expires_at>now())) AND last_seen_at>now()-interval '35 seconds') AS online FROM treasury.local_research_node WHERE subject=$1",[subject]);
   if(body?.action==='ask'){
    const question=validQuestion(body.question);
    // Lock node row so pair/disconnect cannot race submission.
-   const {rows:[n]}=await db.query("SELECT generation FROM treasury.local_research_node WHERE subject=$1 AND revoked_at IS NULL AND expires_at>now() AND last_seen_at>now()-interval '35 seconds' FOR UPDATE",[subject]);
+   const {rows:[n]}=await db.query("SELECT generation FROM treasury.local_research_node WHERE subject=$1 AND revoked_at IS NULL AND (trusted_at IS NOT NULL OR (NOT trust_requested AND expires_at>now())) AND last_seen_at>now()-interval '35 seconds' FOR UPDATE",[subject]);
    if(!n)throw new RangeError('Connect the local agent first');
    await expire(db,subject);
    const {rows:[job]}=await db.query("INSERT INTO treasury.local_research_job(subject,generation,question) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id",[subject,n.generation,question]);
@@ -60,25 +61,36 @@ export async function browserAgent(pool,subject,body=null){
    if(Number(draft?.current_revision)!==brief.proposal.revision||draft.payload[brief.proposal.field]!==brief.proposal.before)brief.proposal=null;
    else brief.proposal.title=draft.payload.title;
   }
-  return {background:{enabled:node?.background_enabled===true,capable:node?.background_capable===true,latest:hourly?{id:hourly.id,status:hourly.status,createdAt:hourly.created_at,finishedAt:hourly.finished_at,brief}:null},node:node?{online:node.online,model:node.model,expiresAt:node.expires_at,lastSeenAt:node.last_seen_at,revoked:!!node.revoked_at,expired:node.expired}:null,jobs};
+  return {background:{enabled:node?.background_enabled===true,capable:node?.background_capable===true,latest:hourly?{id:hourly.id,status:hourly.status,createdAt:hourly.created_at,finishedAt:hourly.finished_at,brief}:null},node:node?{online:node.online,model:node.model,expiresAt:node.trusted_at?null:node.expires_at,trusted:!!node.trusted_at,pendingTrust:node.trust_requested&&!node.trusted_at,lastSeenAt:node.last_seen_at,revoked:!!node.revoked_at,expired:node.expired}:null,jobs};
  });
 }
 export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,macro=getMacroSeries}={}){
- const hash=tokenDigest(token);if(!hash||!body||!['poll','heartbeat','finish','disconnect','pause'].includes(body.action))return null;
+ const hash=tokenDigest(token);if(!hash||!body||!['exchange','session','poll','heartbeat','finish','disconnect','pause'].includes(body.action))return null;
+ if(body.action==='exchange'&&(typeof body.deviceDigest!=='string'||!/^[a-f0-9]{64}$/.test(body.deviceDigest)||body.deviceDigest===hash))throw new RangeError('Invalid device credential');
  if(['poll','heartbeat'].includes(body.action)&&!validLocalModel(body.model))throw new RangeError('Invalid model');
  if(body.action==='finish'&&(!uuid.test(body.id||'')||typeof body.ok!=='boolean'||typeof body.result!=='string'||body.result.length>16000))throw new RangeError('Invalid result');
  const db=await pool.connect();let claimed=null,subject=null,snapshot=null,persistent=false;
  try{
   await db.query('BEGIN');await db.query("SELECT set_config('treasury.local_node_digest',$1,true)",[hash]);
-  const {rows:[n]}=await db.query("SELECT subject,generation FROM treasury.local_research_node WHERE token_digest=$1 AND revoked_at IS NULL AND expires_at>now()",[hash]);
+  const auth=(digestParam,actionParam)=>`revoked_at IS NULL AND (CASE WHEN ${actionParam}='exchange' THEN trust_requested AND trusted_at IS NULL AND token_digest=${digestParam} AND expires_at>now() WHEN ${actionParam}='session' THEN trusted_at IS NOT NULL AND token_digest=${digestParam} ELSE (NOT trust_requested AND trusted_at IS NULL AND token_digest=${digestParam} AND expires_at>now()) OR (trusted_at IS NOT NULL AND session_digest=${digestParam} AND session_expires_at>now()) END)`;
+  const {rows:[n]}=await db.query("SELECT subject,generation FROM treasury.local_research_node WHERE "+auth('$1','$2'),[hash,body.action]);
   if(!n||n.subject!==process.env.TREASURY_ADMIN_SUBJECT&&!await hasWorkspaceMembership(db,n.subject)){await db.query('ROLLBACK');return null;}
   subject=n.subject;await scopeArena(db,subject);
-  const {rows:[locked]}=await db.query("SELECT generation,(expires_at-created_at>interval '2 hours') AS persistent,background_enabled FROM treasury.local_research_node WHERE subject=$1 AND token_digest=$2 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE",[subject,hash]);
+  const {rows:[locked]}=await db.query("SELECT generation,(trusted_at IS NOT NULL OR expires_at-created_at>interval '2 hours') AS persistent,background_enabled FROM treasury.local_research_node WHERE subject=$1 AND "+auth('$2','$3')+" FOR UPDATE",[subject,hash,body.action]);
   if(!locked){await db.query('ROLLBACK');return null;}
+  if(body.action==='exchange'){
+   await db.query("UPDATE treasury.local_research_node SET token_digest=$2,trusted_at=now(),expires_at=now(),session_digest=NULL,session_expires_at=NULL WHERE subject=$1",[subject,body.deviceDigest]);
+   await db.query('COMMIT');return {ok:true,trusted:true};
+  }
+  if(body.action==='session'){
+   const sessionToken=randomBytes(32).toString('base64url');
+   await db.query("UPDATE treasury.local_research_node SET session_digest=$2,session_expires_at=now()+interval '30 minutes' WHERE subject=$1",[subject,digest(sessionToken)]);
+   await db.query('COMMIT');return {ok:true,sessionToken,expiresInSeconds:1800};
+  }
   await expire(db,subject);
   persistent=locked.persistent;
   if(body.action==='disconnect'||body.action==='pause'){
-   await db.query("UPDATE treasury.local_research_node SET last_seen_at=NULL,revoked_at=CASE WHEN $2 THEN now() ELSE revoked_at END WHERE subject=$1",[subject,body.action==='disconnect'||!persistent]);
+   await db.query("UPDATE treasury.local_research_node SET last_seen_at=NULL,session_digest=NULL,session_expires_at=NULL,revoked_at=CASE WHEN $2 THEN now() ELSE revoked_at END WHERE subject=$1",[subject,body.action==='disconnect'||!persistent]);
    await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);
   }else if(body.action==='heartbeat'){
    await db.query('UPDATE treasury.local_research_node SET last_seen_at=now() WHERE subject=$1 AND model=$2',[subject,body.model]);
