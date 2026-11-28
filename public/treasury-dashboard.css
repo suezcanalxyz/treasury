@@ -805,7 +805,7 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 
 .account-menu-connect{display:grid;gap:12px;margin:4px 0 8px;padding:12px;border:1px solid #405259;border-radius:9px;background:#10191d}
 .account-menu-connect-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.account-menu-connect-actions a{display:grid;place-items:center;min-height:44px;padding:8px;border:1px solid #52666a;border-radius:7px;color:#e8efec;text-decoration:none;text-align:center;font-weight:650}
+.account-menu-connect-actions :is(a,button){background:transparent;display:grid;place-items:center;min-height:44px;padding:8px;border:1px solid #52666a;border-radius:7px;color:#e8efec;text-decoration:none;text-align:center;font-weight:650}
 .account-menu-connect-actions a:first-child{background:#d9b969;color:#142025;border-color:#d9b969}
 .account-menu-connect-state{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;font-size:12px}
 .account-menu-connect-state small{color:#aabcb9}.account-menu-connect-state a,.account-menu-connect-state span{text-align:end;overflow-wrap:anywhere}
