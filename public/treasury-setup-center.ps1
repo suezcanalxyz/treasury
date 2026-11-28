@@ -1,4 +1,4 @@
-﻿# Treasury Setup Center v0.7.6. Windows x64, current user, local browser only.
+﻿# Treasury Setup Center v0.7.7. Windows x64, current user, local browser only.
 param([switch]$SelfTest,[switch]$LauncherManaged,[switch]$Reconnect,[switch]$ApprovedReconnect,[switch]$MarketOnly)
 $ErrorActionPreference='Stop'
 if($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64'){throw 'Windows x64 required'}
@@ -152,19 +152,29 @@ function Get-Package($kind){
  return $path
 }
 $token=New-Secret
-$listener=$null
-$port=0
-for($i=0;$i -lt 12;$i++){
- $candidate=New-Object System.Net.HttpListener
- $candidate.IgnoreWriteExceptions=$true
- $port=Get-Random -Minimum 49152 -Maximum 65535
- $candidate.Prefixes.Add("http://127.0.0.1:$port/")
- try{$candidate.Start();$listener=$candidate;break}
- catch{$candidate.Close()}
+function Open-SetupListener {
+ $listener=$null
+ $port=0
+ for($i=0;$i -lt 12;$i++){
+  $candidate=New-Object System.Net.HttpListener
+  $candidate.IgnoreWriteExceptions=$true
+  $port=Get-Random -Minimum 49152 -Maximum 65535
+  $candidate.Prefixes.Add("http://127.0.0.1:$port/")
+  try{$candidate.Start();$listener=$candidate;break}
+  catch{$lastBindError=$_.Exception.GetBaseException();$candidate.Close()}
+ }
+ if(-not $listener){Write-SetupLog ('Loopback bind failed: '+$lastBindError.GetType().Name)
+  throw 'Local Setup Center could not bind to a loopback port'}
+ return @{listener=$listener;port=$port}
 }
-if(-not $listener){throw 'Local HTTP listener could not bind. No firewall or admin changes made. Use the manual setup guide.'}
-$origin="http://127.0.0.1:$port"
-if($SelfTest){try{if(-not (Valid-Model 'qwen3:4b') -or (Valid-Model 'x;cmd:1') -or (Valid-Model 'nomic-embed-text:latest')){throw 'Model guard failed'};foreach($expected in @(0,7)){ $out=Join-Path $root ('test-'+[guid]::NewGuid().ToString('N')+'.out');$err=$out+'.err';$p=$null;try{$p=Start-TrackedChild ('-NoProfile -NonInteractive -Command "Start-Sleep -Milliseconds 250; exit '+$expected+'"') $out $err;if(-not $p.WaitForExit(15000)){throw 'Test child timeout'};if((Read-ChildExit $p) -ne $expected){throw 'Child exit code regression'}}finally{if($p){$p.Dispose()};Remove-Item -LiteralPath $out,$err -Force -ErrorAction SilentlyContinue}};if(-not (Test-StepEvidence 'core' @{coreReady=$true} '') -or (Test-StepEvidence 'core' @{coreReady=$false} '')){throw 'Core evidence guard regression'};Write-Host 'Loopback listener, model guard and child exit verification passed'}finally{if($reopen){$reopen.Dispose()};$listener.Close()};return}
+function Write-SetupLog($message) {
+ try{Add-Content -LiteralPath (Join-Path $root 'setup-center.log') -Value ('{0:o} {1}' -f [DateTime]::UtcNow,$message)}catch{}
+}
+if($SelfTest){
+ $listener=(Open-SetupListener).listener
+ try{if(-not (Valid-Model 'qwen3:4b') -or (Valid-Model 'x;cmd:1') -or (Valid-Model 'nomic-embed-text:latest')){throw 'Model guard failed'};foreach($expected in @(0,7)){ $out=Join-Path $root ('test-'+[guid]::NewGuid().ToString('N')+'.out');$err=$out+'.err';$p=$null;try{$p=Start-TrackedChild ('-NoProfile -NonInteractive -Command "Start-Sleep -Milliseconds 250; exit '+$expected+'"') $out $err;if(-not $p.WaitForExit(15000)){throw 'Test child timeout'};if((Read-ChildExit $p) -ne $expected){throw 'Child exit code regression'}}finally{if($p){$p.Dispose()};Remove-Item -LiteralPath $out,$err -Force -ErrorAction SilentlyContinue}};if(-not (Test-StepEvidence 'core' @{coreReady=$true} '') -or (Test-StepEvidence 'core' @{coreReady=$false} '')){throw 'Core evidence guard regression'};Write-Host 'Loopback listener, model guard and child exit verification passed'}finally{$listener.Close()}
+ return
+}
 $html=@'
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Treasury · Setup Center</title><style>
 :root{color-scheme:dark;font:15px system-ui;background:#10171b;color:#e8efec}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{max-width:1030px;margin:auto;padding:28px 22px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #34464c;padding-bottom:20px}h1{font-size:29px;margin:4px 0}h2{font-size:21px;margin:0 0 10px}h3{font-size:17px;margin:0}small,.muted{color:#aabcb9}p{color:#c0cdca;line-height:1.55;margin:8px 0 14px}section{background:#172126;border:1px solid #35464b;border-radius:12px;padding:20px;margin-top:18px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.metric{background:#10191d;padding:13px;border-radius:7px}.metric strong{display:block;margin-top:6px;font-size:21px}.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}.package{background:#111b20;border:1px solid #405259;border-radius:10px;padding:19px;display:flex;flex-direction:column;gap:10px}.package[data-selected=true]{border:2px solid #d9b969;padding:18px}.package[data-compatible=false]{opacity:.65}.package p{font-size:13px;margin:0}.package .tag{align-self:flex-start;font-size:12px;font-weight:650}.tag.ok{color:#81c8a8}.tag.no{color:#f1aa90}.package .pick{margin-top:auto;width:100%}.requirements{font-size:12px;color:#aabcb9;border-top:1px solid #34464c;padding-top:10px;line-height:1.55}.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}button,a.action{font:inherit;font-weight:650;padding:13px 16px;border:1px solid #52666a;border-radius:7px;background:#25353b;color:#e8efec;cursor:pointer;text-decoration:none;display:inline-block}button.primary,.package[data-selected=true] .pick{background:#d9b969;color:#142025;border-color:#d9b969}button:disabled{opacity:.4;cursor:not-allowed}button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}.full{width:100%}.steps{display:flex;gap:12px;flex-wrap:wrap;padding:16px 0;color:#aabcb9;font-size:12px}.steps b{color:#d9b969}.notice{background:#111b20;border:1px solid #43555a;border-radius:8px;padding:14px}.notice strong{display:block;margin-bottom:6px}.list{display:grid;gap:0}.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #34464c}.line small{display:block;margin-top:4px;line-height:1.4}.line .status{font-size:12px;text-align:end;color:#d9b969}.line .status.ok{color:#81c8a8}table{width:100%;border-collapse:collapse}th,td{padding:11px 8px;text-align:start;border-bottom:1px solid #34464c}th{font-size:11px;color:#aabcb9}tr:has(input:checked){background:#2b342d}input{accent-color:#d9b969}.scroll{overflow:auto}pre{background:#111b20;padding:12px;border-radius:6px;white-space:pre-wrap;overflow:auto;max-height:230px;font:12px monospace}a{color:#d9b969}label{cursor:pointer}footer{margin-top:16px;color:#aabcb9;font-size:12px}@media(max-width:620px){main{padding:14px}section{padding:14px}.cards,.grid{grid-template-columns:1fr 1fr}.cards{grid-template-columns:1fr}header{display:block}.line{grid-template-columns:1fr}.line .status{text-align:start}}
@@ -172,7 +182,7 @@ $html=@'
 main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:14px 0 0}.steps .current{color:#d9b969;font-weight:650}.choice-heading h2{font-size:25px;letter-spacing:-.4px;margin:6px 0 8px}.choice-heading p{font-size:14px;margin:0 0 16px}.eyebrow{font-size:11px;font-weight:650;letter-spacing:.07em;color:#aabcb9}.scan-summary{display:flex;align-items:center;gap:8px;border:1px solid #35464b;background:#111b20;border-radius:8px;padding:10px 12px;margin-bottom:14px;flex-wrap:wrap}.scan-summary strong{font-size:12px;flex:1}.scan-dot{width:8px;height:8px;border-radius:50%;background:#d9b969}.scan-dot.ready{background:#81c8a8}.quiet{padding:7px 10px;font-size:11px;background:transparent}.package{padding:18px;gap:10px}.package[data-selected=true]{padding:17px}.package-top{display:flex;justify-content:space-between;align-items:center;gap:5px}.package-icon{display:grid;place-items:center;width:42px;height:42px;border:1px solid #405259;border-radius:9px;background:#25353b;color:#d9b969}.package .tag{align-self:center;padding:4px 7px;border:1px solid #405259;border-radius:5px}.package h3{font-size:20px;line-height:1.25;letter-spacing:-.2px}.feature-list{padding:0;margin:3px 0;list-style:none;font-size:13px;line-height:1.55;display:grid;gap:5px;color:#e8efec}.feature-list li:before{content:'✓';color:#81c8a8;margin-inline-end:8px}.package .requirements{margin-top:auto;min-height:64px}.compat-detail{min-height:35px;font-size:12px!important;color:#aabcb9!important}.package[data-compatible=false] .compat-detail{color:#f1aa90!important}.package[data-compatible=true] .pick{background:#d9b969;color:#142025;border-color:#d9b969}.package[data-compatible=true]#card-core .pick{background:#25353b;color:#e8efec;border-color:#52666a}.package[data-selected=true]#card-core .pick{background:#d9b969;color:#142025;border-color:#d9b969}.scan-details{margin-top:14px;border-top:1px solid #35464b;padding-top:12px;font-size:12px;color:#aabcb9}.scan-details summary{cursor:pointer;margin-bottom:10px}.safety-note{font-size:12px;margin:12px 0 0;color:#aabcb9}.package[data-compatible=false]{opacity:1;border-style:dashed}.package[data-compatible=false] .pick{background:#25353b;color:#aabcb9;opacity:.55}.scan-details .grid{margin-top:12px}
 .scan-permission-card{border:1px solid #405259;border-radius:10px;background:#111b20;padding:18px;display:grid;gap:12px;margin:14px 0}.scan-permission-card h3{font-size:17px}.scan-privacy{border-top:1px solid #35464b;padding-top:12px;font-size:13px;line-height:1.55;color:#aabcb9}.consent-row{display:flex;align-items:flex-start;gap:10px;padding:12px 0;font-size:13px;line-height:1.5}.consent-row input{margin-top:3px;flex:none}.consent-row span{flex:1}#scan-feedback{font-size:12px;margin-bottom:0}#scan-section{max-width:680px;margin-inline:auto}#change-package{margin-bottom:12px}.steps span.current{color:#d9b969;font-weight:650}
 .package-components{border-top:1px solid #34464c;padding-top:12px;display:grid;gap:8px;font-size:13px}.preview-list{display:grid;gap:6px}.preview-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:12px;line-height:1.4}.preview-row span:first-child{min-width:0;overflow-wrap:anywhere}.preview-state{font-size:11px;text-align:end;color:#d9b969;flex:none;max-width:55%}.preview-state.ok{color:#81c8a8}.model-inventory{border:1px solid #34464c;background:#172126;border-radius:7px;padding:10px;display:grid;gap:6px}.model-inventory strong{font-size:12px}.model-inventory p{font-size:11px!important;color:#aabcb9}.model-inventory .preview-row{font-size:11px}.model-inventory .preview-state{font-size:10px}.package .requirements{min-height:0}.package-top .tag{max-width:66%;text-align:end}.package[data-compatible=false] .tag.pending{color:#d9b969}
-</style></head><body><main><header><div><small>SUEZ / TREASURY</small><h1>Setup Center</h1><small>Local installation · Windows x64 · v0.7.6</small></div><button id="close">Close</button></header>
+</style></head><body><main><header><div><small>SUEZ / TREASURY</small><h1>Setup Center</h1><small>Local installation · Windows x64 · v0.7.7</small></div><button id="close">Close</button></header>
 <div class="steps" aria-label="Setup progress"><span id="step-scan" class="current">01 Scan</span><span>→</span><span id="step-choose">02 Choose</span><span>→</span><span id="step-review">03 Install</span><span>→</span><span id="step-finish">04 Connect</span></div>
 <section id="workstation-status"><h2 id="workstation-path">Checking this PC…</h2><p id="workstation-mt5" role="status">Checking MetaTrader 5…</p><div id="launcher-update" class="muted" hidden><p id="launcher-update-message"></p><a href="https://treasury.suezcanal.xyz/treasury-guide.html#setup-center" target="_blank" rel="noopener noreferrer">Get launcher update</a></div></section>
 <section id="reconnect-section" hidden><h2>Reconnect this PC</h2><p>Authorize Treasury to open MetaTrader 5, start the connector, and start local AI if configured. Treasury will reopen to show the updated connection and market data.</p><div class="actions"><button id="reconnect" class="primary">Authorize reconnect</button><button id="guided">Open guided setup</button></div><p id="reconnect-status" role="status"></p></section>
@@ -192,7 +202,7 @@ main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:1
 <h3 style="margin-top:18px">Installation plan</h3><p>Only missing or incompatible components will be installed. Existing compatible components are retained.</p><div id="plan" class="list"></div><p id="block" role="status"></p><label id="install-consent-row" class="consent-row"><input type="checkbox" id="consent"> <span>I approve the listed installation and local service startup. No private AI analysis or broker orders are authorized.</span></label><div class="actions"><button class="primary full" id="install" disabled>Install selected package</button></div>
 <div id="progress" hidden><h3 style="margin-top:18px">Installation status</h3><p id="state" role="status"></p><button id="retry-scan" class="quiet">Verify installed components again</button><details><summary>Technical details / installer log</summary><pre id="log"></pre></details></div></section>
 <section id="finish-section" hidden><small class="eyebrow">READY TO CONNECT</small><h2>Finish setup</h2><p id="finish-info">The selected components have been verified. Open MetaTrader and sign in before finishing. Saved pairings are reused. Keep the service terminals open and check the connection in Treasury.</p><div id="finish-components" class="preview-list" style="margin-bottom:16px"></div><button class="primary full" id="finish" disabled>Connect</button><p id="finish-status" role="status"></p></section>
-<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.7.6</footer>
+<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.7.7</footer>
 </main><script nonce="NONCE">
 const token=location.hash.slice(1)||sessionStorage.getItem('treasury-setup-token')||'';if(location.hash)sessionStorage.setItem('treasury-setup-token',token);history.replaceState(null,'',location.pathname);
 const $=id=>document.getElementById(id);let reconnect=__RECONNECT_MODE__;
@@ -406,6 +416,19 @@ function Send-Response($ctx,$code,$body,$mime){
  $bytes=[Text.Encoding]::UTF8.GetBytes($body);$r.ContentLength64=$bytes.Length;try{$r.OutputStream.Write($bytes,0,$bytes.Length)}finally{$r.Close()}
 }
 function Reply($ctx,$code,$value){Send-Response $ctx $code ($value|ConvertTo-Json -Depth 10 -Compress) 'application/json; charset=utf-8'}
+function Open-SetupBrowser {
+ try{Start-Process "$origin/#$token" -ErrorAction Stop}
+ catch{
+  Write-SetupLog ("Browser launch failed: "+$_.Exception.GetType().Name)
+  Add-Type -AssemblyName System.Windows.Forms
+  $result=[Windows.Forms.MessageBox]::Show(
+   "The default browser could not open. Copy the private setup link to open it in your browser on this PC?",
+   'Treasury Setup Center','YesNo','Warning')
+  if($result -ne 'Yes'){throw 'Local browser launch failed'}
+  [Windows.Forms.Clipboard]::SetText("$origin/#$token")
+ }
+}
+$listener=$null
 $reopen=$null
 try{
  if($LauncherManaged){$reopen=[Threading.EventWaitHandle]::OpenExisting('Local\SuezTreasurySetupReopenV3')}
@@ -420,18 +443,23 @@ try{
     return
    }catch{
     $script:reconnectIssue=$_.Exception.Message
+    Write-SetupLog ("Saved reconnect failed: "+$script:reconnectIssue)
     $script:scan=$null
     $script:done=$false
    }
   }
  }
  # No full compatibility scan in guided setup until the user explicitly approves it.
- Write-Host "Treasury Setup Center: open your local browser. Close this terminal only after installation ends."
- Start-Process "$origin/#$token"
+ $loopback=Open-SetupListener
+ $listener=$loopback.listener
+ $port=$loopback.port
+ $origin="http://127.0.0.1:$port"
  $pending=$listener.BeginGetContext($null,$null);$idle=[DateTime]::UtcNow
+ Write-SetupLog "Local Setup Center listening on port $port"
+ Open-SetupBrowser
  while(-not $script:done){
   if($reopen -and $reopen.WaitOne(0)){
-   try{Start-Process "$origin/#$token";$idle=[DateTime]::UtcNow}catch{Write-Warning 'Could not reopen the local browser'}
+   try{Open-SetupBrowser;$idle=[DateTime]::UtcNow}catch{Write-Warning 'Could not reopen the local browser'}
   }
   if(-not $pending.AsyncWaitHandle.WaitOne(1000)){
    $null=Get-State
@@ -504,4 +532,10 @@ try{
    Reply $ctx 200 (Get-State)
   }catch{$script:queue=@();$script:status=$_.Exception.Message;try{Reply $ctx 400 @{error=$script:status}}catch{}}
  }
-}finally{$listener.Close()}
+}catch{
+ Write-SetupLog ("Setup Center failed: "+$_.Exception.GetType().Name+" (line "+$_.InvocationInfo.ScriptLineNumber+")")
+ throw
+}finally{
+ if($listener){$listener.Close()}
+ if($reopen){$reopen.Dispose()}
+}

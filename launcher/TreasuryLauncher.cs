@@ -14,7 +14,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Treasury Launcher")]
 [assembly: AssemblyProduct("Treasury")]
 [assembly: AssemblyCompany("Suez Republic")]
-[assembly: AssemblyVersion("0.7.6.0")]
+[assembly: AssemblyVersion("0.7.7.0")]
 
 internal static class TreasuryLauncher {
     private const string Key = @"Software\Classes\treasury";
@@ -108,13 +108,13 @@ internal static class TreasuryLauncher {
             if (Hash(File.ReadAllBytes(path)) != Hash(payload)) throw new InvalidOperationException("Embedded script integrity check failed.");
             var info = new ProcessStartInfo {
                 FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe"),
-                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + path + "\" -LauncherManaged" + (reconnect ? " -Reconnect" : "") + (approved ? " -ApprovedReconnect" : "") + (marketOnly ? " -MarketOnly" : ""),
+                Arguments = "-NoProfile -STA -NonInteractive -ExecutionPolicy Bypass -File \"" + path + "\" -LauncherManaged" + (reconnect ? " -Reconnect" : "") + (approved ? " -ApprovedReconnect" : "") + (marketOnly ? " -MarketOnly" : ""),
                 UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = Root
             };
             using (var process = Process.Start(info)) {
                 process.WaitForExit();
-                if (process.ExitCode != 0) Alert("Setup Center could not start or ended with an error. Open Install & Use for the manual fallback and support.");
+                if (process.ExitCode != 0) Alert("Setup Center could not start or ended with an error. See %LOCALAPPDATA%\\TreasurySetupCenter\\setup-center.log for startup details.");
                 return process.ExitCode;
             }
         } finally { try { File.Delete(path); } catch (IOException) {} }
@@ -224,9 +224,9 @@ internal static class TreasuryLauncher {
     }
     private static bool TestUpdateMetadata() {
         var json = new JavaScriptSerializer();
-        var manifest = json.Deserialize<VersionManifest>("{\"version\":\"0.7.6\"}");
-        var release = json.Deserialize<ReleaseInfo>("{\"assets\":[{\"name\":\"TreasuryLauncher-v0.7.6.exe\",\"size\":65000}]}");
-        return manifest.version == "0.7.6" && release.assets.Length == 1 && release.assets[0].size == 65000
+        var manifest = json.Deserialize<VersionManifest>("{\"version\":\"0.7.7\"}");
+        var release = json.Deserialize<ReleaseInfo>("{\"assets\":[{\"name\":\"TreasuryLauncher-v0.7.7.exe\",\"size\":65000}]}");
+        return manifest.version == "0.7.7" && release.assets.Length == 1 && release.assets[0].size == 65000
             && Allowed("treasury://reconnect-market") && !Allowed("treasury://reconnect-market?x=1")
             && !Allowed("treasury://reconnect?apply-update=1")
             && IsStagedUpdater(Path.Combine(Root, "update-0123456789abcdef0123456789abcdef.exe"))
