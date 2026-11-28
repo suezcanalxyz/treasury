@@ -64,8 +64,8 @@ export async function browserAgent(pool,subject,body=null){
  });
 }
 export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,macro=getMacroSeries}={}){
- const hash=tokenDigest(token);if(!hash||!body||!['poll','finish','disconnect','pause'].includes(body.action))return null;
- if(body.action==='poll'&&!validLocalModel(body.model))throw new RangeError('Invalid model');
+ const hash=tokenDigest(token);if(!hash||!body||!['poll','heartbeat','finish','disconnect','pause'].includes(body.action))return null;
+ if(['poll','heartbeat'].includes(body.action)&&!validLocalModel(body.model))throw new RangeError('Invalid model');
  if(body.action==='finish'&&(!uuid.test(body.id||'')||typeof body.ok!=='boolean'||typeof body.result!=='string'||body.result.length>16000))throw new RangeError('Invalid result');
  const db=await pool.connect();let claimed=null,subject=null,snapshot=null,persistent=false;
  try{
@@ -80,21 +80,25 @@ export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,mac
   if(body.action==='disconnect'||body.action==='pause'){
    await db.query("UPDATE treasury.local_research_node SET last_seen_at=NULL,revoked_at=CASE WHEN $2 THEN now() ELSE revoked_at END WHERE subject=$1",[subject,body.action==='disconnect'||!persistent]);
    await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);
+  }else if(body.action==='heartbeat'){
+   await db.query('UPDATE treasury.local_research_node SET last_seen_at=now() WHERE subject=$1 AND model=$2',[subject,body.model]);
   }else if(body.action==='poll'){
    await db.query("UPDATE treasury.local_research_node SET last_seen_at=now(),model=$2,background_capable=$3 WHERE subject=$1",[subject,body.model,body.background===true]);
-   if(locked.background_enabled&&body.background===true){
+   const startup=body.startup===true&&body.background===true;
+   if((locked.background_enabled||startup)&&body.background===true){
     await db.query(`INSERT INTO treasury.local_research_job(subject,generation,kind,question)
       SELECT $1,$2,'hourly',$3
       WHERE NOT EXISTS(SELECT 1 FROM treasury.local_research_job WHERE subject=$1 AND kind='hourly' AND created_at>=date_trunc('hour',now()))
       AND NOT EXISTS(SELECT 1 FROM treasury.local_research_job WHERE subject=$1 AND status IN ('queued','running'))
       ON CONFLICT DO NOTHING`,[subject,locked.generation,hourlyQuestion]);
    }
-   const {rows:[j]}=await db.query("UPDATE treasury.local_research_job SET status='running',started_at=now(),lease_until=now()+interval '12 minutes' WHERE subject=$1 AND generation=$2 AND status='queued' AND (kind='chat' OR $3) RETURNING id,question,kind",[subject,locked.generation,body.background===true&&locked.background_enabled===true]);claimed=j??null;
+   const {rows:[j]}=await db.query("UPDATE treasury.local_research_job SET status='running',started_at=now(),lease_until=now()+interval '12 minutes' WHERE id=(SELECT q.id FROM treasury.local_research_job q WHERE q.subject=$1 AND q.generation=$2 AND q.status='queued' AND (q.kind='chat' OR $3) AND NOT EXISTS (SELECT 1 FROM treasury.local_research_job active WHERE active.subject=$1 AND active.generation=$2 AND active.status='running') ORDER BY CASE WHEN q.kind='chat' THEN 0 ELSE 1 END,q.created_at,q.id LIMIT 1 FOR UPDATE SKIP LOCKED) AND subject=$1 AND generation=$2 AND status='queued' RETURNING id,question,kind",[subject,locked.generation,body.background===true&&(locked.background_enabled===true||startup)]);claimed=j??null;
    if(claimed){
     await db.query('SAVEPOINT research_snapshot');
     try{
      const [news,series]=await Promise.all([headlines().catch(()=>({items:[],stale:true})),macro().catch(()=>[])]);
-     const context=await researchSnapshotForDb(db,subject,news,series);
+     const startupOnly=claimed.kind==='hourly'&&!locked.background_enabled;
+     const context=startupOnly?{news,macro:series}:await researchSnapshotForDb(db,subject,news,series);
      if(claimed.kind==='hourly'){
       const {rows:[previous]}=await db.query("SELECT evidence_key,result,finished_at FROM treasury.local_research_job WHERE subject=$1 AND kind='hourly' AND status='completed' AND evidence_key IS NOT NULL ORDER BY finished_at DESC LIMIT 1",[subject]);
       const key=hourlyEvidenceKey(context);
@@ -105,7 +109,8 @@ export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,mac
        await db.query("UPDATE treasury.local_research_job SET status='completed',result=$2,finished_at=now(),lease_until=NULL WHERE id=$1",[claimed.id,JSON.stringify(unchanged)]);
        claimed=null;
       }else{
-       snapshot=compactResearchSnapshot({...context,priorBrief:lastBrief?{at:previous.finished_at,summary:lastBrief.summary,bullets:lastBrief.bullets}:null},body.model);
+       if(startupOnly){snapshot={news:news.items?.slice(0,5),macro:series,scope:'Startup market brief. Cite dated evidence only. No strategy proposal.'};}
+       else snapshot=compactResearchSnapshot({...context,priorBrief:lastBrief?{at:previous.finished_at,summary:lastBrief.summary,bullets:lastBrief.bullets}:null},body.model);
       }
      }else{
       const {rows:prior}=await db.query(

@@ -14,7 +14,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Treasury Launcher")]
 [assembly: AssemblyProduct("Treasury")]
 [assembly: AssemblyCompany("Suez Republic")]
-[assembly: AssemblyVersion("0.7.10.0")]
+[assembly: AssemblyVersion("0.7.11.0")]
 
 internal static class TreasuryLauncher {
     private const string Key = @"Software\Classes\treasury";
@@ -349,7 +349,8 @@ internal static class TreasuryLauncher {
                         if (registered && installed != null && installed < version) {
                             if (!Confirm("Upgrade Treasury Launcher to " + version.ToString(3) + "?")) return 0;
                             CopyLauncher();
-                            return 0;
+                            approved = true;
+                            reconnect = true;
                         }
                         registerOnApproval = !registered || installed == null;
                     } else if (!Registered()) { Alert("Download and open Treasury Launcher once to register it."); return 3; }

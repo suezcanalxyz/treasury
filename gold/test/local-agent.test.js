@@ -75,3 +75,31 @@ test('poll delivers bounded conversation and weekly paper evidence for the paire
   else process.env.TREASURY_ADMIN_SUBJECT=previous;
  }
 });
+
+
+test('poll claims at most one queued research job and does not overlap active work',async()=>{
+ const {nodeAgent}=await import('../local-agent.js');
+ const previous=process.env.TREASURY_ADMIN_SUBJECT;
+ process.env.TREASURY_ADMIN_SUBJECT='subject';
+ let claimCount=0;
+ const db={async query(sql,params){
+  if(sql.startsWith('SELECT subject,generation'))return {rows:[{subject:'subject'}]};
+  if(sql.startsWith('SELECT generation,('))return {rows:[{generation:'generation',persistent:true}]};
+  if(sql.startsWith("UPDATE treasury.local_research_job SET status='running'")){
+   claimCount++;
+   assert.match(sql,/WHERE id=\(SELECT q\.id/);
+   assert.match(sql,/NOT EXISTS \(SELECT 1 FROM treasury\.local_research_job active WHERE active\.subject=\$1 AND active\.generation=\$2 AND active\.status='running'\)/);
+   assert.match(sql,/ORDER BY CASE WHEN q\.kind='chat' THEN 0 ELSE 1 END,q\.created_at,q\.id LIMIT 1 FOR UPDATE SKIP LOCKED/);
+   assert.deepEqual(params,['subject','generation',false]);
+  }
+  return {rows:[]};
+ },release(){}};
+ try{
+  const result=await nodeAgent({connect:async()=>db},'a'.repeat(43),{action:'poll',model:'qwen3:1.7b'});
+  assert.equal(claimCount,1);
+  assert.equal(result.job,null);
+ }finally{
+  if(previous===undefined)delete process.env.TREASURY_ADMIN_SUBJECT;
+  else process.env.TREASURY_ADMIN_SUBJECT=previous;
+ }
+});
