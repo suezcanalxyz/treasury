@@ -1,3 +1,6 @@
+import {getMacroSeries} from './lab/chat-macro-series.mjs';
+import {hourlyQuestion,parseHourlyBrief,applyHourlyProposal,readOwnedDraft} from './hourly-agent.js';
+import {getMacroHeadlines} from './market-headlines.js';
 import {randomBytes,createHash} from 'node:crypto';
 import {scopedAccount} from './account-dashboard.js';
 import {scopeArena} from './lab/arena-store.mjs';
@@ -10,11 +13,27 @@ export function validQuestion(v){if(typeof v!=='string'||!v.trim()||v.length>200
 export function tokenDigest(v){if(typeof v!=='string'||!(/^[A-Za-z0-9_-]{43}$/).test(v))return null;return digest(v);}
 async function expire(db,subject){await db.query("UPDATE treasury.local_research_job SET status='failed',result='Request expired or connection interrupted',finished_at=now() WHERE subject=$1 AND ((status='running' AND lease_until<now()) OR (status='queued' AND created_at<now()-interval '15 minutes'))",[subject]);}
 export async function browserAgent(pool,subject,body=null){
+ if(body?.action==='approve_hourly'){
+  if(!uuid.test(body.id||'')||body.approved!==true)throw new RangeError('Explicit approval required');
+  const proposal=await scopedAccount(pool,subject,async db=>{
+   const {rows:[job]}=await db.query("SELECT result FROM treasury.local_research_job WHERE id=$1 AND subject=$2 AND kind='hourly' AND status='completed' AND finished_at>now()-interval '24 hours'",[body.id,subject]);
+   return parseHourlyBrief(job?.result)?.proposal;
+  });
+  if(!proposal)throw new RangeError('This proposal is unavailable or expired');
+  const draft=await applyHourlyProposal(pool,subject,proposal);
+  return {id:draft.id,revision:draft.revision};
+ }
  return scopedAccount(pool,subject,async db=>{
+  if(body?.action==='background'){
+   if(typeof body.enabled!=='boolean')throw new RangeError('Invalid background setting');
+   const {rowCount}=await db.query("UPDATE treasury.local_research_node SET background_enabled=$2 WHERE subject=$1 AND revoked_at IS NULL AND expires_at>now() AND (NOT $2 OR background_capable)",[subject,body.enabled]);
+   if(!rowCount)throw new RangeError('Update and reconnect the local research agent first');
+   return {enabled:body.enabled};
+  }
   if(body?.action==='pair'){
    const persistent=body.remember===true;
    const token=randomBytes(32).toString('base64url');
-   await db.query("INSERT INTO treasury.local_research_node(subject,token_digest,expires_at) VALUES($1,$2,now()+$3::interval) ON CONFLICT(subject) DO UPDATE SET token_digest=excluded.token_digest,generation=gen_random_uuid(),expires_at=excluded.expires_at,revoked_at=NULL,last_seen_at=NULL,model=NULL,created_at=now()",[subject,digest(token),persistent?'90 days':'2 hours']);
+   await db.query("INSERT INTO treasury.local_research_node(subject,token_digest,expires_at) VALUES($1,$2,now()+$3::interval) ON CONFLICT(subject) DO UPDATE SET token_digest=excluded.token_digest,generation=gen_random_uuid(),expires_at=excluded.expires_at,revoked_at=NULL,last_seen_at=NULL,model=NULL,background_capable=false,background_enabled=false,created_at=now()",[subject,digest(token),persistent?'90 days':'2 hours']);
    await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);return {token,expiresInMinutes:persistent?129600:120};
   }
   if(body?.action==='disconnect'){
@@ -22,7 +41,7 @@ export async function browserAgent(pool,subject,body=null){
    await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);return {ok:true};
   }
   if(body?.action!=='ask')await expire(db,subject);
-  const {rows:[node]}=await db.query("SELECT generation,expires_at,last_seen_at,model,revoked_at,expires_at<=now() AS expired,(revoked_at IS NULL AND expires_at>now() AND last_seen_at>now()-interval '35 seconds') AS online FROM treasury.local_research_node WHERE subject=$1",[subject]);
+  const {rows:[node]}=await db.query("SELECT generation,expires_at,last_seen_at,model,revoked_at,background_enabled,background_capable,expires_at<=now() AS expired,(revoked_at IS NULL AND expires_at>now() AND last_seen_at>now()-interval '35 seconds') AS online FROM treasury.local_research_node WHERE subject=$1",[subject]);
   if(body?.action==='ask'){
    const question=validQuestion(body.question);
    // Lock node row so pair/disconnect cannot race submission.
@@ -33,11 +52,18 @@ export async function browserAgent(pool,subject,body=null){
    if(!job)throw new RangeError('A research question is already active');return {id:job.id};
   }
   if(body)throw new RangeError('Invalid research action');
-  const {rows:jobs}=await db.query("SELECT id,question,status,result,created_at,started_at,finished_at FROM treasury.local_research_job WHERE subject=$1 ORDER BY created_at DESC LIMIT 20",[subject]);
-  return {node:node?{online:node.online,model:node.model,expiresAt:node.expires_at,lastSeenAt:node.last_seen_at,revoked:!!node.revoked_at,expired:node.expired}:null,jobs};
+  const {rows:jobs}=await db.query("SELECT id,question,status,result,created_at,started_at,finished_at FROM treasury.local_research_job WHERE subject=$1 AND kind='chat' ORDER BY created_at DESC LIMIT 20",[subject]);
+  const {rows:[hourly]}=await db.query("SELECT id,status,result,created_at,finished_at FROM treasury.local_research_job WHERE subject=$1 AND kind='hourly' ORDER BY created_at DESC LIMIT 1",[subject]);
+  const brief=hourly?.status==='completed'?parseHourlyBrief(hourly.result):null;
+  if(brief?.proposal){
+   const draft=await readOwnedDraft(db,subject,brief.proposal.draftId);
+   if(Number(draft?.current_revision)!==brief.proposal.revision||draft.payload[brief.proposal.field]!==brief.proposal.before)brief.proposal=null;
+   else brief.proposal.title=draft.payload.title;
+  }
+  return {background:{enabled:node?.background_enabled===true,capable:node?.background_capable===true,latest:hourly?{id:hourly.id,status:hourly.status,createdAt:hourly.created_at,finishedAt:hourly.finished_at,brief}:null},node:node?{online:node.online,model:node.model,expiresAt:node.expires_at,lastSeenAt:node.last_seen_at,revoked:!!node.revoked_at,expired:node.expired}:null,jobs};
  });
 }
-export async function nodeAgent(pool,token,body){
+export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,macro=getMacroSeries}={}){
  const hash=tokenDigest(token);if(!hash||!body||!['poll','finish','disconnect','pause'].includes(body.action))return null;
  if(body.action==='poll'&&!validLocalModel(body.model))throw new RangeError('Invalid model');
  if(body.action==='finish'&&(!uuid.test(body.id||'')||typeof body.ok!=='boolean'||typeof body.result!=='string'||body.result.length>16000))throw new RangeError('Invalid result');
@@ -47,7 +73,7 @@ export async function nodeAgent(pool,token,body){
   const {rows:[n]}=await db.query("SELECT subject,generation FROM treasury.local_research_node WHERE token_digest=$1 AND revoked_at IS NULL AND expires_at>now()",[hash]);
   if(!n||n.subject!==process.env.TREASURY_ADMIN_SUBJECT&&!await hasWorkspaceMembership(db,n.subject)){await db.query('ROLLBACK');return null;}
   subject=n.subject;await scopeArena(db,subject);
-  const {rows:[locked]}=await db.query("SELECT generation,(expires_at-created_at>interval '2 hours') AS persistent FROM treasury.local_research_node WHERE subject=$1 AND token_digest=$2 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE",[subject,hash]);
+  const {rows:[locked]}=await db.query("SELECT generation,(expires_at-created_at>interval '2 hours') AS persistent,background_enabled FROM treasury.local_research_node WHERE subject=$1 AND token_digest=$2 AND revoked_at IS NULL AND expires_at>now() FOR UPDATE",[subject,hash]);
   if(!locked){await db.query('ROLLBACK');return null;}
   await expire(db,subject);
   persistent=locked.persistent;
@@ -55,14 +81,22 @@ export async function nodeAgent(pool,token,body){
    await db.query("UPDATE treasury.local_research_node SET last_seen_at=NULL,revoked_at=CASE WHEN $2 THEN now() ELSE revoked_at END WHERE subject=$1",[subject,body.action==='disconnect'||!persistent]);
    await db.query("UPDATE treasury.local_research_job SET status='cancelled',finished_at=now() WHERE subject=$1 AND status IN ('queued','running')",[subject]);
   }else if(body.action==='poll'){
-   await db.query("UPDATE treasury.local_research_node SET last_seen_at=now(),model=$2 WHERE subject=$1",[subject,body.model]);
-   const {rows:[j]}=await db.query("UPDATE treasury.local_research_job SET status='running',started_at=now(),lease_until=now()+interval '12 minutes' WHERE subject=$1 AND generation=$2 AND status='queued' RETURNING id,question",[subject,locked.generation]);claimed=j??null;
+   await db.query("UPDATE treasury.local_research_node SET last_seen_at=now(),model=$2,background_capable=$3 WHERE subject=$1",[subject,body.model,body.background===true]);
+   if(locked.background_enabled&&body.background===true){
+    await db.query(`INSERT INTO treasury.local_research_job(subject,generation,kind,question)
+      SELECT $1,$2,'hourly',$3
+      WHERE NOT EXISTS(SELECT 1 FROM treasury.local_research_job WHERE subject=$1 AND kind='hourly' AND created_at>=date_trunc('hour',now()))
+      AND NOT EXISTS(SELECT 1 FROM treasury.local_research_job WHERE subject=$1 AND status IN ('queued','running'))
+      ON CONFLICT DO NOTHING`,[subject,locked.generation,hourlyQuestion]);
+   }
+   const {rows:[j]}=await db.query("UPDATE treasury.local_research_job SET status='running',started_at=now(),lease_until=now()+interval '12 minutes' WHERE subject=$1 AND generation=$2 AND status='queued' AND (kind='chat' OR $3) RETURNING id,question,kind",[subject,locked.generation,body.background===true&&locked.background_enabled===true]);claimed=j??null;
    if(claimed){
     await db.query('SAVEPOINT research_snapshot');
     try{
-     const context=await researchSnapshotForDb(db,subject);
+     const [news,series]=await Promise.all([headlines().catch(()=>({items:[],stale:true})),macro().catch(()=>[])]);
+     const context=await researchSnapshotForDb(db,subject,news,series);
      const {rows:prior}=await db.query(
-      "SELECT question,left(result,900) AS answer FROM treasury.local_research_job WHERE subject=$1 AND status='completed' AND result IS NOT NULL ORDER BY created_at DESC LIMIT 3",
+      "SELECT question,left(result,900) AS answer FROM treasury.local_research_job WHERE subject=$1 AND status='completed' AND kind='chat' AND result IS NOT NULL ORDER BY created_at DESC LIMIT 3",
       [subject]
      );
      snapshot=compactResearchSnapshot({...context,conversation:prior.reverse()},body.model);

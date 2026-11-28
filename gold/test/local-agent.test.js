@@ -28,7 +28,7 @@ test('a failed research snapshot does not roll back the polling heartbeat',async
   return {rows:[]};
  },release(){}};
  try{
-  assert.deepEqual(await nodeAgent({connect:async()=>db},'a'.repeat(43),{action:'poll',model:'qwen3:1.7b'}),{ok:true,persistent:true,job:null});
+  assert.deepEqual(await nodeAgent({connect:async()=>db},'a'.repeat(43),{action:'poll',model:'qwen3:1.7b'},{macro:async()=>[],headlines:async()=>({items:[]})}),{ok:true,persistent:true,job:null});
   assert.ok(statements.includes('ROLLBACK TO SAVEPOINT research_snapshot'));
   assert.ok(statements.some(sql=>sql.includes('lease_until=NULL WHERE id=$1')));
   assert.equal(statements.at(-1),'COMMIT');
@@ -65,7 +65,9 @@ test('poll delivers bounded conversation and weekly paper evidence for the paire
   return {rows:[]};
  },release(){}};
  try{
-  const result=await nodeAgent({connect:async()=>db},'a'.repeat(43),{action:'poll',model:'qwen3:1.7b'});
+  const result=await nodeAgent({connect:async()=>db},'a'.repeat(43),{action:'poll',model:'qwen3:1.7b'}, {macro:async()=>[],headlines:async()=>({items:[],stale:true})});
+  assert.equal(result.job.snapshot.news.stale,true);
+  assert.match(result.job.snapshot.answerFormat,/1–3 short statements/);
   assert.equal(result.job.snapshot.weeklyPaper.byStrategy[0].realized,'-12.00');
   assert.deepEqual(result.job.snapshot.conversation.map(turn=>turn.question),['Earlier','Latest']);
  }finally{
