@@ -809,3 +809,10 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 .account-menu-connect-actions a:first-child{background:#d9b969;color:#142025;border-color:#d9b969}
 .account-menu-connect-state{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;font-size:12px}
 .account-menu-connect-state small{color:#aabcb9}.account-menu-connect-state a,.account-menu-connect-state span{text-align:end;overflow-wrap:anywhere}
+
+.ai-drawer[open]{display:flex;flex-direction:column;overflow:hidden}
+.ai-drawer #research-console{display:flex;flex-direction:column;min-height:0;flex:1}
+.ai-drawer #node-transcript{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.ai-drawer #node-question{padding-top:10px;border-top:1px solid #354248}
+.ai-drawer #node-question textarea{min-height:64px;max-height:24dvh}
+.ai-drawer #node-message{margin:6px 0 0}

@@ -37,3 +37,39 @@ test('a failed research snapshot does not roll back the polling heartbeat',async
   else process.env.TREASURY_ADMIN_SUBJECT=previous;
  }
 });
+test('research notes SQL types both JSON removal operands',async()=>{
+ const {researchSnapshotForDb}=await import('../local-research-snapshot.js');
+ const db={async query(sql){
+  if(sql.includes('strategy_observation'))assert.match(sql,/\(payload #- '\{screenshot,base64\}'::text\[\]\) - 'files'::text/);
+  return {rows:[]};
+ }};
+ await researchSnapshotForDb(db,'subject');
+});
+test('poll delivers bounded conversation and weekly paper evidence for the paired account',async()=>{
+ const {nodeAgent}=await import('../local-agent.js');
+ const subject='paired-account';
+ const previous=process.env.TREASURY_ADMIN_SUBJECT;
+ process.env.TREASURY_ADMIN_SUBJECT=subject;
+ const db={async query(sql,params){
+  if(sql.startsWith('SELECT subject,generation'))return {rows:[{subject,generation:'generation'}]};
+  if(sql.startsWith('SELECT generation,('))return {rows:[{generation:'generation',persistent:true}]};
+  if(sql.startsWith("UPDATE treasury.local_research_job SET status='running'"))return {rows:[{id:'job',question:'What went wrong this week?'}]};
+  if(sql.includes('GROUP BY t.strategy_id')){
+   assert.deepEqual(params,[subject]);
+   return {rows:[{strategy_id:'example',revision:2,trades:3,wins:1,realized:'-12.00'}]};
+  }
+  if(sql.startsWith('SELECT question,left(result')){
+   assert.deepEqual(params,[subject]);
+   return {rows:[{question:'Latest',answer:'Newest'},{question:'Earlier',answer:'Oldest'}]};
+  }
+  return {rows:[]};
+ },release(){}};
+ try{
+  const result=await nodeAgent({connect:async()=>db},'a'.repeat(43),{action:'poll',model:'qwen3:1.7b'});
+  assert.equal(result.job.snapshot.weeklyPaper.byStrategy[0].realized,'-12.00');
+  assert.deepEqual(result.job.snapshot.conversation.map(turn=>turn.question),['Earlier','Latest']);
+ }finally{
+  if(previous===undefined)delete process.env.TREASURY_ADMIN_SUBJECT;
+  else process.env.TREASURY_ADMIN_SUBJECT=previous;
+ }
+});
