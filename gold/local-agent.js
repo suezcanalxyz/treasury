@@ -89,7 +89,7 @@ export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,mac
       AND NOT EXISTS(SELECT 1 FROM treasury.local_research_job WHERE subject=$1 AND status IN ('queued','running'))
       ON CONFLICT DO NOTHING`,[subject,locked.generation,hourlyQuestion]);
    }
-   const {rows:[j]}=await db.query("UPDATE treasury.local_research_job SET status='running',started_at=now(),lease_until=now()+interval '12 minutes' WHERE subject=$1 AND generation=$2 AND status='queued' AND (kind='chat' OR $3) RETURNING id,question,kind",[subject,locked.generation,body.background===true&&locked.background_enabled===true]);claimed=j??null;
+   const {rows:[j]}=await db.query("UPDATE treasury.local_research_job SET status='running',started_at=now(),lease_until=now()+interval '12 minutes' WHERE id=(SELECT q.id FROM treasury.local_research_job q WHERE q.subject=$1 AND q.generation=$2 AND q.status='queued' AND (q.kind='chat' OR $3) AND NOT EXISTS (SELECT 1 FROM treasury.local_research_job active WHERE active.subject=$1 AND active.generation=$2 AND active.status='running') ORDER BY CASE WHEN q.kind='chat' THEN 0 ELSE 1 END,q.created_at,q.id LIMIT 1 FOR UPDATE SKIP LOCKED) AND subject=$1 AND generation=$2 AND status='queued' RETURNING id,question,kind",[subject,locked.generation,body.background===true&&locked.background_enabled===true]);claimed=j??null;
    if(claimed){
     await db.query('SAVEPOINT research_snapshot');
     try{
