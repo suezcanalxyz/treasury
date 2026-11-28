@@ -15,7 +15,9 @@
   const {latest,capable,enabled,online}=state,brief=latest?.brief,proposal=brief?.proposal;
   toggle.disabled=busy||!capable&&!enabled;
   toggle.textContent=enabled?'Pause hourly analysis':'Enable hourly analysis';
-  status.textContent=!enabled?(capable?'Hourly analysis is paused.':'Update and connect your local agent to enable hourly analysis.'):
+  status.textContent=!enabled&&latest?.status==='completed'&&brief?'Market brief ? '+new Date(latest.finishedAt).toLocaleString():
+    !enabled&&['queued','running'].includes(latest?.status)?'Preparing the startup market brief?':
+    !enabled?(capable?'Hourly analysis is paused.':'Update and connect your local agent to enable hourly analysis.'):
     ['queued','running'].includes(latest?.status)?'The local agent is preparing the hourly brief…':
     !online?'Enabled · waiting for the local agent':
     !capable?'Update the launcher and restart the local research agent':
