@@ -53,6 +53,18 @@ export default async function history(req,res){
  if(!wallet)return await referenceArchive();
  const {rows:[account]}=await db.query("SELECT c.id,c.broker_server FROM treasury.treasury_mt5_connection c WHERE c.id=$1 AND c.author_subject=$2 AND c.status='verified_readonly'",[wallet,subject]);
  if(!account)return reply(404,{ok:false});
+ if(resolution==='H1'&&days>=30){
+  // The longer display archive retains broker timestamps across DST regimes.
+  const {rows}=await db.query(`SELECT a.bar_at,a.open_price,a.high_price,a.low_price,a.close_price
+   FROM treasury.account_candle_archive a WHERE a.connection_id=$1 AND a.resolution='H1'
+   AND a.bar_at>=now()-make_interval(days=>$2) AND a.bar_at+interval '1 hour'<=now()
+   AND NOT EXISTS(SELECT 1 FROM treasury.account_candle_conflict f WHERE f.connection_id=a.connection_id
+      AND f.symbol='XAUUSD' AND f.resolution=a.resolution AND f.bar_at=a.bar_at)
+   ORDER BY a.bar_at LIMIT 2500`,[account.id,days]);
+  if(rows.length)return reply(200,{ok:true,source:'mt5_bid_ohlc_broker_time',resolution,
+   points:rows.map(r=>({t:Date.parse(r.bar_at),open:Number(r.open_price),high:Number(r.high_price),low:Number(r.low_price),close:Number(r.close_price)}))});
+  return await referenceArchive();
+ }
  const now=Date.now(),history=await loadCalibratedHistory(db,account.id,now,account.broker_server),step=resolution==='M1'?60000:resolution==='M15'?900000:3600000;
  const points=history.rows.filter(r=>r.resolution===resolution&&Date.parse(r.bar_at)>=now-days*86400000&&Date.parse(r.bar_at)+step<=now).sort((a,b)=>Date.parse(a.bar_at)-Date.parse(b.bar_at)).slice(-2500).map(r=>({t:Date.parse(r.bar_at),open:Number(r.open_price),high:Number(r.high_price),low:Number(r.low_price),close:Number(r.close_price)}));
  if(!points.length)return await referenceArchive();

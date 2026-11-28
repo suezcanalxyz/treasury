@@ -8,8 +8,8 @@
 const agentCommand = `& {
  $ErrorActionPreference = "Stop"
  $Setup = Join-Path $env:TEMP ("TreasuryResearch-" + [guid]::NewGuid() + ".ps1")
- Invoke-WebRequest -UseBasicParsing -Uri "https://treasury.suezcanal.xyz/treasury-research-agent-v0.6.ps1" -OutFile $Setup
- if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "3336ddb164258106146ab8d5c6431306dc6a76829275e9167dd21a2cd893f499") { throw "Research installer integrity check failed." }
+ Invoke-WebRequest -UseBasicParsing -Uri "https://treasury.suezcanal.xyz/treasury-research-agent-v0.9.ps1" -OutFile $Setup
+ if ((Get-FileHash $Setup -Algorithm SHA256).Hash.ToLower() -ne "8011f17101b42a77deb2d4f458aebf3c3f8e3b67d5fcf8cd326e7bf6a50fbd3f") { throw "Research installer integrity check failed." }
  notepad.exe $Setup
  if ((Read-Host "Review the script. Type RUN to start setup") -ceq "RUN") { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Setup }
 }`;

@@ -104,6 +104,20 @@
   const approvedOptions=()=>[...(brokerStrategy?.options||[])].filter(o=>o.value&&o.dataset.approved==='yes');
   const planCount=()=>brokerMode==='gold_basket'?5:brokerMode==='auto'?Math.min(3,approvedOptions().length):brokerStrategy?.value?1:0;
   const planTotal=()=>Math.round(Number(allocation?.value)*100)*planCount()/100;
+  let sessionWalletId='';
+  function renderSessionWallet(wallet){
+    const connected=wallet?.status==='verified_readonly'&&wallet.state==='connected';
+    const balance=wallet?.wallet?.balance,currency=wallet?.wallet?.currency;
+    const hasBalance=connected&&balance!=null&&Number.isFinite(Number(balance))&&currency;
+    const label=connected?(wallet.feed_ready?'Wallet connected':window.TreasuryMarketHours?.closedLabel(wallet,tr)||'Wallet connected · feed waiting'):
+      wallet?'Session wallet offline':'No session wallet';
+    put('session-wallet-status',label);
+    put('session-wallet-balance',hasBalance?new Intl.NumberFormat(undefined,{maximumFractionDigits:2}).format(Number(balance))+' '+currency:'—');
+  }
+  window.addEventListener('treasury:arena-markers',event=>{
+    sessionWalletId=event.detail?.connectionId||'';
+    walletView();
+  });
   function walletView(){
     activeWallet=accounts.find(a=>a.id===walletSelect?.value&&a.environment===accountMode)||null;
     const w=activeWallet?.wallet;const fmt=v=>w&&Number.isFinite(v)?new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(v)+' '+w.currency:'—';
@@ -124,6 +138,7 @@
     put('account-wallet-summary',activeWallet?activeWallet.environment.toUpperCase()+' · '+activeWallet.broker_server+' · ••••'+activeWallet.account_suffix+' · '+fmt(w?.balance):'Select a paired wallet');
     put('broker-currency',w?'('+w.currency+')':accountMode==='demo'?'(virtual USD)':'(account currency)');
     const per=Number(allocation?.value),n=planTotal();
+    renderSessionWallet(accounts.find(a=>a.id===(sessionWalletId||desk?.dataset.sessionConnection))||(!sessionWalletId&&!desk?.dataset.sessionConnection?activeWallet:null));
     const sameSessionWallet=!desk?.dataset.sessionConnection||desk.dataset.sessionConnection===activeWallet?.id;
     if(!running)put('desk-allocated',Number.isFinite(n)&&n>0?usdSession(n):'—');
     if(!running)put('planned-session-total',Number.isFinite(n)&&n>0?usdSession(n):'—');
