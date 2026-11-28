@@ -10,6 +10,12 @@
  const tr=text=>window.TreasuryText?.(text)||text;
  const status=get('account-wallet-identity'),card=get('account-wallet-summary-live');
  const output=get('device-pair-result'),pair=get('device-pair');
+ const pairingRequested=location.hash==='#device-pair';
+ if(pairingRequested){
+  controls.open=true;
+  pair.closest('details').open=true;
+  pair.focus();
+ }
  let pending=null,pairingAt=0,busy=false,hadWallet=false;
  async function device(body){
   const response=await fetch('/api/gold/device',{credentials:'same-origin',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
@@ -46,7 +52,7 @@
     metrics.append(term,value);
    }
    if(online){if(wallet.device_id===pending){pending=null;output.replaceChildren();get('wizard-wait').textContent=tr('Device paired');}}
-   if(online&&!hadWallet)controls.open=false;
+   if(online&&!hadWallet&&!pairingRequested)controls.open=false;
    hadWallet=online;
   }catch(error){card.hidden=false;status.textContent=tr(error.message);get('account-wallet-balance').textContent='';get('account-wallet-metrics').hidden=true;}
   finally{busy=false;}
@@ -59,7 +65,7 @@
    pending=deviceId;pairingAt=Date.now();
    const field=document.createElement('input');field.value=code;field.readOnly=true;field.setAttribute('aria-label',tr('One-time pairing code'));
    const copy=document.createElement('button');copy.type='button';copy.textContent=tr('Copy code');
-   copy.onclick=async()=>{try{await navigator.clipboard.writeText(code);}catch{field.select();}};
+   copy.onclick=async()=>{try{await navigator.clipboard.writeText(field.value);copy.textContent=tr('Copied');}catch{field.focus();field.select();get('wizard-wait').textContent=tr('Press Ctrl+C to copy the selected code.');}};
    output.replaceChildren(field,copy);field.select();
    get('wizard-wait').textContent=tr('Paste this code into Treasury Connect. Expires in 10 minutes.');
   }catch(error){output.textContent=tr(error.message);}

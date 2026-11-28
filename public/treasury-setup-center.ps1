@@ -1,5 +1,5 @@
-﻿# Treasury Setup Center v0.7.7. Windows x64, current user, local browser only.
-param([switch]$SelfTest,[switch]$LauncherManaged,[switch]$Reconnect,[switch]$ApprovedReconnect,[switch]$MarketOnly)
+﻿# Treasury Setup Center v0.7.8. Windows x64, current user, local browser only.
+param([switch]$SelfTest,[switch]$LauncherManaged,[switch]$Reconnect,[switch]$ApprovedReconnect,[switch]$MarketOnly,[switch]$RegisterOnApproval)
 $ErrorActionPreference='Stop'
 if($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64'){throw 'Windows x64 required'}
 $base='https://treasury.suezcanal.xyz'
@@ -137,8 +137,8 @@ function Scan {
  return @{ram=$ram;freeRam=$free;disk=$disk;systemDisk=$sysdisk;cpu=@(Get-CimInstance Win32_Processor|Select-Object -ExpandProperty Name);gpu=@(Get-CimInstance Win32_VideoController|Select-Object -ExpandProperty Name);mt5Running=$mt5.running;mt5Detected=$mt5.detected;coreReady=$coreReady;coreDamaged=$coreDamaged;pythonReady=$python;winget=$winget;coreCompatible=$coreCompatible;aiCompatible=$aiCompatible;coreReasons=$coreReasons;aiReasons=$aiReasons;windowsOK=$windowsOK;runtimeReserve=$runtimeReserve;openCode=$version;ollama=[bool]$ollama;ollamaOnline=$online;inventoryPending=$inventoryPending;offlineModels=@($offlineModels|Sort-Object -Unique);models=$models;recommended=if($recommended.Count){$recommended[0].name}else{$null}}
 }
 $packages=@{
- core=@{file='treasury-connect-v3.8.ps1';hash='257df337b0964a0bbbd156264f6fb8b2e1893ac7a0c623156873f5f2fb3d7844'}
- agent=@{file='treasury-research-agent-v0.6.ps1';hash='3336ddb164258106146ab8d5c6431306dc6a76829275e9167dd21a2cd893f499'}
+ core=@{file='treasury-connect-v3.9.ps1';hash='68fc1d58760452a63b0e2871aa8c1fd8b021d7ca6e1b35b42605a9147a9db485'}
+ agent=@{file='treasury-research-agent-v0.7.ps1';hash='3ef8e42a8c5b3b2c6da0ad5b1ea1f45d99c5b45d1aec42eab8ae88e7de2d40cf'}
 }
 function Get-Package($kind){
  $p=$packages[$kind];$path=Join-Path $root $p.file
@@ -182,13 +182,13 @@ $html=@'
 main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:14px 0 0}.steps .current{color:#d9b969;font-weight:650}.choice-heading h2{font-size:25px;letter-spacing:-.4px;margin:6px 0 8px}.choice-heading p{font-size:14px;margin:0 0 16px}.eyebrow{font-size:11px;font-weight:650;letter-spacing:.07em;color:#aabcb9}.scan-summary{display:flex;align-items:center;gap:8px;border:1px solid #35464b;background:#111b20;border-radius:8px;padding:10px 12px;margin-bottom:14px;flex-wrap:wrap}.scan-summary strong{font-size:12px;flex:1}.scan-dot{width:8px;height:8px;border-radius:50%;background:#d9b969}.scan-dot.ready{background:#81c8a8}.quiet{padding:7px 10px;font-size:11px;background:transparent}.package{padding:18px;gap:10px}.package[data-selected=true]{padding:17px}.package-top{display:flex;justify-content:space-between;align-items:center;gap:5px}.package-icon{display:grid;place-items:center;width:42px;height:42px;border:1px solid #405259;border-radius:9px;background:#25353b;color:#d9b969}.package .tag{align-self:center;padding:4px 7px;border:1px solid #405259;border-radius:5px}.package h3{font-size:20px;line-height:1.25;letter-spacing:-.2px}.feature-list{padding:0;margin:3px 0;list-style:none;font-size:13px;line-height:1.55;display:grid;gap:5px;color:#e8efec}.feature-list li:before{content:'✓';color:#81c8a8;margin-inline-end:8px}.package .requirements{margin-top:auto;min-height:64px}.compat-detail{min-height:35px;font-size:12px!important;color:#aabcb9!important}.package[data-compatible=false] .compat-detail{color:#f1aa90!important}.package[data-compatible=true] .pick{background:#d9b969;color:#142025;border-color:#d9b969}.package[data-compatible=true]#card-core .pick{background:#25353b;color:#e8efec;border-color:#52666a}.package[data-selected=true]#card-core .pick{background:#d9b969;color:#142025;border-color:#d9b969}.scan-details{margin-top:14px;border-top:1px solid #35464b;padding-top:12px;font-size:12px;color:#aabcb9}.scan-details summary{cursor:pointer;margin-bottom:10px}.safety-note{font-size:12px;margin:12px 0 0;color:#aabcb9}.package[data-compatible=false]{opacity:1;border-style:dashed}.package[data-compatible=false] .pick{background:#25353b;color:#aabcb9;opacity:.55}.scan-details .grid{margin-top:12px}
 .scan-permission-card{border:1px solid #405259;border-radius:10px;background:#111b20;padding:18px;display:grid;gap:12px;margin:14px 0}.scan-permission-card h3{font-size:17px}.scan-privacy{border-top:1px solid #35464b;padding-top:12px;font-size:13px;line-height:1.55;color:#aabcb9}.consent-row{display:flex;align-items:flex-start;gap:10px;padding:12px 0;font-size:13px;line-height:1.5}.consent-row input{margin-top:3px;flex:none}.consent-row span{flex:1}#scan-feedback{font-size:12px;margin-bottom:0}#scan-section{max-width:680px;margin-inline:auto}#change-package{margin-bottom:12px}.steps span.current{color:#d9b969;font-weight:650}
 .package-components{border-top:1px solid #34464c;padding-top:12px;display:grid;gap:8px;font-size:13px}.preview-list{display:grid;gap:6px}.preview-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:12px;line-height:1.4}.preview-row span:first-child{min-width:0;overflow-wrap:anywhere}.preview-state{font-size:11px;text-align:end;color:#d9b969;flex:none;max-width:55%}.preview-state.ok{color:#81c8a8}.model-inventory{border:1px solid #34464c;background:#172126;border-radius:7px;padding:10px;display:grid;gap:6px}.model-inventory strong{font-size:12px}.model-inventory p{font-size:11px!important;color:#aabcb9}.model-inventory .preview-row{font-size:11px}.model-inventory .preview-state{font-size:10px}.package .requirements{min-height:0}.package-top .tag{max-width:66%;text-align:end}.package[data-compatible=false] .tag.pending{color:#d9b969}
-</style></head><body><main><header><div><small>SUEZ / TREASURY</small><h1>Setup Center</h1><small>Local installation · Windows x64 · v0.7.7</small></div><button id="close">Close</button></header>
+</style></head><body><main><header><div><small>SUEZ / TREASURY</small><h1>Setup Center</h1><small>Local installation · Windows x64 · v0.7.8</small></div><button id="close">Close</button></header>
 <div class="steps" aria-label="Setup progress"><span id="step-scan" class="current">01 Scan</span><span>→</span><span id="step-choose">02 Choose</span><span>→</span><span id="step-review">03 Install</span><span>→</span><span id="step-finish">04 Connect</span></div>
 <section id="workstation-status"><h2 id="workstation-path">Checking this PC…</h2><p id="workstation-mt5" role="status">Checking MetaTrader 5…</p><div id="launcher-update" class="muted" hidden><p id="launcher-update-message"></p><a href="https://treasury.suezcanal.xyz/treasury-guide.html#setup-center" target="_blank" rel="noopener noreferrer">Get launcher update</a></div></section>
-<section id="reconnect-section" hidden><h2>Reconnect this PC</h2><p>Authorize Treasury to open MetaTrader 5, start the connector, and start local AI if configured. Treasury will reopen to show the updated connection and market data.</p><div class="actions"><button id="reconnect" class="primary">Authorize reconnect</button><button id="guided">Open guided setup</button></div><p id="reconnect-status" role="status"></p></section>
+<section id="reconnect-section" hidden><h2>Reconnect this PC</h2><p>Check the issue below and retry, or open guided setup to repair this PC.</p><div class="actions"><button id="reconnect" class="primary">Retry connection</button><button id="guided">Open guided setup</button></div><p id="reconnect-status" role="status"></p></section>
 <section id="scan-section"><div class="choice-heading"><small class="eyebrow">BEFORE YOU START</small><h2>Check your computer</h2><p>Allow Treasury to check which version will work on this computer.</p></div>
 <div class="scan-permission-card"><div class="package-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/></svg></div><h3>What we check</h3><ul class="feature-list"><li>Windows version, processor and GPU</li><li>Installed RAM, available memory and free disk space</li><li>MetaTrader, Python, OpenCode, Ollama and installed AI models</li></ul><div class="scan-privacy">The scan stays on your computer. No personal files, broker passwords or hardware inventory are uploaded. This step does not install software.</div></div>
-<label class="consent-row"><input type="checkbox" id="scan-consent"> <span>I authorize this local compatibility scan.</span></label><button class="primary full" id="authorize-scan" disabled>Scan my computer</button><p id="scan-feedback" role="status" aria-live="polite">Waiting for your permission.</p></section>
+<button class="primary full" id="authorize-scan">Check my computer</button><p id="scan-feedback" role="status" aria-live="polite">Waiting for your permission.</p></section>
 <section id="choice-section" hidden><div class="choice-heading"><small class="eyebrow">YOUR WORKSTATION</small><h2>Do you want to use local AI?</h2><p>Choose one of the versions below. Compatibility is based on your computer scan.</p></div>
 <div class="scan-summary"><span class="scan-dot" id="scan-dot"></span><strong id="scan-summary-text">Checking your computer…</strong><button id="scan" class="quiet">Scan again</button></div>
 <div class="cards">
@@ -199,17 +199,17 @@ main{max-width:920px;padding:24px 22px}header h1{font-size:25px}.steps{padding:1
 <p class="safety-note">Read-only broker access · No real orders · Local installation requires your approval.</p></section>
 <section id="review" hidden><div class="choice-heading"><small class="eyebrow">SELECTED PACKAGE</small><h2>Review &amp; install</h2></div><p id="chosen"></p><button id="change-package" class="quiet">← Change version</button><div class="notice"><strong>MetaTrader 5 desktop</strong><p id="mt5-status"></p><div class="actions" id="mt5-download" hidden><a class="action" id="mt5-download-link" href="https://www.metatrader5.com/en/download" target="_blank" rel="noopener noreferrer">Download official MT5</a><button id="rescan">Check again</button></div><p class="muted">If your broker supplies its own MT5, use that installer instead. Open the desktop terminal and sign in. Treasury does not download broker credentials or overwrite existing MT5 installations.</p></div>
 <div id="model-section" hidden><h3 style="margin-top:16px">Choose local model</h3><p>Reuse compatible existing models without downloading. If Ollama is installed but offline, start it from the control below to scan its model inventory. Unknown local models require a synthetic test.</p><button id="discover" hidden>Start local Ollama &amp; detect models</button><div class="scroll"><table><thead><tr><th>Choose</th><th>Model</th><th>Installed / download</th><th>RAM</th><th>Status</th></tr></thead><tbody id="models"></tbody></table></div></div>
-<h3 style="margin-top:18px">Installation plan</h3><p>Only missing or incompatible components will be installed. Existing compatible components are retained.</p><div id="plan" class="list"></div><p id="block" role="status"></p><label id="install-consent-row" class="consent-row"><input type="checkbox" id="consent"> <span>I approve the listed installation and local service startup. No private AI analysis or broker orders are authorized.</span></label><div class="actions"><button class="primary full" id="install" disabled>Install selected package</button></div>
+<h3 style="margin-top:18px">Installation plan</h3><p>Only missing or incompatible components will be installed. Existing compatible components are retained.</p><div id="plan" class="list"></div><p id="block" role="status"></p><p>Confirm to install the listed components, register the launcher for your Windows account if needed, and start the selected services.</p><div class="actions"><button class="primary full" id="install" disabled>Install selected package</button></div>
 <div id="progress" hidden><h3 style="margin-top:18px">Installation status</h3><p id="state" role="status"></p><button id="retry-scan" class="quiet">Verify installed components again</button><details><summary>Technical details / installer log</summary><pre id="log"></pre></details></div></section>
-<section id="finish-section" hidden><small class="eyebrow">READY TO CONNECT</small><h2>Finish setup</h2><p id="finish-info">The selected components have been verified. Open MetaTrader and sign in before finishing. Saved pairings are reused. Keep the service terminals open and check the connection in Treasury.</p><div id="finish-components" class="preview-list" style="margin-bottom:16px"></div><button class="primary full" id="finish" disabled>Connect</button><p id="finish-status" role="status"></p></section>
-<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.7.7</footer>
+<section id="finish-section" hidden><h2>Connecting Treasury</h2><p id="finish-status" role="status">Starting the approved plan…</p><p id="pairing-link" hidden><a href="https://treasury.suezcanal.xyz/api/workspace?account=1#device-pair" target="_blank" rel="noopener">Open the Treasury pairing code page</a></p><button id="finish" hidden>Retry connection</button></section>
+<footer><a href="https://treasury.suezcanal.xyz/api/workspace?support_page=1" target="_blank" rel="noopener noreferrer">Report a problem</a> · No hardware scan uploaded · Setup Center v0.7.8</footer>
 </main><script nonce="NONCE">
 const token=location.hash.slice(1)||sessionStorage.getItem('treasury-setup-token')||'';if(location.hash)sessionStorage.setItem('treasury-setup-token',token);history.replaceState(null,'',location.pathname);
 const $=id=>document.getElementById(id);let reconnect=__RECONNECT_MODE__;
 let installedLauncher='';
-function returnToTreasury(){
+function returnToTreasury(version=installedLauncher){
  sessionStorage.removeItem('treasury-setup-token');
- location.replace('https://treasury.suezcanal.xyz/'+(installedLauncher?'?launcherVersion='+encodeURIComponent(installedLauncher):''));
+ location.replace('https://treasury.suezcanal.xyz/'+(version?'?launcherVersion='+encodeURIComponent(version):''));
 }
 $('reconnect-section').hidden=!reconnect;$('scan-section').hidden=reconnect;
 api('/launcher-version').then(({installed,latest})=>{
@@ -239,8 +239,11 @@ function componentPreview(){
  $('verify-inventory').hidden=!scan.inventoryPending;$('verify-inventory').disabled=busy||inFlight;
 }
 function plan(){if(!scan||!mode)return;$('plan').replaceChildren();line('MetaTrader 5','Desktop terminal; broker credentials remain in MT5.',scan.mt5Running?'Running':scan.mt5Detected?'Detected · start MT5':'Download required',scan.mt5Detected);line('Python 3.12 x64','User-scoped Python runtime, reused when compatible.',scan.pythonReady?'Already installed':scan.coreReady?'Existing isolated runtime':'Install via WinGet',scan.pythonReady||scan.coreReady);line('Treasury Connect','Private Python environment, MetaTrader5 5.0.6231, keyring 25.7.0, read-only connector and desktop shortcut.',scan.coreReady?'Verified · reuse':'Install / repair',scan.coreReady);if(mode==='ai'){line('OpenCode','Local CLI; pinned compatible v2.2.6+ runtime.',scan.openCode?'Installed '+scan.openCode:'Install · ~125 MB',!!scan.openCode);line('Ollama','Local model server at 127.0.0.1. Official installer if missing.',scan.ollamaOnline?'Running':scan.ollama?'Installed · start':'Install · ~1.95 GB',scan.ollamaOnline);const m=chosenModel();line('AI model',m?.name||'Choose a compatible model',m?(m.installed?'Reuse · no download':'Download '+m.download+' GB'):'Selection required',!!m?.installed)}}
-let coreRunning=false,activeAgentModel=null;
-function controls(){const scanning=inFlight&&!scan;$('authorize-scan').disabled=scanning||!$('scan-consent').checked;$('scan-consent').disabled=scanning;$('authorize-scan').textContent=scanning?'Scanning…':'Scan my computer';$('close').disabled=busy||inFlight;if(!scan){$('scan-section').hidden=reconnect;$('choice-section').hidden=true;$('review').hidden=true;$('finish-section').hidden=true;return;}for(const type of ['core','ai']){const ok=!!scan[type+'Compatible'];$('card-'+type).dataset.compatible=ok;$('card-'+type).dataset.selected=mode===type;const pending=type==='ai'&&scan.inventoryPending;$('compat-'+type).textContent=pending?'Verify models':ok?'Compatible':'Not compatible';$('compat-'+type).className='tag '+(pending?'pending':ok?'ok':'no');$('pick-'+type).disabled=busy||inFlight||!ok;$('pick-'+type).textContent=mode===type?'Selected':pending?'Verify models first':!ok?'Not available':type==='core'?'Continue without AI':'Continue with AI';$('reason-'+type).textContent=ok?(type==='ai'?'Compatible model available. Performance depends on hardware.':'No AI runtime required.'):(scan[type+'Reasons']||[]).join(' · ')||'Requirements not met'}$('scan-summary-text').textContent='Computer checked · '+scan.ram+' GB RAM · '+scan.freeRam+' GB available · '+scan.systemDisk+' GB free disk';$('scan-dot').classList.add('ready');$('scan-section').hidden=true;$('choice-section').hidden=stage!=='choose';$('review').hidden=stage!=='review';for(const step of ['scan','choose','review','finish'])$('step-'+step).classList.toggle('current',stage===step);$('model-section').hidden=mode!=='ai';$('chosen').textContent=mode==='ai'?'Treasury Connect + AI':'Treasury Connect';$('mt5-status').textContent=scan.mt5Running?'Detected and running. Verify your broker login in MT5.':scan.mt5Detected?'Installed. Open MT5 and sign in.':'No MT5 desktop terminal detected. Download it or open your existing broker terminal, then check again.';$('mt5-download').hidden=scan.mt5Running;$('mt5-download-link').hidden=scan.mt5Detected;$('discover').hidden=!scan.ollama||scan.ollamaOnline;$('discover').disabled=busy||inFlight;const m=chosenModel(),compatible=!!mode&&scan[mode+'Compatible'],ready=!!(compatible&&scan.coreReady&&scan.mt5Detected&&(mode==='core'||scan.openCode&&scan.ollamaOnline&&m?.installed));let block=!compatible?'This version is not compatible with the current scan.':!scan.mt5Detected?'Install or open MetaTrader 5 first.':mode==='ai'&&!m?'Choose a compatible model.':ready?'All selected components verified. Continue to Finish setup.':!scan.mt5Running?'Open MetaTrader 5 and check again before connecting.':'';$('block').textContent=block;const needsInstall=!scan.coreReady||mode==='ai'&&(!scan.openCode||!scan.ollama||!m?.installed)&&!scan.inventoryPending;$('install-consent-row').hidden=!needsInstall;$('install').hidden=!needsInstall;$('install').disabled=busy||inFlight||!compatible||!scan.mt5Detected||mode==='ai'&&!m||!$('consent').checked||ready;$('install').textContent=busy?'Installing…':scan.coreDamaged?'Repair':scan.coreReady||scan.pythonReady||scan.openCode||scan.ollama?'Install missing components':'Install';if(stage==='review'&&ready&&!busy&&!inFlight)stage='finish';if(stage==='finish'&&!ready)stage='review';$('review').hidden=stage!=='review';$('finish-section').hidden=stage!=='finish';$('step-review').classList.toggle('current',stage==='review');$('step-finish').classList.toggle('current',stage==='finish');$('change-package').disabled=busy||inFlight;const operational=coreRunning&&(mode==='core'||activeAgentModel===selected);$('finish').textContent=operational?'Open Treasury':'Connect';$('finish').disabled=busy||inFlight||!ready;$('finish-components').replaceChildren(...(ready?[node('div','✓ MetaTrader 5 running'),node('div','✓ Treasury Connect verified'),...(mode==='ai'?[node('div','✓ Local model: '+m.name)]:[])]:[]));$('scan').disabled=busy||inFlight;$('rescan').disabled=busy||inFlight;$('retry-scan').disabled=busy||inFlight;$('close').disabled=busy||inFlight;componentPreview();plan()}
+function controls(){const scanning=inFlight&&!scan;$('authorize-scan').disabled=scanning;$('authorize-scan').textContent=scanning?'Scanning…':'Check my computer';$('close').disabled=busy||inFlight;if(!scan){$('scan-section').hidden=reconnect;$('choice-section').hidden=true;$('review').hidden=true;$('finish-section').hidden=true;return;}for(const type of ['core','ai']){const ok=!!scan[type+'Compatible'];$('card-'+type).dataset.compatible=ok;$('card-'+type).dataset.selected=mode===type;const pending=type==='ai'&&scan.inventoryPending;$('compat-'+type).textContent=pending?'Verify models':ok?'Compatible':'Not compatible';$('compat-'+type).className='tag '+(pending?'pending':ok?'ok':'no');$('pick-'+type).disabled=busy||inFlight||!ok;$('pick-'+type).textContent=mode===type?'Selected':pending?'Verify models first':!ok?'Not available':type==='core'?'Continue without AI':'Continue with AI';$('reason-'+type).textContent=ok?(type==='ai'?'Compatible model available. Performance depends on hardware.':'No AI runtime required.'):(scan[type+'Reasons']||[]).join(' · ')||'Requirements not met'}$('scan-summary-text').textContent='Computer checked · '+scan.ram+' GB RAM · '+scan.freeRam+' GB available · '+scan.systemDisk+' GB free disk';$('scan-dot').classList.add('ready');$('scan-section').hidden=true;$('choice-section').hidden=stage!=='choose';$('review').hidden=stage!=='review';for(const step of ['scan','choose','review','finish'])$('step-'+step).classList.toggle('current',stage===step);$('model-section').hidden=mode!=='ai';$('chosen').textContent=mode==='ai'?'Treasury Connect + AI':'Treasury Connect';$('mt5-status').textContent=scan.mt5Running?'Detected and running. Verify your broker login in MT5.':scan.mt5Detected?'Installed. Open MT5 and sign in.':'No MT5 desktop terminal detected. Download it or open your existing broker terminal, then check again.';$('mt5-download').hidden=scan.mt5Running;$('mt5-download-link').hidden=scan.mt5Detected;$('discover').hidden=!scan.ollama||scan.ollamaOnline;$('discover').disabled=busy||inFlight;const m=chosenModel(),compatible=!!mode&&scan[mode+'Compatible'],ready=!!(compatible&&scan.coreReady&&scan.mt5Detected&&(mode==='core'||scan.openCode&&scan.ollamaOnline&&m?.installed));let block=!compatible?'This version is not compatible with the current scan.':!scan.mt5Detected?'Install or open MetaTrader 5 first.':mode==='ai'&&!m?'Choose a compatible model.':ready?'The selected components are installed.':!scan.mt5Running?'Open MetaTrader 5 and check again before connecting.':'';$('block').textContent=block;$('install').disabled=busy||inFlight||!compatible||!scan.mt5Detected||mode==='ai'&&!m;
+$('install').textContent=busy?'Installing…':ready?'Confirm and start':'Confirm, install and start';
+$('finish-section').hidden=stage!=='finish';$('review').hidden=stage!=='review';
+$('step-finish').classList.toggle('current',stage==='finish');$('change-package').disabled=busy||inFlight;
+$('scan').disabled=busy||inFlight;$('rescan').disabled=busy||inFlight;$('retry-scan').disabled=busy||inFlight;$('close').disabled=busy||inFlight;componentPreview();plan()}
 let detectedWorkstation=false;
 function render(s){
  if(s.reconnectIssue&&reconnect&&!scan&&!inFlight)$('reconnect-status').textContent=s.reconnectIssue;
@@ -251,11 +254,14 @@ function render(s){
   $('workstation-mt5').textContent=mt5.running?'MetaTrader 5 is running.':mt5.detected?'MetaTrader 5 is installed. Treasury can open it when you connect.':'MetaTrader 5 was not found on this PC.';
   if(reconnect&&!s.workstation.profile){reconnect=false;$('reconnect-section').hidden=true}
  }
- coreRunning=s.coreRunning;activeAgentModel=s.activeAgentModel;scan=s.scan;busy=s.busy;status=[s.status,s.marketNotice].filter(Boolean).join(' · ');const initial=stage==='scan';if(scan&&initial)stage='choose';if(scan&&s.installMode&&(busy||initial)){mode=s.installMode;selected=s.installModel||selected;stage='review';hadInstall=true;}$('state').textContent=status;$('log').textContent=s.log||'';$('progress').hidden=!hadInstall&&!busy;const sig=JSON.stringify(scan);if(scan&&sig!==signature){signature=sig;$('hardware').replaceChildren();for(const [k,v] of [['RAM',scan.ram+' GB'],['Free RAM',scan.freeRam+' GB'],['System disk',scan.systemDisk+' GB'],['Model disk',scan.disk+' GB']]){const d=node('div','');d.className='metric';d.append(node('small',k),node('strong',v));$('hardware').append(d)}$('inventory').textContent='CPU: '+scan.cpu.join(', ')+' · GPU: '+scan.gpu.join(', ')+' · Windows: '+(scan.windowsOK?'supported':'unsupported');if(!scan.models.some(m=>m.name===selected&&m.eligible))selected=scan.recommended||'';$('models').replaceChildren();for(const m of scan.models){const r=document.createElement('tr'),c=document.createElement('td'),i=document.createElement('input');i.type='radio';i.name='model';i.value=m.name;i.disabled=!m.eligible;i.checked=m.name===selected;i.onchange=()=>{selected=m.name;$('consent').checked=false;controls()};c.append(i);r.append(c,node('td',m.name),node('td',m.installed?'Installed · '+m.size+' GB':'Download '+m.download+' GB'),node('td',m.minRam+' GB'),node('td',!m.eligible?'Not compatible':m.name===scan.recommended?'Recommended':m.experimental?'Existing · test required':'Compatible'));$('models').append(r)}}controls()}
+ if(s.connected){returnToTreasury(s.registering?'0.7.8':installedLauncher);return}
+ $('pairing-link').hidden=!s.waitingForPair;
+ if(s.startIssue||s.waitingForPair){stage='finish';$('finish-status').textContent=s.startIssue||'Copy the code from Treasury and paste it into the Pair this PC window. Setup continues automatically.';$('finish').hidden=!s.startIssue}
+ scan=s.scan;busy=s.busy;status=s.status;const initial=stage==='scan';if(scan&&initial)stage='choose';if(scan&&s.installMode&&!s.startIssue&&!s.waitingForPair&&(busy||initial)){mode=s.installMode;selected=s.installModel||selected;stage='review';hadInstall=true;}$('state').textContent=status;$('log').textContent=s.log||'';$('progress').hidden=!hadInstall&&!busy;const sig=JSON.stringify(scan);if(scan&&sig!==signature){signature=sig;$('hardware').replaceChildren();for(const [k,v] of [['RAM',scan.ram+' GB'],['Free RAM',scan.freeRam+' GB'],['System disk',scan.systemDisk+' GB'],['Model disk',scan.disk+' GB']]){const d=node('div','');d.className='metric';d.append(node('small',k),node('strong',v));$('hardware').append(d)}$('inventory').textContent='CPU: '+scan.cpu.join(', ')+' · GPU: '+scan.gpu.join(', ')+' · Windows: '+(scan.windowsOK?'supported':'unsupported');if(!scan.models.some(m=>m.name===selected&&m.eligible))selected=scan.recommended||'';$('models').replaceChildren();for(const m of scan.models){const r=document.createElement('tr'),c=document.createElement('td'),i=document.createElement('input');i.type='radio';i.name='model';i.value=m.name;i.disabled=!m.eligible;i.checked=m.name===selected;i.onchange=()=>{selected=m.name;controls()};c.append(i);r.append(c,node('td',m.name),node('td',m.installed?'Installed · '+m.size+' GB':'Download '+m.download+' GB'),node('td',m.minRam+' GB'),node('td',!m.eligible?'Not compatible':m.name===scan.recommended?'Recommended':m.experimental?'Existing · test required':'Compatible'));$('models').append(r)}}controls()}
 async function refresh(){if(inFlight)return;try{render(await api('/state'))}catch(e){if(!scan)$('scan-feedback').textContent=e.message;else{$('state').textContent=e.message;$('progress').hidden=false}}}
-async function act(action,extra={}){if(inFlight)return;inFlight=true;controls();try{const s=await api('/action',{action,...extra});if(action==='finish'){returnToTreasury();return}render(s)}catch(e){if(action==='finish')$('finish-status').textContent=e.message;else if(!scan)$('scan-feedback').textContent=e.message;else{$('state').textContent=e.message;$('progress').hidden=false}}finally{inFlight=false;controls()}}
-function choose(m){if(!scan||!scan[m+'Compatible']||busy||inFlight)return;mode=m;stage='review';$('consent').checked=false;controls();window.scrollTo({top:0,behavior:'smooth'})}
-$('scan-consent').onchange=controls;$('authorize-scan').onclick=()=>{if(!$('scan-consent').checked)return;$('scan-feedback').textContent='Checking compatibility locally…';act('scan',{approved:true})};$('change-package').onclick=()=>{if(busy||inFlight)return;mode='';stage='choose';$('consent').checked=false;controls();window.scrollTo({top:0,behavior:'smooth'})};$('pick-core').onclick=()=>choose('core');$('pick-ai').onclick=()=>choose('ai');$('consent').onchange=controls;$('scan').onclick=$('rescan').onclick=$('retry-scan').onclick=()=>{$('consent').checked=false;act('scan',{approved:true})};$('verify-inventory').onclick=$('discover').onclick=()=>{if(confirm('Start the existing local Ollama service to verify installed models?')){act('discover',{approved:true})}};$('install').onclick=()=>{hadInstall=true;act('install_version',{mode,model:selected,approved:true})};$('finish').onclick=()=>{act('finish',{mode,model:selected})};$('close').onclick=async()=>{try{await api('/action',{action:'close'});sessionStorage.removeItem('treasury-setup-token');clearInterval(timer);document.body.textContent='Setup closed. You can close this tab.'}catch(e){$('state').textContent=e.message;$('progress').hidden=false}};refresh();const timer=setInterval(refresh,1500);
+async function act(action,extra={}){if(inFlight)return;inFlight=true;controls();try{const s=await api('/action',{action,...extra});render(s)}catch(e){if(!scan)$('scan-feedback').textContent=e.message;else{$('state').textContent=e.message;$('progress').hidden=false}}finally{inFlight=false;controls()}}
+function choose(m){if(!scan||!scan[m+'Compatible']||busy||inFlight)return;mode=m;stage='review';controls();window.scrollTo({top:0,behavior:'smooth'})}
+$('authorize-scan').onclick=()=>{$('scan-feedback').textContent='Checking compatibility locally…';act('scan',{approved:true})};$('change-package').onclick=()=>{if(busy||inFlight)return;mode='';stage='choose';controls();window.scrollTo({top:0,behavior:'smooth'})};$('pick-core').onclick=()=>choose('core');$('pick-ai').onclick=()=>choose('ai');$('scan').onclick=$('rescan').onclick=$('retry-scan').onclick=()=>{act('scan',{approved:true})};$('verify-inventory').onclick=$('discover').onclick=()=>act('discover',{approved:true});$('install').onclick=()=>{hadInstall=true;act('install_version',{mode,model:selected,approved:true})};$('finish').onclick=()=>act('retry_start');$('close').onclick=async()=>{try{await api('/action',{action:'close'});sessionStorage.removeItem('treasury-setup-token');clearInterval(timer);document.body.textContent='Setup closed. You can close this tab.'}catch(e){$('state').textContent=e.message;$('progress').hidden=false}};refresh();const timer=setInterval(refresh,1500);
 </script></body></html>
 '@
 $nonce=New-Secret;$html=$html.Replace('NONCE',$nonce).Replace('__RECONNECT_MODE__',$(if($Reconnect){'true'}else{'false'}))
@@ -326,15 +332,16 @@ function Start-MarketConnector {
   }
  }
  }
-function Start-MarketDuringSetup {
- $script:marketNotice=''
- try{Start-MarketConnector}
- catch{$script:marketNotice=$_.Exception.Message}
-}
 function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
  if($mode -cnotin @('core','ai')){throw 'Select a package in guided setup first'}
  $script:scan=Scan
  Start-MarketConnector
+ $python=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\venv\Scripts\python.exe'
+ if(-not $ReuseProfile -and -not (Test-MarketPairing $python)){
+  $script:pairStartedAt=[DateTime]::UtcNow
+  $script:waitingForPair=$true
+  return
+ }
  try{
  $agentPath=$null
  if($mode -eq 'ai'){
@@ -355,7 +362,7 @@ function Connect-Workstation($mode,$model,[switch]$ReuseProfile){
   if(-not $ReuseProfile){throw}
   Write-Warning ('Market connector started. Local AI needs attention: '+$_.Exception.Message)
  }
- if(-not $ReuseProfile){Save-Workstation $mode $model}
+ if(-not $ReuseProfile){Save-Workstation $mode $model;$script:setupCompleted=$true}
  $script:done=$true
 }
 function Test-CoreRunning {
@@ -376,7 +383,21 @@ function Get-ActiveAgentModel {
   }
  }catch [IO.IOException]{}
 }
-$script:scan=$null;$script:scanAuthorized=$false;$script:installMode=$null;$script:proc=$null;$script:queue=@();$script:model=$null;$script:status='Ready';$script:reconnectIssue='';$script:marketNotice='';$script:log='';$script:done=$false;$script:step=''
+$script:scan=$null;$script:scanAuthorized=$false;$script:installMode=$null;$script:proc=$null;$script:queue=@();$script:model=$null;$script:status='Ready';$script:reconnectIssue='';$script:log='';$script:done=$false;$script:setupCompleted=$false;$script:planApproved=$false;$script:startIssue='';$script:waitingForPair=$false;$script:step=''
+function Complete-ApprovedPlan {
+ if(-not $script:planApproved -or $script:proc -or $script:queue.Count -or $script:startIssue -or $script:done){return}
+ try{
+  if($script:waitingForPair){
+   $py=Join-Path $env:LOCALAPPDATA 'Suez\TreasuryConnect\venv\Scripts\python.exe'
+   if(-not (Test-MarketPairing $py)){
+    if(([DateTime]::UtcNow-$script:pairStartedAt).TotalSeconds -gt 5 -and -not (Test-CoreRunning)){$script:startIssue='Pairing window closed. Retry to enter a device code.'}
+    return
+   }
+   $script:waitingForPair=$false
+  }
+  Connect-Workstation $script:installMode $script:model
+ }catch{$script:startIssue=$_.Exception.Message}
+}
 function Get-State {
  if($script:proc){
   if(Test-Path -LiteralPath $script:stdout){$script:log=(Get-Content -LiteralPath $script:stdout -Tail 35 -ErrorAction SilentlyContinue|Out-String)}
@@ -387,14 +408,15 @@ function Get-State {
    try{
     $code=Read-ChildExit $child
     $script:scan=Scan
-    if($code -ne 0){$script:queue=@();$script:status="Failed: $($script:step) (exit $code)"}
-    elseif(-not (Test-StepEvidence $script:step $script:scan $script:model)){$script:queue=@();$script:status="Verification failed: $($script:step) · installed components could not be confirmed. Scan again."}
-    else{$script:status="Completed: $($script:step) · verified";if($script:step -eq 'core'){Start-MarketDuringSetup};if($script:queue.Count){Start-Next}}
-   }catch{$script:queue=@();$script:status='Verification failed: '+$_.Exception.Message+' · scan again before retrying';try{$script:scan=Scan}catch{}}
+    if($code -ne 0){$script:planApproved=$false;$script:queue=@();$script:status="Failed: $($script:step) (exit $code)"}
+    elseif(-not (Test-StepEvidence $script:step $script:scan $script:model)){$script:planApproved=$false;$script:queue=@();$script:status="Verification failed: $($script:step) · installed components could not be confirmed. Scan again."}
+    else{$script:status="Completed: $($script:step) · verified";if($script:queue.Count){Start-Next}}
+   }catch{$script:planApproved=$false;$script:queue=@();$script:status='Verification failed: '+$_.Exception.Message+' · scan again before retrying';try{$script:scan=Scan}catch{}}
    finally{$child.Dispose()}
   }
  }
- return @{workstation=$script:workstation;scan=$script:scan;busy=[bool]$script:proc;status=$script:status;reconnectIssue=$script:reconnectIssue;marketNotice=$script:marketNotice;log=$script:log;installMode=$script:installMode;installModel=$script:model;coreRunning=if($script:scanAuthorized){Test-CoreRunning}else{$false};activeAgentModel=if($script:scanAuthorized){Get-ActiveAgentModel}else{$null}}
+ Complete-ApprovedPlan
+ return @{connected=$script:done;registering=[bool]$RegisterOnApproval;startIssue=$script:startIssue;waitingForPair=$script:waitingForPair;workstation=$script:workstation;scan=$script:scan;busy=[bool]$script:proc;status=$script:status;reconnectIssue=$script:reconnectIssue;log=$script:log;installMode=$script:installMode;installModel=$script:model}
 }
 function Assert-Choice($model){
  if(-not (Valid-Model $model) -or -not @($script:scan.models|Where-Object {$_.name -ceq $model -and $_.eligible}).Count){throw 'Select a compatible detected model'}
@@ -403,7 +425,7 @@ function Start-Next {
  if(-not $script:queue.Count){return}
  $step=$script:queue[0];$script:queue=@($script:queue|Select-Object -Skip 1)
  $script:step=$step
- if($step -eq 'core'){if(-not $script:scan.coreCompatible){throw 'Core requirements no longer met'};if($script:scan.coreReady){Start-MarketDuringSetup;Start-Next;return};$path=Get-Package core;$flags='-InstallOnly'}
+ if($step -eq 'core'){if(-not $script:scan.coreCompatible){throw 'Core requirements no longer met'};if($script:scan.coreReady){Start-Next;return};$path=Get-Package core;$flags='-InstallOnly'}
  elseif($step -eq 'runtime'){if($script:scan.openCode -and $script:scan.ollamaOnline){Start-Next;return};$path=Get-Package agent;$flags='-Wizard -RuntimeOnly -ApprovedRuntimes -ApprovedStart'}
  elseif($step -eq 'model'){Assert-Choice $script:model;if(-not $script:scan.openCode -or -not $script:scan.ollamaOnline){throw 'Approve runtimes before model setup'};if(Test-StepEvidence 'model' $script:scan $script:model){$script:status='Existing model verified · no download';Start-Next;return};$path=Get-Package agent;$flags='-Wizard -InstallOnly -ApprovedModel -Model "'+$script:model+'"'}
  else{throw 'Unknown step'}
@@ -454,16 +476,17 @@ try{
  $listener=$loopback.listener
  $port=$loopback.port
  $origin="http://127.0.0.1:$port"
+ $completionReported=$false
  $pending=$listener.BeginGetContext($null,$null);$idle=[DateTime]::UtcNow
  Write-SetupLog "Local Setup Center listening on port $port"
  Open-SetupBrowser
- while(-not $script:done){
+ while(-not $script:done -or ($script:setupCompleted -and -not $completionReported)){
   if($reopen -and $reopen.WaitOne(0)){
    try{Open-SetupBrowser;$idle=[DateTime]::UtcNow}catch{Write-Warning 'Could not reopen the local browser'}
   }
   if(-not $pending.AsyncWaitHandle.WaitOne(1000)){
-   $null=Get-State
-   if(-not $script:proc -and ([DateTime]::UtcNow-$idle).TotalMinutes -gt 5){break}
+   if(-not $script:done){$null=Get-State}
+   if(-not $script:proc -and ([DateTime]::UtcNow-$idle).TotalMinutes -gt $(if($script:waitingForPair){12}else{5})){break}
    continue
   }
   $ctx=$listener.EndGetContext($pending);$pending=$listener.BeginGetContext($null,$null)
@@ -492,7 +515,7 @@ try{
      $mt5=Find-MT5
      $script:workstation=@{profile=[bool](Get-WorkstationProfile);mt5=@{detected=$mt5.detected;running=$mt5.running}}
     }
-    Reply $ctx 200 (Get-State);continue
+    Reply $ctx 200 (Get-State);$completionReported=$script:done;continue
    }
    if($r.HttpMethod -ne 'POST' -or $r.Url.AbsolutePath -ne '/action' -or $r.Headers['Origin'] -cne $origin -or $r.ContentType -ne 'application/json' -or $r.ContentLength64 -lt 2 -or $r.ContentLength64 -gt 4096){Reply $ctx 403 @{error='Invalid local request'};continue}
    $reader=New-Object IO.StreamReader($r.InputStream,[Text.Encoding]::UTF8);try{$b=$reader.ReadToEnd()|ConvertFrom-Json}finally{$reader.Dispose()}
@@ -506,7 +529,8 @@ try{
      $script:scan=Scan
      if(-not $script:scan.mt5Detected -or -not $script:scan.coreCompatible){throw 'Core requirements or MetaTrader missing'}
      if($b.mode -eq 'ai'){if(-not $script:scan.aiCompatible){throw 'AI requirements not met'};Assert-Choice $b.model}
-     $script:installMode=$b.mode;$script:model=$b.model;$script:queue=if($b.mode -eq 'ai'){@('core','runtime','model')}else{@('core')};$script:queue=@($script:queue);$script:status='Installation plan approved';Start-Next
+     $script:installMode=$b.mode;$script:model=$b.model;$script:queue=if($b.mode -eq 'ai'){@('core','runtime','model')}else{@('core')};$script:queue=@($script:queue);$script:status='Installation plan approved';$script:planApproved=$true;$script:startIssue='';$script:waitingForPair=$false
+     try{Start-Next}catch{$script:planApproved=$false;throw}
     }
     'discover'{
      if($b.approved -isnot [bool] -or -not $b.approved){throw 'Explicit permission required to start Ollama'}
@@ -515,9 +539,9 @@ try{
      if(-not $script:scan.ollamaOnline){$o=Get-Command ollama -ErrorAction SilentlyContinue;if(-not $o){$o=Get-Command (Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe')};$env:OLLAMA_HOST='127.0.0.1:11434';Start-Process -FilePath $o.Source -ArgumentList 'serve' -WindowStyle Hidden;Start-Sleep -Seconds 2}
      $script:scan=Scan;$script:status='Local model inventory refreshed'
     }
-    'finish'{
-     if(-not $script:scanAuthorized -or -not $script:scan){throw 'Authorize and complete the computer scan first'}
-     Connect-Workstation $b.mode $b.model
+    'retry_start'{
+     if(-not $script:planApproved -or -not $script:startIssue){throw 'Approve a setup plan first'}
+     $script:startIssue='';$script:waitingForPair=$false
     }
     'reconnect'{
      if(-not $Reconnect -or $b.approved -isnot [bool] -or -not $b.approved){throw 'Explicit reconnect permission required'}
@@ -529,9 +553,10 @@ try{
     'close'{$script:done=$true;$script:status='Setup closed'}
     default{throw 'Unknown action'}
    }
-   Reply $ctx 200 (Get-State)
+   Reply $ctx 200 (Get-State);$completionReported=$script:done
   }catch{$script:queue=@();$script:status=$_.Exception.Message;try{Reply $ctx 400 @{error=$script:status}}catch{}}
  }
+ if($RegisterOnApproval -and $script:setupCompleted){exit 20}
 }catch{
  Write-SetupLog ("Setup Center failed: "+$_.Exception.GetType().Name+" (line "+$_.InvocationInfo.ScriptLineNumber+")")
  throw

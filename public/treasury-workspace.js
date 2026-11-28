@@ -76,8 +76,8 @@
     history.replaceState(history.state,'',localURL);
   }
   let menuConnectionRequested=0;
-  document.getElementById('menu-new-device')?.addEventListener('click',event=>{
-    if(!confirm(tr('Download the Treasury Windows installer for this device?')))event.preventDefault();
+  document.getElementById('menu-new-device')?.addEventListener('click',()=>{
+    document.getElementById('first-time-access')?.showModal();
   });
   for(const id of ['menu-connect-local','menu-connect-market'])document.getElementById(id)?.addEventListener('click',()=>{
     menuConnectionRequested=Date.now();
@@ -91,7 +91,7 @@
   document.addEventListener('click',e=>{if(menu?.open&&!menu.contains(e.target))menu.open=false;});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu?.open){menu.open=false;menu.querySelector('summary')?.focus();}});
   document.getElementById('wallet-connect')?.addEventListener('click',()=>location.assign(accountConnection));
-  if(location.hash==='#mt5-connect')location.replace(accountConnection);
+  if(location.hash==='#mt5-connect')location.replace('/api/workspace?account=1#device-pair');
   document.querySelectorAll('[data-close-dialog]').forEach(b=>b.addEventListener('click',()=>document.getElementById(b.dataset.closeDialog)?.close()));
   const walletSelect=document.getElementById('wallet-select');
   const accountModes=[...document.querySelectorAll('[data-account-mode]')];
@@ -254,6 +254,27 @@
     put('session-trades-status',s.running?(s.stopRequested?'Stopping · waiting for fresh quote':fresh?'Paper · live feed':'Paper · stale marks'):'Last paper session · stopped');
     groupedTradeRows('session-open-trades',s,history,false);groupedTradeRows('session-closed-trades',s,history,true);
     window.dispatchEvent(new CustomEvent('treasury:session',{detail:s}));
+  }
+  async function pollWallet(){
+    if(walletPollBusy||document.hidden)return;
+    walletPollBusy=true;
+    try{
+      const query=new URLSearchParams({wallet:walletSelect?.value||''});
+      const response=await fetch('/api/gold/device?'+query,{cache:'no-store',credentials:'same-origin'});
+      if(!response.ok)throw new Error('Wallet unavailable');
+      const payload=await response.json();
+      if(!payload.ok||!Array.isArray(payload.accounts))throw new Error('Invalid wallet response');
+      updateWallets(payload.accounts);
+      sessionView(payload.session,payload.historyWallet===walletSelect?.value?payload.history:[]);
+    }catch{
+      accounts=accounts.map(account=>({...account,wallet:null,state:'disconnected'}));
+      walletView();
+      put('mt5-wallet-state','Wallet sync unavailable · retrying');
+      put('session-trades-status','Session sync unavailable · last confirmed values');
+      put('session-pnl-percent','Sync unavailable');
+    }finally{
+      walletPollBusy=false;
+    }
   }
   window.addEventListener('treasury:language',()=>{walletView();void pollWallet();});
   setInterval(pollWallet,2500);pollWallet();
