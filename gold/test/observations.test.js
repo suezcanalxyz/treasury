@@ -16,8 +16,8 @@ test('reject invalid screenshot, missing note, unknown revision or executable im
  assert.equal(validateObservation({title:'Idea',note:'Note',screenshot:null}).strategyId,null);
 });
 test('list strips screenshot base64 and full JSON access validates identifier',async()=>{
- await listObservations({query:async(sql,args)=>{assert.ok(sql.includes("payload #- '{screenshot,base64}'"));assert.deepEqual(args,['TR-01']);return {rows:[]};}},'TR-01');
- await assert.rejects(()=>getObservation({},'invalid'),RangeError);
+ await listObservations({query:async(sql,args)=>{assert.ok(sql.includes("payload #- '{screenshot,base64}'"));assert.deepEqual(args,['TR-01','member']);return {rows:[]};}},'TR-01','member');
+ await assert.rejects(()=>getObservation({},'invalid','member'),RangeError);
 });
 test('single control center: switch in session panel, single start, one catalog with edit and image form',()=>{
  const html=renderDashboard({});assert.equal((html.match(/>Start demo</g)||[]).length,1);assert.equal((html.match(/>Stop demo</g)||[]).length,1);

@@ -76,8 +76,10 @@ const selectedRevisions=()=>{
  return Object.fromEntries(current().filter(s=>selected.has(s.id)&&author&&author!=='ALL'&&s.approvedAuthor===author&&s.activeRevision>1)
  .map(s=>[s.id,s.activeRevision]));
 };
-const contextKeys=['timeframe','timezone','window','entry','exit','direction','avoid','risk','counterexample','mediaUrl','mediaNote'];
-const readContext=()=>Object.fromEntries(contextKeys.map(key=>[key,$('observation-'+key).value]));
+const contextKeys=['timeframe','timeframe2','timeframe3','timezone','window','entry','exit','direction','avoid','risk','counterexample','mediaUrl','mediaNote'];
+const readMethods=card=>[...card.querySelectorAll('[data-rule-method]:checked')].map(x=>x.dataset.ruleMethod);
+const setMethods=(card,methods=[])=>{for(const x of card.querySelectorAll('[data-rule-method]'))x.checked=Array.isArray(methods)&&methods.includes(x.dataset.ruleMethod);};
+const readContext=()=>({...Object.fromEntries(contextKeys.map(key=>[key,$('observation-'+key).value])),methods:readMethods($('main-rule-group'))});
 function setRuleValue(input,value=''){
  if(input.tagName==='SELECT'&&value&&!Array.from(input.options).some(option=>option.value===value)){
   input.add(new Option(value,value));
@@ -87,13 +89,14 @@ function setRuleValue(input,value=''){
 }
 function setContext(context={}){
  for(const key of contextKeys)setRuleValue($('observation-'+key),context[key]||'');
+ setMethods($('main-rule-group'),context.methods);
  $('observation-context-fields').open=true;
 }
 function readGroups(){
  return [...$('rule-groups').children].map(group=>({
   id:group.dataset.groupId,
   name:group.querySelector('[data-rule-name]').value.trim(),
-  context:Object.fromEntries([...group.querySelectorAll('[data-rule-field]')].map(input=>[input.dataset.ruleField,input.value]))
+  context:{...Object.fromEntries([...group.querySelectorAll('[data-rule-field]')].map(input=>[input.dataset.ruleField,input.value])),methods:readMethods(group)}
  }));
 }
 function syncGroups(){
@@ -109,6 +112,7 @@ function addGroup(group={id:crypto.randomUUID(),name:'',context:{}}){
  const name=card.querySelector('[data-rule-name]');
  name.value=group.name;name.required=true;
  for(const input of card.querySelectorAll('[data-rule-field]'))setRuleValue(input,group.context?.[input.dataset.ruleField]||'');
+ setMethods(card,group.context?.methods);
  card.querySelector('[data-remove-rule-group]').onclick=()=>{
   if(pendingFiles)return;
   for(const file of files)if(file.groupId===group.id)file.groupId='';
@@ -277,7 +281,7 @@ function renderAttachments(){
   group.querySelector('[data-rule-attachments]').append(card);
  }
 }
-function renderReviews(){const root=$('library-reviews');root.replaceChildren();if(!detail)return;const rev=Number($('library-review-rev').value),r=detail.revisions.find(x=>x.revision===rev),notes=detail.reviews.filter(x=>x.revision===rev),decided=notes.some(x=>x.kind!=='note');for(const b of $('library-review-form').querySelectorAll('button[data-kind]'))b.disabled=b.dataset.kind!=='note'&&(!r||r.own||decided);for(const n of notes.filter(inAccountScope)){const d=document.createElement('div'),s=document.createElement('small'),p=document.createElement('p');d.className='library-record';s.textContent=n.kind.replaceAll('_',' ')+' · '+(n.author?.name||tr('Unknown'))+' · '+new Date(n.created_at).toLocaleString();p.textContent=n.content;d.append(s,p);root.append(d);}}
+function renderReviews(){const root=$('library-reviews');root.replaceChildren();if(!detail)return;const rev=Number($('library-review-rev').value),r=detail.revisions.find(x=>x.revision===rev),notes=detail.reviews.filter(x=>x.revision===rev),decided=notes.some(x=>x.kind!=='note');for(const b of $('library-review-form').querySelectorAll('button[data-kind]'))b.disabled=b.dataset.kind!=='note'&&(!viewer?.canReview||!r||r.own||decided);for(const n of notes.filter(inAccountScope)){const d=document.createElement('div'),s=document.createElement('small'),p=document.createElement('p');d.className='library-record';s.textContent=n.kind.replaceAll('_',' ')+' · '+(n.author?.name||tr('Unknown'))+' · '+new Date(n.created_at).toLocaleString();p.textContent=n.content;d.append(s,p);root.append(d);}}
 async function loadDetail(id){const seq=++detailSeq;if(!id)return;try{const d=(await api({action:'library_detail',strategyId:id})).detail;if(seq===detailSeq&&observationTarget?.id===id){renderDetail(d);status('library-status','');}}catch(e){status('library-status',e.message);}}
 function clearImage(){imageSeq++;files=[];parameters=[];engineNotes={};engineDefinition=null;for(const message of document.querySelectorAll('[data-rule-upload-status]'))message.textContent='';
  renderAttachments();renderParameters();}
@@ -304,8 +308,8 @@ function researchExport(item){
  const rows=[
   ['Title',p.title],['Author',item.author?.name],['Instrument','XAUUSD'],
   ['Existing strategy',p.strategyId],['Revision',p.revision],['Reference source',p.strategySource],['Observation',p.note],...(p.chart?[['Chart time (UTC)',new Date(p.chart.t).toISOString()],['Chart price',p.chart.price],['Annotation type',p.chart.kind]]:[]),
-  ...contextKeys.map(key=>[key,context[key]]),
-  ...(p.groups||[]).flatMap(group=>contextKeys.map(key=>[group.name+' / '+key,group.context[key]])),
+  ...contextKeys.map(key=>[key,context[key]]),['Methods',context.methods?.join(', ')],
+  ...(p.groups||[]).flatMap(group=>[...contextKeys.map(key=>[group.name+' / '+key,group.context[key]]),[group.name+' / Methods',group.context.methods?.join(', ')]]),
   ...(p.parameters||[]).map(parameter=>['Parameter: '+parameter.name,parameter.value,parameter.note]),
   ...(p.files||[]).map(file=>['Attachment',file.name,[file.note,p.groups?.find(group=>group.id===file.groupId)?.name].filter(Boolean).join(' · '),
    file.marker?'Marker at '+Math.round(file.marker.x*100)+'% from left, '+Math.round(file.marker.y*100)+'% from top':''])
@@ -314,7 +318,7 @@ function researchExport(item){
   'Turn this XAUUSD strategy idea into a testable paper-trading specification.',
   'Use the notes and the attached original screenshots. Marker coordinates are percentages from the top-left corner of the image.',
   'Separate explicit rules from interpretations. Identify missing inputs and ask concise questions instead of guessing.',
-  'Specify chart interval, market hours and time zone, entry trigger, invalidation, exits, risk, and situations to avoid.',
+  'Specify up to three chart intervals, methods, market hours and time zone, entry trigger, invalidation, exits, risk, and situations to avoid.',
   'Propose a replay and forward demo test with fees, spread and slippage. Keep the idea in draft until reviewed.',
   '',...rows.filter(row=>row[1]).map(([key,...values])=>key+': '+values.filter(Boolean).join(' | '))
  ].join('\n');
@@ -380,7 +384,7 @@ csv.onclick=()=>downloadFile(researchExport(item).csv,'treasury-strategy-'+item.
 prompt.onclick=async()=>{try{await navigator.clipboard.writeText(researchExport(item).prompt);status('strategy-list-status','Prompt copied. Attach the screenshots when you paste it into ChatGPT.');}catch(e){status('observation-status',e.message);}};
 card.append(csv,prompt);(p.chart?chartNotes:root).append(card);}if(!root.children.length)root.textContent=tr('No strategies for these accounts');if(!chartNotes.children.length)chartNotes.textContent=tr('No chart notes yet');}catch(e){if(seq===observationSeq)status('strategy-list-status',e.message);}}
 $('ai-delegate-builder')?.addEventListener('click',()=>{
- const context=readContext(),proposal={strategy:observationTarget?.id||builderLink()?.id||null,revision:observationTarget?.revision||builderLink()?.revision||null,title:$('observation-title').value,note:$('observation-note').value.slice(0,650),rules:Object.fromEntries(Object.entries(context).filter(([k,v])=>v&&!['mediaUrl','mediaNote'].includes(k)).map(([k,v])=>[k,v.slice(0,180)])),parameters:parameters.slice(0,8).map(p=>({name:p.name,value:p.value})),attachmentCount:files.length};
+ const context=readContext(),proposal={strategy:observationTarget?.id||builderLink()?.id||null,revision:observationTarget?.revision||builderLink()?.revision||null,title:$('observation-title').value,note:$('observation-note').value.slice(0,650),rules:Object.fromEntries(Object.entries(context).filter(([k,v])=>v&&!['mediaUrl','mediaNote'].includes(k)).map(([k,v])=>[k,Array.isArray(v)?v.join(', ').slice(0,180):v.slice(0,180)])),parameters:parameters.slice(0,8).map(p=>({name:p.name,value:p.value})),attachmentCount:files.length};
  const question='Develop this draft as a testable hypothesis. Return entry, exit, invalidation, risk constraints and validation plan. Do not modify or approve strategies. Unsaved editor data (text only): '+JSON.stringify(proposal);
  if(question.length>2000){status('observation-status','AI request too long. Shorten the rules or save the draft first.');return;}
  window.dispatchEvent(new CustomEvent('treasury:delegate-ai',{detail:{question}}));

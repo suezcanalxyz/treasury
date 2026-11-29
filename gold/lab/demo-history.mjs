@@ -46,18 +46,17 @@ export async function loadDemoHistory(db,subject,query){
  const limit=50,at=query.get('beforeAt'),kind=query.get('beforeKind'),id=query.get('beforeId');
  if((at||kind||id)&&(!at||!stamp.test(at)||!['arena','classic'].includes(kind)||!UUID.test(id||'')))throw new RangeError('Invalid history cursor');
  const author=await loadTeamAuthors(db);
- await db.query("SELECT set_config('treasury.team_history','on',true)");
  const {rows}=await db.query(`WITH sessions AS (
  SELECT 'arena'::text kind,id,author_subject,started_at,stopped_at,updated_at,state,NULL::numeric capital_usd,NULL::jsonb paper_state,NULL::text market_source,NULL::text mode
- FROM treasury.gold_arena WHERE author_subject=$1 OR stopped_at IS NOT NULL
+ FROM treasury.gold_arena WHERE author_subject=$1
  UNION ALL
  SELECT 'classic'::text,id,author_subject,started_at,stopped_at,stopped_at,NULL::jsonb,capital_usd,paper_state,market_source,mode
- FROM treasury.treasury_demo WHERE author_subject=$1 OR stopped_at IS NOT NULL
+ FROM treasury.treasury_demo WHERE author_subject=$1
  ) SELECT *,started_at::text cursor_at FROM sessions
  WHERE ($2::timestamptz IS NULL OR (started_at,kind,id)<($2::timestamptz,$3::text,$4::uuid))
  ORDER BY started_at DESC,kind DESC,id DESC LIMIT $5`,[subject,at||null,kind||null,id||null,limit+1]);
  const page=rows.slice(0,limit),classicIds=page.filter(r=>r.kind==='classic').map(r=>r.id);
- const legacy=classicIds.length?(await db.query(`SELECT l.demo_id,l.strategy_id,l.revision,l.allocated_usd,l.paper_state,s.title FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id LEFT JOIN treasury.treasury_strategy_revision s ON s.strategy_id=l.strategy_id AND s.revision=l.revision WHERE (d.author_subject=$1 OR d.stopped_at IS NOT NULL) AND l.demo_id=ANY($2::uuid[]) ORDER BY l.slot_number`,[subject,classicIds])).rows:[];
+ const legacy=classicIds.length?(await db.query(`SELECT l.demo_id,l.strategy_id,l.revision,l.allocated_usd,l.paper_state,s.title FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id LEFT JOIN treasury.treasury_strategy_revision s ON s.strategy_id=l.strategy_id AND s.revision=l.revision WHERE (d.author_subject=$1) AND l.demo_id=ANY($2::uuid[]) ORDER BY l.slot_number`,[subject,classicIds])).rows:[];
  const sessions=page.map(r=>({... (r.kind==='arena'?arenaHistoryRow(r):classicHistoryRow(r,legacy.filter(l=>l.demo_id===r.id))),author:author(r.author_subject)}));
  const last=page.at(-1);
  return {sessions,nextCursor:rows.length>limit?{beforeAt:last.cursor_at,beforeKind:last.kind,beforeId:last.id}:null};
@@ -65,16 +64,15 @@ export async function loadDemoHistory(db,subject,query){
 export async function loadDemoHistoryDetail(db,subject,kind,id){
  if(!UUID.test(id||'')||!['arena','classic'].includes(kind))throw new RangeError('Invalid session');
  const author=await loadTeamAuthors(db);
- await db.query("SELECT set_config('treasury.team_history','on',true)");
  if(kind==='arena'){
- const {rows:[r]}=await db.query('SELECT id,author_subject,started_at,stopped_at,updated_at,state FROM treasury.gold_arena WHERE (author_subject=$1 OR stopped_at IS NOT NULL) AND id=$2',[subject,id]);if(!r)return null;
+ const {rows:[r]}=await db.query('SELECT id,author_subject,started_at,stopped_at,updated_at,state FROM treasury.gold_arena WHERE (author_subject=$1) AND id=$2',[subject,id]);if(!r)return null;
  const session={...arenaHistoryRow(r),author:author(r.author_subject)},trades=validList(r.state?.legs).flatMap(l=>validList(l.recent).map(t=>({...t,strategyId:l.id,version:l.definition?.version??null})));
  const breakdowns=session.legs.map((l,i)=>({...l,definition:r.state.legs[i].definition??null,learning:r.state.legs[i].adaptiveLearning??null,lastSignal:r.state.legs[i].lastSignalDiagnostics??null,metrics:strategyBreakdown(l,validList(r.state.legs[i].recent))}));
  return {session,tradeCoverage:breakdowns.every(x=>x.metrics.sample.complete)?'complete':'recent_per_leg',trades,breakdowns};
  }
- const {rows:[r]}=await db.query('SELECT id,author_subject,started_at,stopped_at,capital_usd,paper_state,market_source,mode FROM treasury.treasury_demo WHERE (author_subject=$1 OR stopped_at IS NOT NULL) AND id=$2',[subject,id]);if(!r)return null;
- const {rows:legs}=await db.query('SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,s.title FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id LEFT JOIN treasury.treasury_strategy_revision s ON s.strategy_id=l.strategy_id AND s.revision=l.revision WHERE (d.author_subject=$1 OR d.stopped_at IS NOT NULL) AND d.id=$2',[subject,id]);
- const {rows:ledger}=await db.query('SELECT t.trade,t.strategy_id,t.revision FROM treasury.paper_trade_ledger t JOIN treasury.treasury_demo d ON d.id=t.demo_id WHERE (d.author_subject=$1 OR d.stopped_at IS NOT NULL) AND d.id=$2 ORDER BY t.closed_at DESC LIMIT 1000',[subject,id]);
+ const {rows:[r]}=await db.query('SELECT id,author_subject,started_at,stopped_at,capital_usd,paper_state,market_source,mode FROM treasury.treasury_demo WHERE (author_subject=$1) AND id=$2',[subject,id]);if(!r)return null;
+ const {rows:legs}=await db.query('SELECT l.strategy_id,l.revision,l.allocated_usd,l.paper_state,s.title FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id LEFT JOIN treasury.treasury_strategy_revision s ON s.strategy_id=l.strategy_id AND s.revision=l.revision WHERE (d.author_subject=$1) AND d.id=$2',[subject,id]);
+ const {rows:ledger}=await db.query('SELECT t.trade,t.strategy_id,t.revision FROM treasury.paper_trade_ledger t JOIN treasury.treasury_demo d ON d.id=t.demo_id WHERE (d.author_subject=$1) AND d.id=$2 ORDER BY t.closed_at DESC LIMIT 1000',[subject,id]);
  const trades=ledger.length?ledger.filter(t=>t.trade).map(t=>({...t.trade,strategyId:t.strategy_id,version:t.revision})):validList(r.paper_state?.trades);
  const session={...classicHistoryRow(r,legs),author:author(r.author_subject)};
  const breakdowns=session.legs.map((l,i)=>{

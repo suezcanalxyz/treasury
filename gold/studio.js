@@ -2,6 +2,7 @@ import {listDrafts} from './draft-store.js';
 import { database, parameters } from './store.js';
 import { renderDashboard } from './dashboard.js';
 import { workspaceSubjectForRequest } from './auth.js';
+import {loadTeamAuthors} from './team-authors.js';
 import {getGoldReference,persistGoldReference,loadGoldReferenceHistory} from './reference-gold.js';
 import {getMacroHeadlines} from './market-headlines.js';
 
@@ -19,6 +20,7 @@ export async function studio(query, req) {
   try {
     const db=database();
     const subject=await workspaceSubjectForRequest(req);
+    if(!subject)throw new Error('Missing authenticated subject');
     const [{rows:list},{rows:sessions},{rows:quotes},{rows:ticks},{rows:researchNotes},{rows:profiles},{rows:mt5Connections},{rows:feedSources}]=await Promise.all([
       db.query(`SELECT DISTINCT ON (s.strategy_id) s.*,a.evidence AS approval_evidence FROM treasury.treasury_strategy_revision s LEFT JOIN treasury.strategy_paper_approval a ON a.strategy_id=s.strategy_id AND a.revision=s.revision AND a.author_subject=s.author_subject WHERE s.author_subject=$1 ORDER BY s.strategy_id,s.revision DESC LIMIT 100`,[subject]),
       db.query('SELECT d.*,s.title FROM treasury.treasury_demo d JOIN treasury.treasury_strategy_revision s USING (strategy_id,revision) WHERE d.author_subject=$1 AND d.market_source=\'live_quote\' ORDER BY (d.stopped_at IS NULL) DESC,d.started_at DESC LIMIT 100',[subject]),
@@ -47,7 +49,7 @@ export async function studio(query, req) {
     const [reference,headlines]=await upstream;
     if(reference?.fresh)await persistGoldReference(db,reference).catch(()=>{});
     const referencePoints=await loadGoldReferenceHistory(db).catch(()=>[]);
-    const profile=profiles[0]??{nickname:team?'Matteo':'Member'};
+    const profile=profiles[0]??{nickname:(await loadTeamAuthors(db))(subject).name};
     const draft=requested==='new'?drafts.find(d=>d.id===query.get('draft')):null;
     const editor=render(list,selected,history,sessions[0],quotes[0],query.get('result'),profile,draft);
     return renderDashboard({strategies:list,drafts,sessions,quote:quotes[0],ticks,selected,editor,notes:researchNotes,annotations,evidence,legs,rotations,performanceLegs,profile,mt5Connections,feedSources,reference,referencePoints,headlines,notice:notices.get(query.get('result'))||''});

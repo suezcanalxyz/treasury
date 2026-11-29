@@ -22,7 +22,8 @@ function ruleFields(main){
   const note=(key,label)=>`<label><span data-text>${label}</span>
     <textarea ${attr(key)} rows="2" maxlength="2000"></textarea></label>`;
   return `<div class="strategy-rule-fields">
-    ${select('timeframe','Chart interval',[['','Unknown'],...[1,3,5,15,30,60,240,1440].map(min=>[String(min),min<60?min+' min':min===1440?'1 day':min/60+' h'])])}
+    ${['timeframe','timeframe2','timeframe3'].map((key,i)=>select(key,['Chart interval 1','Chart interval 2 (optional)','Chart interval 3 (optional)'][i],[['','Not selected'],...[1,3,5,15,30,60,120,240,1440,10080].map(min=>[String(min),min<60?min+' min':min===10080?'1 week':min===1440?'1 day':min/60+' h'])])).join('')}
+    <fieldset class="method-options"><legend data-text>Methods (select all that apply)</legend>${[['fvg','Fair Value Gap'],['smc','Smart Money Concepts'],['structure','Market structure'],['liquidity','Liquidity sweep'],['sessions','Sessions / Killzones'],['trend','Trend'],['momentum','Momentum'],['volatility','Volatility']].map(([v,t])=>`<label><input type="checkbox" data-rule-method="${v}"><span data-text>${t}</span></label>`).join('')}</fieldset>
     ${select('direction','Trade direction',[['','Unknown'],['buy','Buy'],['sell','Sell'],['both','Both']])}
     ${input('timezone','Chart time zone','observation-zones',80,'Africa/Tunis')}
     ${input('window','Time window','observation-hours',200,'09:00–10:30')}

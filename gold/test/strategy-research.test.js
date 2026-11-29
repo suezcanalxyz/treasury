@@ -56,3 +56,14 @@ test('media references survive on main and named rules without permitting unsafe
  assert.throws(()=>validateResearch({...input,context:{mediaUrl:'javascript:alert(1)'}}),RangeError);
  assert.throws(()=>validateResearch({...input,context:{mediaUrl:'https://user:password@example.org/'}}),RangeError);
 });
+test('three independent chart intervals and multiple research methods round-trip in main and named groups',()=>{
+ const input={title:'Multi-timeframe research',context:{timeframe:'60',timeframe2:'15',timeframe3:'1',methods:['fvg','smc','sessions']},groups:[{id:'open',name:'London',context:{timeframe:'240',timeframe2:'5',methods:['liquidity','structure']}}]};
+ const r=validateResearch(input);
+ assert.equal(r.context.timeframe,'60');assert.equal(r.context.timeframe2,'15');assert.equal(r.context.timeframe3,'1');
+ assert.deepEqual(r.context.methods,['fvg','smc','sessions']);assert.deepEqual(r.groups[0].context.methods,['liquidity','structure']);assert.equal(r.groups[0].context.timeframe2,'5');
+ for(const context of [{timeframe:'1',timeframe2:'1'},{timeframe3:'999'},{methods:['unknown']},{methods:['fvg','fvg']},{methods:'fvg'}])assert.throws(()=>validateResearch({title:'Bad',note:'Test',context}),RangeError);
+ assert.throws(()=>validateResearch({title:'Empty',context:{methods:[]}}),RangeError);
+ const html=renderDashboard({});for(const key of ['timeframe','timeframe2','timeframe3']){assert.match(html,new RegExp('id="observation-'+key+'"'));assert.match(html,new RegExp('data-rule-field="'+key+'"'));}
+ assert.match(html,/type="checkbox" data-rule-method="fvg"/);
+ const legacy=validateResearch({title:'Legacy',context:{timeframe:'M15'}});assert.equal(legacy.context.timeframe,'M15');
+});

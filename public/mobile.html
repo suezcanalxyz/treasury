@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10191d"><meta name="apple-mobile-web-app-capable" content="yes"><title>Treasury Mobile</title>
+<link rel="manifest" href="/treasury.webmanifest"><link rel="apple-touch-icon" href="/treasury-icon-192.png"><link rel="stylesheet" href="/treasury-mobile.css">
+<script defer src="/treasury-mobile-install.js"></script><script type="module" src="/treasury-mobile-tools.js"></script></head>
+<body><main><header><img src="/treasury-icon-192.png" alt="" width="54" height="54"><div><small>SUEZ / FINANCIAL RESEARCH</small><h1>Treasury</h1></div></header>
+<p id="mobile-network" role="status">Checking network connection.</p>
+<section><h2>Workspace</h2><p>Use your own Suez Identity account. Market data and remote research require an internet connection.</p>
+<nav class="mobile-links"><a href="/">Open Treasury</a><a href="/api/gold/drafts?new=1">New strategy draft</a><a href="/api/gold/drafts">Draft library</a><a href="/api/workspace?account=1">Account &amp; devices</a></nav>
+<button id="mobile-install" type="button" hidden>Install Treasury</button>
+<p id="mobile-install-help">Android: use the browser menu to install. iPhone: in Safari, choose Share, then Add to Home Screen. If already installed, open Treasury from your Home Screen.</p>
+</section>
+<section><small>ON-DEVICE / OFFLINE</small><h2>Risk calculator</h2>
+<p>Hypothetical XAU/USD sizing in troy ounces. Enter your virtual research budget and estimated full round-trip cost per ounce. Not a broker lot-size or order calculator.</p>
+<form id="mobile-risk" autocomplete="off"><label>Virtual budget (USD)<input name="budget" type="number" inputmode="decimal" min="0.01" max="100000000" step="any" required></label>
+<label>Risk per trade (%)<input name="risk" type="number" inputmode="decimal" min="0.01" max="100" step="any" value="1" required></label>
+<label>Stop distance (USD/oz)<input name="stop" type="number" inputmode="decimal" min="0.001" max="100000" step="any" required></label>
+<label>Estimated round-trip costs (USD/oz)<input name="cost" type="number" inputmode="decimal" min="0" max="100000" step="any" required></label>
+<button type="submit">Calculate locally</button><output id="mobile-risk-result" aria-live="polite"></output></form>
+</section>
+<section><small>ON-DEVICE / OFFLINE</small><h2>Three-candle FVG check</h2><p>Enter the low and high of two fully closed candles separated by a third candle in time sequence. This checks the simple wick-gap definition only, not displacement, liquidity or profitability.</p>
+<form id="mobile-fvg" autocomplete="off"><label>First candle high<input name="firstHigh" type="number" inputmode="decimal" min="0.001" step="any" required></label><label>First candle low<input name="firstLow" type="number" inputmode="decimal" min="0.001" step="any" required></label>
+<label>Third candle high<input name="thirdHigh" type="number" inputmode="decimal" min="0.001" step="any" required></label><label>Third candle low<input name="thirdLow" type="number" inputmode="decimal" min="0.001" step="any" required></label>
+<button type="submit">Check locally</button><output id="mobile-fvg-result" aria-live="polite"></output></form></section>
+<section><h2>Local privacy</h2><p>This offline toolbox does not store entered values, wallet data, private drafts, account pages, or AI conversations in browser storage. Sign in to save research on your own account. No orders are sent.</p><a href="/privacy.html">Data &amp; privacy</a></section></main></body></html>

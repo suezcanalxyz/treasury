@@ -1,0 +1,15 @@
+{
+  "id": "/mobile.html",
+  "name": "Treasury by Suez",
+  "short_name": "Treasury",
+  "description": "Private financial research workspace",
+  "start_url": "/mobile.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#10191d",
+  "theme_color": "#10191d",
+  "icons": [
+    {"src":"/treasury-icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/treasury-icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}
+  ]
+}
