@@ -43,7 +43,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          foreach($script in @('public/treasury-setup-center.ps1','public/treasury-research-agent-v0.11.ps1','public/treasury-connect-v3.9.ps1')){
+          foreach($script in @('public/treasury-setup-center.ps1','public/treasury-research-agent-v0.12.ps1','public/treasury-connect-v3.9.ps1')){
             $tokens=$null
             $errors=$null
             $null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script).Path,[ref]$tokens,[ref]$errors)

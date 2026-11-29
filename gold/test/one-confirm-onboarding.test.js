@@ -32,7 +32,7 @@ test('reconnect offers verified upgrade and start in the same approval',()=>{
  assert.match(launcher,/bool approved = applyingUpdate;/);
 });
 test('authenticated chat runs directly while manual exports retain the local prompt',()=>{
- const agent=read('public/treasury-research-agent-v0.11.ps1');
+ const agent=read('public/treasury-research-agent-v0.12.ps1');
  assert.match(agent,/\$j\.kind -cin @\('chat','hourly'\)/);
  assert.doesNotMatch(agent,/Type LOCAL to approve this analysis/);
  assert.match(agent,/Review the snapshot first\. Type LOCAL to analyze/);

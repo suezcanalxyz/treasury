@@ -139,7 +139,7 @@ function Scan {
 }
 $packages=@{
  core=@{file='treasury-connect-v3.9.ps1';hash='68fc1d58760452a63b0e2871aa8c1fd8b021d7ca6e1b35b42605a9147a9db485'}
- agent=@{file='treasury-research-agent-v0.11.ps1';hash='7d51538e0833f104b1145447c31756d262e7382a63dfc637302c3364305f21bc'}
+ agent=@{file='treasury-research-agent-v0.12.ps1';hash='e59a9456cfb38b3e7c8f57aed53e6346bf31a6f34b1fb82704c533c4c17e3360'}
 }
 function Get-Package($kind){
  $p=$packages[$kind];$path=Join-Path $root $p.file

@@ -1,0 +1,21 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const read=(name)=>readFileSync(new URL('../../public/'+name,import.meta.url));
+test('v0.12 embeds versioned SuezAI research policy in both local analysis paths',()=>{
+ const text=read('treasury-research-agent-v0.12.ps1').toString();
+ assert.match(text,/SuezAI analyst policy SHA256: [a-f0-9]{64}/);
+ assert.match(text,/SuezAI curriculum SHA256: [a-f0-9]{64}/);
+ assert.match(text,/\$system=Get-TreasuryAnalystInstruction/);
+ assert.match(text,/\(Get-TreasuryAnalystInstruction\) \+ /);
+ assert.match(text,/capital preservation/);
+ assert.match(text,/Human review is required/);
+ assert.match(text,/not current or historical point-in-time observations/);
+ assert.match(text,/No live orders/);
+ assert.match(text,/http:\/\/127\.0\.0\.1:11434\/api\/chat/);
+ const hash=createHash('sha256').update(read('treasury-research-agent-v0.12.ps1')).digest('hex');
+ assert.ok(read('treasury-setup-center.ps1').toString().includes(hash));
+ assert.ok(read('treasury-setup.js').toString().includes(hash));
+ assert.equal(createHash('sha256').update(read('treasury-research-agent-v0.11.ps1')).digest('hex'),'7d51538e0833f104b1145447c31756d262e7382a63dfc637302c3364305f21bc');
+});

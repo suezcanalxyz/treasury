@@ -25,7 +25,7 @@ jobs:
           if($errors.Count){$errors | Format-List;exit 1}
           Write-Host 'Windows PowerShell syntax valid'
 
-          foreach($file in @('treasury-connect-v3.9.ps1','treasury-research-agent-v0.11.ps1','treasury-setup-center.ps1')){
+          foreach($file in @('treasury-connect-v3.9.ps1','treasury-research-agent-v0.12.ps1','treasury-setup-center.ps1')){
             Write-Host ('Parsing '+$file)
             $tokens=$null;$errors=$null
             [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD ('public/'+$file)),[ref]$tokens,[ref]$errors)|Out-Null

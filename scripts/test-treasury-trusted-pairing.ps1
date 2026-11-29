@@ -1,6 +1,6 @@
 # Windows-only isolated smoke test for the trusted-device credential lifecycle.
 $ErrorActionPreference='Stop'
-$source=Join-Path $PSScriptRoot '../public/treasury-research-agent-v0.11.ps1'
+$source=Join-Path $PSScriptRoot '../public/treasury-research-agent-v0.12.ps1'
 $tokens=$null;$errors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $source).Path,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'Agent parser errors'}
