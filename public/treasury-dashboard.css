@@ -873,3 +873,21 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 .session-wallet>span:first-child{font-size:12px;color:#bed6c8}
 .session-wallet small,.session-wallet strong{display:block;text-align:end;white-space:nowrap}
 .session-wallet small{font-size:10px;color:#9baaa2}
+
+/* Shared local intelligence projection; deliberately separate from live node readiness. */
+.academy-card{margin:12px 0;border:1px solid #405152;border-radius:8px;padding:10px 12px;min-width:0}
+.ai-drawer .academy-card{margin:8px 18px;flex-shrink:0;max-height:38dvh;overflow:auto}
+.academy-card summary{cursor:pointer;font-weight:600;font-size:13px}
+.academy-card summary small{margin-left:8px;font-weight:400;color:#9baaa2;font-size:10px}
+.academy-content{padding-top:10px;font-size:12px}
+.academy-role{font-weight:600;margin:0 0 4px}
+.academy-stamp,.academy-note{color:#9baaa2;font-size:11px;margin:5px 0 10px;line-height:1.45}
+.academy-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.academy-metrics>div{border:1px solid #405152;border-radius:6px;padding:8px}
+.academy-metrics small,.academy-metrics strong{display:block}
+.academy-metrics small{font-size:10px;color:#9baaa2}
+.academy-metrics strong{font-size:21px;font-variant-numeric:tabular-nums}
+.academy-modules>div{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #405152}
+.academy-modules small{font-size:10px;text-align:right;color:#9baaa2}
+.academy-content h4{margin:14px 0 5px;font-size:12px}
+@media(max-width:500px){.academy-metrics>div{padding:6px}.academy-metrics small{font-size:9px}}

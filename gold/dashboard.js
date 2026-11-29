@@ -1,3 +1,4 @@
+import {renderAcademy} from './ai-academy.js';
 import {launcherDownload} from './connection-panel.js';
 import {renderBuilderRules} from './builder-rules.js';
 import { renderPortfolio, renderChartAnnotations, renderStrategyAnnotations, renderEvidence } from './workspace.js';
@@ -124,7 +125,7 @@ export function renderDashboard({strategies=[],drafts=[],sessions=[],quote=null,
     <a href="/api/workspace?account=1#research-console"><span aria-hidden="true">↔</span> Pairing</a>
     <a href="/treasury-guide.html#agent"><span aria-hidden="true">?</span> Help</a>
    </div>
-   <div id="ai-activity-panel" class="ai-activity-panel" hidden>
+   ${renderAcademy({compact:true})}<div id="ai-activity-panel" class="ai-activity-panel" hidden>
     <h3>Activity</h3><p id="node-heartbeat"></p><ol id="node-timeline"></ol>
    </div>
    <section id="research-console">
