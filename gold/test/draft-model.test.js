@@ -18,12 +18,12 @@ test('reject duplicate variable names and require explanations',()=>{
 });
 import {renderDraftForm,draftFromForm} from '../draft-form.js';
 test('mobile draft form preserves all three intervals and multiple methods',()=>{
- const form=new URLSearchParams('title=London&timeframe=60&timeframe2=15&timeframe3=1&direction=both&methods=fvg&methods=smc&methods=sessions');
+ const form=new URLSearchParams('title=London&intervals=60&intervals=15&intervals=1&direction=both&methods=fvg&methods=smc&methods=sessions');
  const d=validateDraft(draftFromForm(form));
  assert.deepEqual([d.timeframe,d.timeframe2,d.timeframe3],[60,15,1]);
  assert.deepEqual(d.methods,['fvg','smc','sessions']);
- const html=renderDraftForm(d);assert.match(html,/<select name="timeframe2">/);assert.match(html,/<select name="timeframe3">/);assert.match(html,/name="methods" value="smc" checked/);
+ const html=renderDraftForm(d);assert.equal((html.match(/data-multi="timeframes"/g)||[]).length,1);assert.match(html,/name="intervals" value="60" checked/);assert.match(html,/name="intervals" value="1" checked/);assert.doesNotMatch(html,/name="timeframe2"/);assert.match(html,/name="methods" value="smc" checked/);
  assert.throws(()=>validateDraft({...d,timeframe2:60}),RangeError);
  assert.throws(()=>validateDraft({...d,methods:['unknown']}),RangeError);
- const legacy=validateDraft({title:'Old',timeframe:7});assert.match(renderDraftForm(legacy),/value="7" selected/);
+ const legacy=validateDraft({title:'Old',timeframe:7});assert.match(renderDraftForm(legacy),/value="7" checked/);
 });

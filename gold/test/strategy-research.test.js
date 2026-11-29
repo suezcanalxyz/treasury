@@ -63,7 +63,7 @@ test('three independent chart intervals and multiple research methods round-trip
  assert.deepEqual(r.context.methods,['fvg','smc','sessions']);assert.deepEqual(r.groups[0].context.methods,['liquidity','structure']);assert.equal(r.groups[0].context.timeframe2,'5');
  for(const context of [{timeframe:'1',timeframe2:'1'},{timeframe3:'999'},{methods:['unknown']},{methods:['fvg','fvg']},{methods:'fvg'}])assert.throws(()=>validateResearch({title:'Bad',note:'Test',context}),RangeError);
  assert.throws(()=>validateResearch({title:'Empty',context:{methods:[]}}),RangeError);
- const html=renderDashboard({});for(const key of ['timeframe','timeframe2','timeframe3']){assert.match(html,new RegExp('id="observation-'+key+'"'));assert.match(html,new RegExp('data-rule-field="'+key+'"'));}
+ const html=renderDashboard({});assert.equal((html.match(/data-multi="timeframes"/g)||[]).length,2);assert.match(html,/data-multi="timeframes" data-max="3"/);assert.doesNotMatch(html,/id="observation-timeframe2"/);
  assert.match(html,/type="checkbox" data-rule-method="fvg"/);
  const legacy=validateResearch({title:'Legacy',context:{timeframe:'M15'}});assert.equal(legacy.context.timeframe,'M15');
 });

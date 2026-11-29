@@ -3,7 +3,7 @@
   "name": "Treasury by Suez",
   "short_name": "Treasury",
   "description": "Private financial research workspace",
-  "start_url": "/mobile.html",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#10191d",

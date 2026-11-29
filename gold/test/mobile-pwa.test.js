@@ -7,7 +7,7 @@ import {riskEstimate,wickGap} from '../../public/treasury-mobile-tools.js';
 const pub=f=>new URL('../../public/'+f,import.meta.url);
 test('installable mobile manifest uses existing static start page and icons',()=>{
  const m=JSON.parse(readFileSync(pub('treasury.webmanifest'),'utf8'));
- assert.equal(m.start_url,'/mobile.html');assert.equal(m.display,'standalone');
+ assert.equal(m.start_url,'/');assert.equal(m.display,'standalone');
  for(const i of m.icons){assert.ok(existsSync(pub(i.src.slice(1))));const bytes=readFileSync(pub(i.src.slice(1)));assert.equal(bytes.readUInt32BE(16),Number(i.sizes.split('x')[0]));assert.equal(bytes.readUInt32BE(20),Number(i.sizes.split('x')[1]));}
  for(const f of ['mobile.html','treasury-sw.js','treasury-mobile-install.js','treasury-mobile-tools.js'])assert.ok(existsSync(pub(f)));
 });

@@ -77,9 +77,24 @@ const selectedRevisions=()=>{
  .map(s=>[s.id,s.activeRevision]));
 };
 const contextKeys=['timeframe','timeframe2','timeframe3','timezone','window','entry','exit','direction','avoid','risk','counterexample','mediaUrl','mediaNote'];
+const intervalKeys=['timeframe','timeframe2','timeframe3'];
+const scalarKeys=contextKeys.filter(k=>!intervalKeys.includes(k));
 const readMethods=card=>[...card.querySelectorAll('[data-rule-method]:checked')].map(x=>x.dataset.ruleMethod);
-const setMethods=(card,methods=[])=>{for(const x of card.querySelectorAll('[data-rule-method]'))x.checked=Array.isArray(methods)&&methods.includes(x.dataset.ruleMethod);};
-const readContext=()=>({...Object.fromEntries(contextKeys.map(key=>[key,$('observation-'+key).value])),methods:readMethods($('main-rule-group'))});
+const refreshMulti=card=>window.TreasuryMultiRefresh?.(card);
+const setMethods=(card,methods=[])=>{for(const x of card.querySelectorAll('[data-rule-method]'))x.checked=Array.isArray(methods)&&methods.includes(x.dataset.ruleMethod);refreshMulti(card);};
+const readIntervals=card=>{const checked=[...card.querySelectorAll('[data-interval]:checked')].map(x=>x.value),root=card.querySelector('[data-multi="timeframes"]');const prior=JSON.parse(root.dataset.selectedOrder||'[]');const selected=[...prior.filter(v=>checked.includes(v)),...checked.filter(v=>!prior.includes(v))];root.dataset.selectedOrder=JSON.stringify(selected);return Object.fromEntries(intervalKeys.map((key,i)=>[key,selected[i]||'']));};
+function setIntervals(card,context={}){
+ const selected=intervalKeys.map(k=>context[k]).filter(Boolean).map(String);
+ const root=card.querySelector('[data-multi="timeframes"] .multi-options');
+ root.parentElement.dataset.selectedOrder=JSON.stringify(selected);
+ for(const old of root.querySelectorAll('[data-legacy-interval]'))old.remove();
+ for(const value of selected)if(![...root.querySelectorAll('[data-interval]')].some(x=>x.value===value)){
+  const label=document.createElement('label'),input=document.createElement('input'),span=document.createElement('span');label.dataset.legacyInterval='1';input.type='checkbox';input.dataset.interval='';input.value=value;span.textContent=value;label.append(input,span);root.append(label);
+ }
+ for(const x of root.querySelectorAll('[data-interval]'))x.checked=selected.includes(x.value);
+ refreshMulti(card);
+}
+const readContext=()=>({...Object.fromEntries(scalarKeys.map(key=>[key,$('observation-'+key).value])),...readIntervals($('main-rule-group')),methods:readMethods($('main-rule-group'))});
 function setRuleValue(input,value=''){
  if(input.tagName==='SELECT'&&value&&!Array.from(input.options).some(option=>option.value===value)){
   input.add(new Option(value,value));
@@ -88,7 +103,8 @@ function setRuleValue(input,value=''){
  if(input.value&&input.closest('.rule-example'))input.closest('.rule-example').open=true;
 }
 function setContext(context={}){
- for(const key of contextKeys)setRuleValue($('observation-'+key),context[key]||'');
+ for(const key of scalarKeys)setRuleValue($('observation-'+key),context[key]||'');
+ setIntervals($('main-rule-group'),context);
  setMethods($('main-rule-group'),context.methods);
  $('observation-context-fields').open=true;
 }
@@ -96,7 +112,7 @@ function readGroups(){
  return [...$('rule-groups').children].map(group=>({
   id:group.dataset.groupId,
   name:group.querySelector('[data-rule-name]').value.trim(),
-  context:{...Object.fromEntries([...group.querySelectorAll('[data-rule-field]')].map(input=>[input.dataset.ruleField,input.value])),methods:readMethods(group)}
+  context:{...Object.fromEntries([...group.querySelectorAll('[data-rule-field]')].map(input=>[input.dataset.ruleField,input.value])),...readIntervals(group),methods:readMethods(group)}
  }));
 }
 function syncGroups(){
@@ -112,6 +128,7 @@ function addGroup(group={id:crypto.randomUUID(),name:'',context:{}}){
  const name=card.querySelector('[data-rule-name]');
  name.value=group.name;name.required=true;
  for(const input of card.querySelectorAll('[data-rule-field]'))setRuleValue(input,group.context?.[input.dataset.ruleField]||'');
+ setIntervals(card,group.context);
  setMethods(card,group.context?.methods);
  card.querySelector('[data-remove-rule-group]').onclick=()=>{
   if(pendingFiles)return;
