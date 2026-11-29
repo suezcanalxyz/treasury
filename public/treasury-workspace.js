@@ -54,7 +54,7 @@
   }
   mt5TabButtons.forEach(b=>b.addEventListener('click',()=>selectMT5Path(b.dataset.mt5Path)));
   selectMT5Path('existing');
-  const strategyHashes=['#library-builder','#strategy-lab','#strategy-evidence','#research-journal'];
+  const strategyHashes=['#all-strategies','#library-builder','#strategy-lab','#strategy-evidence','#research-journal'];
   document.querySelectorAll('a[href^="#"],a[href*="#strategy-lab"]').forEach(a=>a.addEventListener('click',()=>{
     const target=new URL(a.href,location.href);
     if(strategyHashes.includes(target.hash))selectWorkspace('strategy');
