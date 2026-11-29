@@ -4,6 +4,7 @@
     if(!root)return;
     const mode=view==='strategy'?'strategy':'chart';
     root.dataset.workspaceView=mode;
+    document.body.dataset.treasuryView=mode;
     updateNavigation(mode);
     window.dispatchEvent(new Event('treasury:workspace-view'));
     document.querySelectorAll('[data-workspace]').forEach(b=>{
