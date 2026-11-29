@@ -1,4 +1,4 @@
-﻿/* Shared responsive, touch-friendly dropdowns. */
+/* Shared responsive, touch-friendly dropdowns. */
 .multi-dropdown{min-width:0;border:1px solid #52666a;border-radius:9px;background:#152126;color:#edf1ee;padding:0!important;position:relative}
 .multi-dropdown>summary{min-height:52px;padding:11px 14px;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center;list-style:none}
 .multi-dropdown>summary::-webkit-details-marker{display:none}
@@ -22,7 +22,7 @@ body[data-treasury-view=strategy] #library-builder{width:100%;min-width:0;paddin
 #library-builder input:not([type=checkbox]):not([type=file]),#library-builder select,#library-builder textarea{font-size:15px;min-height:44px}
 #observation-save{min-height:48px;font-size:16px;padding:12px 22px;background:#d9b969;color:#10191d;font-weight:650}
 @media(max-width:760px){
- .mobile-tabbar{position:fixed;z-index:50;bottom:0;inset-inline:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:7px 8px max(8px,env(safe-area-inset-bottom));background:#111b20;border-top:1px solid #35464b}
+ .mobile-tabbar{position:fixed;z-index:50;bottom:0;inset-inline:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:7px 8px max(8px,env(safe-area-inset-bottom));background:#111b20;border-top:1px solid #35464b}
  .mobile-tabbar a{color:#a9b8b5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:50px;text-decoration:none;font:11px system-ui;text-align:center}
  .mobile-tabbar a[aria-current=page]{color:#d9b969}
  .mobile-tabbar svg{display:block}
