@@ -42,3 +42,12 @@ test('native M15 archive validates closed aligned candles and rejects future or 
  assert.equal(validateBars({resolution:'M15',bars:[[now-900000,3500,3505,3498,3501]]},now).length,1);
  assert.throws(()=>validateBars({resolution:'M15',bars:[[now-60000,3500,3505,3498,3501]]},now));
 });
+test('shared draft library defaults to all authors and preserves explicit owner scope',async()=>{
+ const draft={id:'12345678-1234-4234-8234-123456789abc',created_by:'other',current_revision:1,payload:{title:'Shared SMC <test>',riskPct:1,idea:'Shared research'}};
+ const db={query:async sql=>({rows:sql.includes('strategy_draft d JOIN')?[draft]:[{subject:'other',name:'Other trader'},{subject:'member',name:'Current trader'}]})};
+ const handler=makeDraftHandler({authenticate:async()=> 'member',db:()=>db});
+ const get=async url=>{const res={setHeader(){},end(v){this.body=v}};await handler({method:'GET',url,headers:{}},res);return res.body;};
+ const all=await get('/api/gold/drafts');
+ assert.match(all,/Shared SMC &lt;test&gt;/);assert.match(all,/Other trader/);assert.match(all,/Research draft/);assert.match(all,/next-metrics/);
+ const own=await get('/api/gold/drafts?account=member');assert.doesNotMatch(own,/Shared SMC/);
+});
