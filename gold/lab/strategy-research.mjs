@@ -3,7 +3,13 @@ import {createHash} from 'node:crypto';
 import {baseDefinition,saveLibraryRevision} from './library-review.mjs';
 const bounded=(v,max,required=false)=>{if(typeof v!=='string'||v.length>max||required&&!v.trim())throw new RangeError('Invalid field');return v.trim();};
 function tradingContext(value){
- const context=Object.fromEntries(Object.entries({timeframe:80,timezone:80,window:200,entry:2000,exit:2000,direction:8,avoid:2000,risk:2000,counterexample:2000,mediaUrl:2048,mediaNote:2000}).map(([key,max])=>[key,bounded(value?.[key]??'',max)]));
+ const context=Object.fromEntries(Object.entries({timeframe:80,timeframe2:80,timeframe3:80,timezone:80,window:200,entry:2000,exit:2000,direction:8,avoid:2000,risk:2000,counterexample:2000,mediaUrl:2048,mediaNote:2000}).map(([key,max])=>[key,bounded(value?.[key]??'',max)]));
+ const intervals=[context.timeframe,context.timeframe2,context.timeframe3].filter(Boolean);
+ const allowed=new Set(['1','3','5','15','30','60','120','240','1440','10080']);
+ if((context.timeframe2&&!allowed.has(context.timeframe2))||(context.timeframe3&&!allowed.has(context.timeframe3))||new Set(intervals).size!==intervals.length)throw new RangeError('Choose distinct supported chart intervals');
+ const methods=value?.methods??[];const supported=new Set(['fvg','smc','structure','liquidity','sessions','trend','momentum','volatility']);
+ if(!Array.isArray(methods)||methods.length>8||methods.some(x=>!supported.has(x))||new Set(methods).size!==methods.length)throw new RangeError('Invalid research methods');
+ if(methods.length)context.methods=methods;
  if(context.direction&&!['buy','sell','both'].includes(context.direction))throw new RangeError('Invalid trade direction');
  if(context.mediaUrl){
   let url;

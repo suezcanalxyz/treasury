@@ -873,3 +873,5 @@ th[aria-sort] .sort-arrow { opacity: 1; }
 .session-wallet>span:first-child{font-size:12px;color:#bed6c8}
 .session-wallet small,.session-wallet strong{display:block;text-align:end;white-space:nowrap}
 .session-wallet small{font-size:10px;color:#9baaa2}
+
+.method-options{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;border:1px solid #405259;border-radius:7px;padding:10px;min-width:0}.method-options label{display:flex;align-items:center;gap:8px;min-height:40px}.method-options input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:#d9b969}.method-options legend{font-size:12px;color:#d9b969}@media(max-width:600px){.strategy-rule-fields select{min-height:44px;font-size:16px}.method-options{grid-template-columns:1fr 1fr}.method-options label{min-height:44px}}
