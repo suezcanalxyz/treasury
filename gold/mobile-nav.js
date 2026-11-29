@@ -6,7 +6,7 @@ const icons={
 };
 const item=(key,label,url,active)=>'<a href="'+url+'" data-mobile-view="'+key+'"'+(active===key?' aria-current="page"':'')+'><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[key]+'</svg><span data-text>'+label+'</span></a>';
 export function mobileNav(active='chart'){
- return '<nav class="mobile-tabbar" aria-label="Mobile navigation">'+item('chart','Chart','/#gold-chart',active)+item('builder','Builder','/#library-builder',active)+item('library','Strategies','/api/gold/drafts?account=all',active)+item('account','Account','/api/workspace?account=1',active)+'</nav>';
+ return '<nav class="mobile-tabbar" aria-label="Mobile navigation">'+item('chart','Chart','/#gold-chart',active)+item('builder','Builder','/#library-builder',active)+item('library','Strategies','/#all-strategies',active)+item('account','Account','/api/workspace?account=1',active)+'</nav>';
 }
 export function mobileBroker(){
  return '<section class="mobile-broker-card"><h2 data-text>MetaTrader Mobile</h2><p data-text>Install the official MetaTrader 5 app and sign into your own broker account. Treasury reads market and wallet data from your separately paired desktop connector. The MT5 phone app does not provide a local Treasury bridge.</p><a href="https://www.metatrader.com/en/download/mobile" target="_blank" rel="noopener noreferrer">Get MetaTrader 5</a><a href="/mobile.html">Install Treasury / offline tools</a></section>';

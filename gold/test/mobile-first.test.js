@@ -9,7 +9,7 @@ test('mobile tabs link the authenticated chart, builder, shared library and acco
  assert.match(nav,/href="\/#gold-chart" data-mobile-view="chart"/);
  assert.match(nav,/href="\/#library-builder" data-mobile-view="builder" aria-current="page"/);
  assert.match(nav,/href="\/api\/workspace\?account=1" data-mobile-view="account"/);
- assert.match(nav,/href="\/api\/gold\/drafts\?account=all" data-mobile-view="library"/);
+ assert.match(nav,/href="\/#all-strategies" data-mobile-view="library"/);
  assert.equal((nav.match(/<svg /g)||[]).length,4);
  const html=renderDashboard({});assert.match(html,/treasury-mobile-layout.css/);assert.match(html,/treasury-multiselect.js/);assert.match(html,/class="mobile-tabbar"/);
  assert.match(mobileBroker(),/https:\/\/www.metatrader.com\/en\/download\/mobile/);
