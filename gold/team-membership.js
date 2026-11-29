@@ -10,9 +10,16 @@ export async function enrollInvitedMember(db,claims){
  UPDATE treasury.workspace_invite SET redeemed_at=now(),redeemed_by=$1
  WHERE email=$2 AND redeemed_at IS NULL AND expires_at>now()
  AND NOT EXISTS(SELECT 1 FROM treasury.workspace_member WHERE subject=$1)
- RETURNING email)
+ RETURNING email,display_name),
+ member AS (
  INSERT INTO treasury.workspace_member(subject,enabled) SELECT $1,true FROM invitation
- ON CONFLICT DO NOTHING RETURNING enabled`,[claims.sub,email]);
+ ON CONFLICT DO NOTHING RETURNING subject,enabled),
+ profile AS (
+ INSERT INTO treasury.treasury_user_profile(author_subject,nickname)
+ SELECT member.subject,CASE WHEN invitation.display_name ~ '^[a-zA-Z0-9_][a-zA-Z0-9_-]{2,31}$' THEN invitation.display_name ELSE 'Member-'||left(member.subject,8) END
+ FROM member CROSS JOIN invitation
+ ON CONFLICT(author_subject) DO NOTHING RETURNING author_subject)
+ SELECT enabled FROM member`,[claims.sub,email]);
  return row?.enabled===true;
 }
 export async function manageMembership(db,actor,action,value,displayName){
