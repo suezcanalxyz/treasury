@@ -8,7 +8,9 @@ export const fields = Object.freeze({
   notes: {label:'Notes and observations', example:'Explain uncertainties, examples and exceptions.', max:12000}
 });
 export const numericFields = Object.freeze({
-  timeframe:{label:'Candle interval',unit:'minutes',min:1,max:10080,integer:true,example:'5'},
+  timeframe:{label:'Chart interval 1',unit:'minutes',min:1,max:10080,integer:true,example:'60'},
+  timeframe2:{label:'Chart interval 2 (optional)',unit:'minutes',min:1,max:10080,integer:true,example:'15'},
+  timeframe3:{label:'Chart interval 3 (optional)',unit:'minutes',min:1,max:10080,integer:true,example:'1'},
   riskPct:{label:'Capital at risk per trade',unit:'%',min:0,max:100,example:'0.5'},
   maxSpread:{label:'Maximum bid/ask difference',unit:'USD per troy ounce',min:0,max:1000,example:'0.5'}
 });
@@ -34,13 +36,19 @@ function distance(v,key){
   if(value===null)throw new RangeError(key);
   return {mode:v.mode,value,explanation:str(v.explanation,2000,key)};
 }
+export const researchMethods=Object.freeze([['fvg','Fair Value Gap'],['smc','Smart Money Concepts'],['structure','Market structure'],['liquidity','Liquidity sweep'],['sessions','Sessions / Killzones'],['trend','Trend'],['momentum','Momentum'],['volatility','Volatility']]);
 export function validateDraft(input){
   if(!plain(input))throw new RangeError('Draft must be an object');
-  const allowed=new Set([...Object.keys(fields),...Object.keys(numericFields),'direction','stop','target','variables']);
+  const allowed=new Set([...Object.keys(fields),...Object.keys(numericFields),'direction','stop','target','variables','methods']);
   if(Object.keys(input).some(k=>!allowed.has(k)))throw new RangeError('Unknown draft field');
   const result={};
   for(const [k,m] of Object.entries(fields))result[k]=str(input[k],m.max,k,k==='title');
   for(const [k,m] of Object.entries(numericFields))result[k]=num(input[k],m,k);
+  const intervals=[result.timeframe,result.timeframe2,result.timeframe3].filter(v=>v!==null);
+  if(new Set(intervals).size!==intervals.length)throw new RangeError('Choose distinct chart intervals');
+  const methods=input.methods??[];
+  if(!Array.isArray(methods)||methods.length>researchMethods.length||methods.some(m=>!researchMethods.some(([id])=>id===m))||new Set(methods).size!==methods.length)throw new RangeError('Invalid research methods');
+  result.methods=methods;
   result.direction=input.direction??'unspecified';
   if(!['unspecified','buy','sell','both'].includes(result.direction))throw new RangeError('direction');
   result.stop=distance(input.stop,'stop');result.target=distance(input.target,'target');

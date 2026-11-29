@@ -54,6 +54,7 @@ export function renderDashboard({strategies=[],drafts=[],sessions=[],quote=null,
   <nav class="primary-actions" aria-label="Primary navigation">
   <button type="button" data-nav-workspace="chart" aria-pressed="true" title="Gold market chart"><span data-i18n="chart">Chart</span></button>
   <button type="button" data-nav-workspace="strategy" title="Edit strategies"><span data-text>Strategy Builder</span></button>
+  <a class="arena-nav" href="/mobile.html" title="Install Treasury on your phone" data-text>Mobile</a>
   <button type="button" id="session-history-nav" aria-pressed="false"><span data-text>Strategy Control Center</span></button>
 
  </nav>

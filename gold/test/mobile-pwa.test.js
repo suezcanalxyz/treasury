@@ -26,7 +26,7 @@ test('service worker never intercepts authentication, API, private pages, query 
  const listeners={},precache=[];
  const cache={addAll:async paths=>precache.push(...paths),match:async()=>({publicAsset:true})};
  class FakeRequest{constructor(input,options={}){this.url=typeof input==='string'?input:input.url;this.credentials=options.credentials;}}
- runInNewContext(readFileSync(pub('treasury-sw.js'),'utf8'),{self:{location:{origin:'https://treasury.suezcanal.xyz'},addEventListener:(k,f)=>listeners[k]=f,clients:{claim:async()=>{}}},caches:{open:async()=>cache},URL,Request:FakeRequest,fetch:async()=>{throw Error('unexpected network');}});
+ runInNewContext(readFileSync(pub('treasury-sw.js'),'utf8'),{self:{location:{origin:'https://treasury.suezcanal.xyz'},addEventListener:(k,f)=>listeners[k]=f,clients:{claim:async()=>{}},skipWaiting:async()=>{}},caches:{open:async()=>cache},URL,Request:FakeRequest,fetch:async()=>{throw Error('unexpected network');}});
  let installed;listeners.install({waitUntil:p=>installed=p});await installed;
  assert.equal(precache.length,7);assert.ok(precache.every(r=>r.credentials==='omit'&&!r.url.startsWith('/api/')));
  for(const [method,path] of [['GET','/'],['GET','/api/workspace?account=1'],['GET','/api/auth/callback?code=secret'],['GET','/api/gold/arena'],['GET','/api/workspace?research_snapshot=1'],['GET','/mobile.html?x=private'],['POST','/mobile.html'],['GET','https://example.org/mobile.html']]){
