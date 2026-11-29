@@ -115,10 +115,10 @@ export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,mac
       const {rows:[previous]}=await db.query("SELECT evidence_key,result,finished_at FROM treasury.local_research_job WHERE subject=$1 AND kind='hourly' AND status='completed' AND evidence_key IS NOT NULL ORDER BY finished_at DESC LIMIT 1",[subject]);
       const key=hourlyEvidenceKey(context);
       const lastBrief=parseHourlyBrief(previous?.result);
-      await db.query("UPDATE treasury.local_research_job SET evidence_key=$2 WHERE id=$1",[claimed.id,key]);
+      await db.query("UPDATE treasury.local_research_job SET evidence_key=$2 WHERE id=$1 AND subject=$3 AND generation=$4",[claimed.id,key,subject,locked.generation]);
       if(lastBrief&&previous.evidence_key===key){
        const unchanged={summary:'No material change in verified evidence since the previous brief.',bullets:[],proposal:lastBrief.proposal};
-       await db.query("UPDATE treasury.local_research_job SET status='completed',result=$2,finished_at=now(),lease_until=NULL WHERE id=$1",[claimed.id,JSON.stringify(unchanged)]);
+       await db.query("UPDATE treasury.local_research_job SET status='completed',result=$2,finished_at=now(),lease_until=NULL WHERE id=$1 AND subject=$3 AND generation=$4",[claimed.id,JSON.stringify(unchanged),subject,locked.generation]);
        claimed=null;
       }else{
        if(startupOnly){snapshot={news:news.items?.slice(0,5),macro:series,scope:'Startup market brief. Cite dated evidence only. No strategy proposal.'};}
@@ -134,7 +134,7 @@ export async function nodeAgent(pool,token,body,{headlines=getMacroHeadlines,mac
     }catch(error){
      await db.query('ROLLBACK TO SAVEPOINT research_snapshot');
      const message=error instanceof RangeError ? 'Research context exceeds the model limit' : 'Treasury could not load the research context';
-     await db.query("UPDATE treasury.local_research_job SET status='failed',result=$2,finished_at=now(),lease_until=NULL WHERE id=$1",[claimed.id,message]);
+     await db.query("UPDATE treasury.local_research_job SET status='failed',result=$2,finished_at=now(),lease_until=NULL WHERE id=$1 AND subject=$3 AND generation=$4",[claimed.id,message,subject,locked.generation]);
      console.error('Treasury research snapshot failed',{code:/^[0-9A-Z]{5}$/.test(error?.code??'')?error.code:undefined,type:error instanceof RangeError?'range':'snapshot'});
      claimed=null;
     }

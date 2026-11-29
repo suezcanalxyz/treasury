@@ -24,3 +24,13 @@ Scope: production branch fb0dfd0e29418c31f9e88d80a11fd3cc808ad355, live Treasury
 6. Re-run tests, inspect deployment, then verify Wajdi's own UI with his confirmation.
 
 Current change set fixes profile defaults, provisioning and nickname precedence. It does not implement role separation or new database policies.
+
+## Phase 2 — privacy and authorization hardening
+
+- Session history, detail, export and arena inspection now use owner-only filters; closed sessions are no longer an implicit team share. Team strategy comparison will need a separate opt-in sanitized aggregate view.
+- Contributor and administrator capabilities derive from verified server authentication, not request data. Only administrator can decide shared library reviews or approve classic paper revisions; independent reviewer rule retained. A separate delegated reviewer role is not yet implemented.
+- Trade-derived observations and their file/detail paths are owner-only. General strategy drafts and explicitly collaborative research remain shared.
+- AI background job updates include subject and node generation in addition to job UUID. Existing paired-node token, revocation and private job RLS remain intact.
+- Prepared multi-account-privacy-schema.sql to remove shared Arena RLS and restrict trade-review reads. It has NOT been executed on production; validate in isolated PostgreSQL and apply with the new API release. Remaining private legacy tables require scoped transactions, worker-compatible policies and real two-user regression tests.
+- Full Node suite: 286 passed, zero failed. New tests exercise denied contributor review, foreign session ID, history owner filters, trade annotations, and AI job predicates. SQL mock tests are not a live database penetration test.
+- No production deployment or live financial data mutation performed.

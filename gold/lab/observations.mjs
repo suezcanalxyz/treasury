@@ -22,11 +22,13 @@ export async function saveObservation(db,actor,input){
  if(payload.revision>1){const {rows}=await db.query('SELECT 1 FROM treasury.strategy_library_revision WHERE strategy_id=$1 AND revision=$2',[payload.strategyId,payload.revision]);if(!rows.length)throw new RangeError('Revision not found');}
  const {rows:[r]}=await db.query('INSERT INTO treasury.strategy_observation(author_subject,payload) VALUES($1,$2) RETURNING id,created_at',[actor,JSON.stringify(payload)]);return {...r,payload:{...payload,screenshot:payload.screenshot?{mime:payload.screenshot.mime,sha256:payload.screenshot.sha256,bytes:payload.screenshot.bytes}:null}};
 }
-export async function listObservations(db,id){
+export async function listObservations(db,id,subject){
+ if(typeof subject!=='string'||!subject)throw new RangeError('Authenticated subject required');
  if(id!==null&&!baseDefinition(id))throw new RangeError('Invalid strategy');
- const {rows}=await db.query("SELECT id,author_subject,created_at,(payload #- '{screenshot,base64}' - 'files') || CASE WHEN jsonb_typeof(payload->'files')='array' THEN jsonb_build_object('files',coalesce((SELECT jsonb_agg(f - 'base64' ORDER BY ord) FROM jsonb_array_elements(payload->'files') WITH ORDINALITY AS a(f,ord)),'[]'::jsonb)) ELSE '{}'::jsonb END AS payload FROM treasury.strategy_observation WHERE archived_at IS NULL AND ($1::text IS NULL OR payload->>'strategyId'=$1) ORDER BY created_at DESC LIMIT 50",[id]);return rows;
+ const {rows}=await db.query("SELECT id,author_subject,created_at,(payload #- '{screenshot,base64}' - 'files') || CASE WHEN jsonb_typeof(payload->'files')='array' THEN jsonb_build_object('files',coalesce((SELECT jsonb_agg(f - 'base64' ORDER BY ord) FROM jsonb_array_elements(payload->'files') WITH ORDINALITY AS a(f,ord)),'[]'::jsonb)) ELSE '{}'::jsonb END AS payload FROM treasury.strategy_observation WHERE archived_at IS NULL AND (author_subject=$2 OR (COALESCE(payload->>'kind','')<>'trade_review' AND NOT (payload ? 'tradeReview'))) AND ($1::text IS NULL OR payload->>'strategyId'=$1) ORDER BY created_at DESC LIMIT 50",[id,subject]);return rows;
 }
-export async function getObservation(db,id){
+export async function getObservation(db,id,subject){
+ if(typeof subject!=='string'||!subject)throw new RangeError('Authenticated subject required');
  if(!uuid.test(id||''))throw new RangeError('Invalid observation id');
- const {rows:[r]}=await db.query('SELECT id,author_subject,created_at,payload FROM treasury.strategy_observation WHERE id=$1 AND archived_at IS NULL',[id]);return r||null;
+ const {rows:[r]}=await db.query("SELECT id,author_subject,created_at,payload FROM treasury.strategy_observation WHERE id=$1 AND archived_at IS NULL AND (author_subject=$2 OR (COALESCE(payload->>'kind','')<>'trade_review' AND NOT (payload ? 'tradeReview')))",[id,subject]);return r||null;
 }

@@ -61,6 +61,7 @@ export default async function actions(req, res) {
     if(action==='install-gold-presets'){await installGoldCandidates(database(),subject);return go(res,'/?result=gold-presets');}
     if(action==='install-paper-preset'){const id=await installPreset(database(),subject);return go(res,'/?strategy='+id+'&result=preset#strategy-lab');}
     if(action==='approve-paper'){
+      if(!adminSubjectForRequest(req)){res.statusCode=403;return res.end('Administrator approval required');}
       const {rowCount}=await database().query(`INSERT INTO treasury.strategy_paper_approval(strategy_id,revision,author_subject,evidence) SELECT s.strategy_id,s.revision,s.author_subject,'completed_paper' FROM treasury.treasury_strategy_revision s WHERE s.strategy_id=$1 AND s.revision=$2 AND s.author_subject=$3 AND COALESCE(s.settings->>'engine','')<>'gold-research-v1' AND EXISTS (SELECT 1 FROM treasury.treasury_demo_leg l JOIN treasury.treasury_demo d ON d.id=l.demo_id WHERE l.strategy_id=s.strategy_id AND l.revision=s.revision AND d.author_subject=$3 AND d.stopped_at IS NOT NULL AND d.mode='manual' AND d.market_source='live_quote' AND COALESCE((l.paper_state->>'tradeCount')::int,0)>=10 AND COALESCE((l.paper_state->>'realized')::numeric,0)>0 AND l.paper_state->'position'='null'::jsonb AND NOT COALESCE((l.paper_state->>'halted')::boolean,false)) ON CONFLICT DO NOTHING`,[existing,revision,subject]);
       return go(res,'/?strategy='+existing+'&result='+(rowCount?'approved':'approval-pending')+'#strategy-lab');
     }
