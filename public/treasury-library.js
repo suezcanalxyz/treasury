@@ -9,7 +9,7 @@ function opts(id,list,all=false){const el=$(id);if(!el)return;const prev=el.valu
 let viewer=null,strategyOptionsSignature='';
 function createStrategyOptions(){
  const rows=[
-  ...registry.map(s=>({author:s.author,id:s.id,revision:s.activeRevision,source:'catalogue',title:s.definition.title})),
+  ...registry.filter(s=>!s.archived).map(s=>({author:s.author,id:s.id,revision:s.activeRevision,source:'catalogue',title:s.definition.title})),
   ...draftArchive.map(d=>({author:d.author,id:d.id,revision:d.current_revision,source:'draft',title:d.payload.title}))
  ];
  const signature=JSON.stringify([viewer,rows,document.documentElement.lang]);
@@ -230,7 +230,7 @@ function field(tag,value,onchange,placeholder){const el=document.createElement(t
 const markDirty=()=>{observationDirty=true;};
 const riskSpec={riskPct:['Risk %',.01,.5,.01],stopATR:['Stop ATR',.5,3,.01],targetR:['Target R',.5,4,.01],holdMin:['Hold min',1,720,1],maxCostFraction:['Max cost / target',.01,.2,.01]};
 function engineCards(def){const root=$('engine-parameters');root.replaceChildren();for(const k of keys){const [label,min,max,step]=riskSpec[k],card=document.createElement('div'),head=document.createElement('div'),title=document.createElement('strong');card.className='parameter-card';head.className='parameter-head';title.append(window.TreasuryTechnicalTerm?.(({riskPct:'Risk per trade',stopATR:'ATR stop',targetR:'Target (R)',holdMin:'Max hold',maxCostFraction:'Cost cap'})[k],label)||document.createTextNode(tr(label)));const input=field('input',def.risk[k],v=>{engineDefinition.risk[k]=Number(v);});input.id='lib-'+k;input.type='number';input.min=min;input.max=k==='riskPct'&&def.profile==='paper_v2'?1:max;input.step=step;input.required=true;input.setAttribute('aria-label',label);const note=field('textarea',engineNotes[k]||'',v=>{engineNotes[k]=v;},'Parameter annotation');note.maxLength=2000;head.append(title,menu([['Edit',()=>input.focus()],['Replace with baseline',()=>{input.value=detail.base.risk[k];engineDefinition.risk[k]=Number(input.value);markDirty();}],['Clear annotation',()=>{note.value='';engineNotes[k]='';markDirty();}]]));card.append(head,input,note);root.append(card);}}
-function renderDetail(d){detail=d;const head=d.revisions[0],def=head?.definition||d.base,archived=d.base.family==='GOLD',fixed=d.base.family==='IB';$('library-load-v2').hidden=!d.paperV2||archived;$('library-load-v2').onclick=()=>{const v=d.revisions.find(r=>r.definition.profile==='paper_v2')?.definition||d.paperV2;engineDefinition=JSON.parse(JSON.stringify(v));engineCards(engineDefinition);$('observation-title').value=v.title;$('library-edit-desk').value=v.desk;$('library-thesis').value=v.thesis||'Paper V2 experimental candidate';status('library-meta',v.id+' · PAPER V2 · '+tr('Editable candidate'));markDirty();};engineDefinition=JSON.parse(JSON.stringify(def));status('library-meta',def.id+' · '+def.family+' · M'+def.tf+' · '+tr('Head revision')+' '+def.version+(archived?' · '+tr('Archived'):fixed?' · '+tr('Frozen experimental definition'):''));$('parameter-details').hidden=archived||fixed;$('review-details').hidden=archived||fixed;$('observation-title').value=def.title;opts('library-edit-desk',Object.keys(desks).map(x=>[x,x]));$('library-edit-desk').value=def.desk;$('library-edit-desk').disabled=def.signal==='orb'||archived;engineCards(def);$('library-entry-notes').value=def.entryNotes||'';$('library-exit-notes').value=def.exitNotes||'';$('library-thesis').value=def.thesis||def.title;opts('library-review-rev',[[String(d.base.version),'r1 · baseline'],...d.revisions.map(r=>[String(r.revision),'r'+r.revision])]);$('library-review-rev').value=String(def.version);
+function renderDetail(d){detail=d;const head=d.revisions[0],def=head?.definition||d.base,archived=d.base.family==='GOLD'||Boolean(registry.find(s=>s.id===d.base.id)?.archived),fixed=d.base.family==='IB';$('library-load-v2').hidden=!d.paperV2||archived;$('library-load-v2').onclick=()=>{const v=d.revisions.find(r=>r.definition.profile==='paper_v2')?.definition||d.paperV2;engineDefinition=JSON.parse(JSON.stringify(v));engineCards(engineDefinition);$('observation-title').value=v.title;$('library-edit-desk').value=v.desk;$('library-thesis').value=v.thesis||'Paper V2 experimental candidate';status('library-meta',v.id+' · PAPER V2 · '+tr('Editable candidate'));markDirty();};engineDefinition=JSON.parse(JSON.stringify(def));status('library-meta',def.id+' · '+def.family+' · M'+def.tf+' · '+tr('Head revision')+' '+def.version+(archived?' · '+tr('Archived'):fixed?' · '+tr('Frozen experimental definition'):''));$('parameter-details').hidden=archived||fixed;$('review-details').hidden=archived||fixed;$('observation-title').value=def.title;opts('library-edit-desk',Object.keys(desks).map(x=>[x,x]));$('library-edit-desk').value=def.desk;$('library-edit-desk').disabled=def.signal==='orb'||archived;engineCards(def);$('library-entry-notes').value=def.entryNotes||'';$('library-exit-notes').value=def.exitNotes||'';$('library-thesis').value=def.thesis||def.title;opts('library-review-rev',[[String(d.base.version),'r1 · baseline'],...d.revisions.map(r=>[String(r.revision),'r'+r.revision])]);$('library-review-rev').value=String(def.version);
  const root=$('library-revisions');root.replaceChildren();for(const r of [{revision:1,definition:d.base,rationale:'Baseline'},...d.revisions]){const x=document.createElement('details'),sum=document.createElement('summary'),pre=document.createElement('pre');sum.textContent='r'+r.revision+' · '+r.definition.title+' · '+(r.author?.name||registry.find(s=>s.id===d.base.id)?.author?.name||tr('Unknown'));pre.textContent=JSON.stringify({definition:r.definition,rationale:r.rationale},null,2);x.append(sum,pre);root.append(x);}renderReviews();}
 function renderParameters(){const root=$('research-parameters');root.replaceChildren();for(const p of parameters){const card=document.createElement('div'),head=document.createElement('div'),title=document.createElement('strong');card.className='parameter-card research-parameter-row';head.className='parameter-head';title.textContent=p.name||tr('New parameter');const name=field('input',p.name,v=>{p.name=v;title.textContent=v||tr('New parameter');},'Parameter name');name.required=true;name.maxLength=100;let value;if(p.choices.length){value=document.createElement('select');for(const v of ['' ,...p.choices])value.add(new Option(v||tr('Select option'),v));value.value=p.value;value.onchange=()=>{p.value=value.value;markDirty();};}else value=field('input',p.value,v=>{p.value=v;},'Value');const note=field('textarea',p.note,v=>{p.note=v;},'Parameter annotation');note.maxLength=2000;head.append(title,menu([['Edit',()=>name.focus()],['Replace value',()=>{p.value='';markDirty();renderParameters();}],['Delete parameter',()=>{if(confirm(tr('Delete parameter?'))){parameters=parameters.filter(x=>x!==p);markDirty();renderParameters();}}]]));card.append(head,name,value,note);
  const choices=document.createElement('div');for(const [idx,c] of p.choices.entries()){const row=document.createElement('div'),f=field('input',c,v=>{const old=p.choices[idx];p.choices[idx]=v;if(p.value===old)p.value=v;},'Option');row.className='choice-editor';f.onchange=()=>renderParameters();const actions=menu([['Edit',()=>f.focus()],['Replace',()=>{f.focus();f.select();}],['Delete option',()=>{if(p.value===p.choices[idx])p.value='';p.choices.splice(idx,1);markDirty();renderParameters();}]]);row.append(f,actions);choices.append(row);}
@@ -421,27 +421,30 @@ async function loadEvidence(){const root=$('library-evidence-records');try{const
 }
 // Refresh status without changing the current unsaved editor contents.
 setInterval(()=>{if(!document.hidden&&!writing&&!observationDirty&&tab==='edit')loadObservations();},60000);
-let unifiedSignature='',unifiedOpen=new Set();
+let unifiedSignature='',unifiedOpen=new Set(),unifiedClosed=new Set();
 function renderCatalogue(){
  const root=$('unified-strategies'),search=$('unified-strategy-search');
  const q=search.value.trim().toLocaleLowerCase();
  const rows=[
- ...registry.filter(inAccountScope).map(s=>({id:s.id,title:s.definition.title,author:s.author,revision:s.activeRevision,risk:s.definition.risk?.riskPct,status:s.archived?'Archived':s.paperOptimized?'Paper model':'Research',draft:false})),
+ ...registry.filter(s=>!s.archived&&inAccountScope(s)).map(s=>({id:s.id,title:s.definition.title,author:s.author,revision:s.activeRevision,risk:s.definition.risk?.riskPct,status:s.archived?'Archived':s.paperOptimized?'Paper model':'Research',draft:false})),
  ...draftArchive.filter(inAccountScope).map(d=>({id:d.id,title:d.payload.title,author:d.author,revision:d.current_revision,risk:d.payload.riskPct,status:'Research draft',draft:true}))
  ].filter(x=>!q||(x.title+' '+(x.author?.name||'Treasury')).toLocaleLowerCase().includes(q));
- window.TreasuryRenderCatalogue?.({registry:registry.filter(inAccountScope),desks,analyticalPause,familyNames,openStrategy});
- const signature=JSON.stringify([rows,document.documentElement.lang,q]);
+ window.TreasuryRenderCatalogue?.({registry:registry.filter(s=>!s.archived&&inAccountScope(s)),desks,analyticalPause,familyNames,openStrategy});
+ const archivedRows=registry.filter(s=>s.archived&&inAccountScope(s)&&(!q||(s.definition.title+' '+s.author.name).toLocaleLowerCase().includes(q)));
+ status('library-count',rows.length+' '+tr('active strategies'));
+ const signature=JSON.stringify([rows,archivedRows.map(s=>[s.id,s.definition.title,s.author,s.activeRevision]),document.documentElement.lang,q]);
  if(signature===unifiedSignature)return;
  unifiedSignature=signature;
  const groups=new Map();
  for(const row of rows){const a=row.author||{id:'',name:'Treasury'};if(!groups.has(a.id))groups.set(a.id,{author:a,rows:[]});groups.get(a.id).rows.push(row);}
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
  root.replaceChildren();
+ if(!rows.length)root.append(el('p',tr('No active strategies for this filter.')));
  for(const {author,rows:items} of [...groups.values()].sort((a,b)=>a.author.name.localeCompare(b.author.name))){
   const group=el('details',null,'next-author-group'),summary=el('summary',null,'next-author-summary');
   summary.append(el('strong',author.name),el('span',String(items.length)+' '+tr('strategies'),'next-blue'));
-  group.append(summary);group.open=unifiedOpen.has(author.id)||!!q;
-  group.ontoggle=()=>{if(q)return;if(group.open)unifiedOpen.add(author.id);else unifiedOpen.delete(author.id);};
+  group.append(summary);group.open=!!q||(!unifiedClosed.has(author.id)&&(unifiedOpen.has(author.id)||items.some(x=>x.draft)));
+  group.ontoggle=()=>{if(q)return;if(group.open){unifiedOpen.add(author.id);unifiedClosed.delete(author.id);}else{unifiedOpen.delete(author.id);unifiedClosed.add(author.id);}};
   for(const r of items.sort((a,b)=>a.title.localeCompare(b.title))){
    const card=el('article',null,'next-card'),meta=el('div',null,'next-card-meta');
    meta.append(el('span',author.name),el('span',tr(r.status)));card.append(meta,el('h4',r.title));
@@ -454,7 +457,14 @@ function renderCatalogue(){
   }
   root.append(group);
  }
- if(!rows.length)root.append(el('p',tr('No strategies for these accounts')));
+ if(archivedRows.length){
+  const archive=el('details',null,'next-author-group');
+  archive.append(el('summary',tr('Archived strategies')+' ('+archivedRows.length+')'));
+  archive.append(el('p',tr('Historical research only. Not available for new Demo sessions.'),'muted'));
+  for(const s of archivedRows){const row=el('details',null,'next-card');row.append(el('summary',s.definition.title),el('p',s.author.name+' / '+tr('Archived')+' / r'+s.activeRevision,'muted'),el('p',s.definition.thesis||s.definition.title));const b=el('button',tr('Export historical definition'),'next-open');b.type='button';b.onclick=()=>downloadJson(s.definition,'treasury-archived-'+s.id+'.json');row.append(b);archive.append(row);}
+  root.append(archive);
+ }
+
 }
 $('unified-strategy-search').addEventListener('input',renderCatalogue);
 async function refresh(){if(busy||writing||document.hidden)return;busy=true;const epoch=sessionEpoch;try{const r=await api();if(writing||epoch!==sessionEpoch)return;sessionSyncFailed=false;registry=r.registry;desks=r.desks;analyticalPause=r.analyticalPause;connections=r.connections;arena=r.arena;classic=r.classic;history=r.history;draftArchive=r.drafts||[];viewer=r.viewer;sharedChartNotes=r.chartNotes||[];accountScope.register(viewer,[...(r.accounts||[]),...registry.map(s=>s.author),...draftArchive.map(d=>d.author),...history.map(run=>run.author)]);createStrategyOptions();emitChartNotes();if(tab==='all')renderCatalogue();opts('research-author',[...new Map(current().map(s=>[s.author?.id??'',s.author?.name||'Treasury']))].sort(([a,x],[b,y])=>Number(b===viewer?.id)-Number(a===viewer?.id)||x.localeCompare(y)),true);if(!initialized){initialized=true;opts('research-family',[...new Set(current().map(s=>s.family))].map(x=>[x,tr(familyNames[x]||x)]),true);if(current().some(s=>s.author?.id===viewer?.id))$('research-author').value=viewer.id;selected=new Set(filtered().map(s=>s.id));loadObservations();}if(active()){selected=new Set(arena.rows.map(r=>r.id));$('research-capital').value=String(arena.capitalPerStrategy);}else selected=new Set([...selected].filter(id=>current().some(s=>s.id===id)));scopedRuns();renderSelection();renderSession();checkPreparation();}catch(e){if(epoch===sessionEpoch&&!writing){sessionSyncFailed=true;renderSession();$('research-begin').disabled=true;}}finally{busy=false;}}
