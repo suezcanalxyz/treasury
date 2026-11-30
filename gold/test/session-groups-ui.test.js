@@ -11,7 +11,7 @@ test('strategy groups retain independent allocated funds and exact P&L from pape
 test('single session summary and feed metadata above right-hand controls, original strategies archived',()=>{
  const html=renderDashboard({sessions:[{id:'demo',capital_usd:500,started_at:'2026-11-24T17:00:00Z',paper_state:{equity:502}}]});
  const side=html.indexOf('class="sidebar right"'),counter=html.indexOf('id="research-equity"'),meta=html.indexOf('class="chart-meta"'),trades=html.indexOf('id="research-trades"');
- assert.ok(side<counter&&counter<meta&&meta<trades);assert.match(html,/id="research-equity">\$502\.00 \/ \$500\.00/);assert.match(html,/Archived GOLD strategies/);assert.doesNotMatch(html,/data-broker-mode=/);assert.match(html,/id="top-session-total" class="top-session-total">\$502\.00 \/ \$500\.00/);
+ assert.ok(side<counter&&counter<meta&&meta<trades);assert.match(html,/id="research-equity">\$502\.00 \/ \$500\.00/);assert.match(html,/Archived strategies/);assert.doesNotMatch(html,/data-broker-mode=/);assert.match(html,/id="top-session-total" class="top-session-total">\$502\.00 \/ \$500\.00/);
 });
 test('news display relative time and preserves machine-readable publication date',()=>{
  const date=new Date(Date.now()-7200000).toISOString();const html=renderDashboard({headlines:{items:[{title:'Test headline',url:'https://www.federalreserve.gov/',topic:'Macro',source:'Fed',publishedAt:date}]}});

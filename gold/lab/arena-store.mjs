@@ -12,7 +12,7 @@ export async function getDemoPreparation(db,subject,input){
  const {connectionId,ids,variant='baseline'}=input;
  if(!UUID.test(connectionId||'')||!['baseline','paper_optimized'].includes(variant)||!Array.isArray(ids)||!ids.length)throw new RangeError('Select a demo wallet and strategies');
  const wallets=await arenaConnections(db,subject),wallet=wallets.find(c=>c.id===connectionId);if(!wallet)throw new RangeError('Demo wallet not found');
- const definitions=await resolveSelection(db,ids,variant,input.revisions),at=Date.now();
+ const definitions=await resolveSelection(db,ids,variant,input.revisions,{activeOnly:true}),at=Date.now();
  const history=await loadCalibratedHistory(db,connectionId,at,wallet.broker_server,definitions.some(s=>s.externalSilver===true));
  return preparationStatus(history,at,definitions,wallet.wallet_ready?Date.parse(wallet.tick_at):NaN);
 }
@@ -22,7 +22,7 @@ export async function startArena(db,subject,input){
  const ids=input.ids??arenaSelection(family,desk,strategy).map(x=>x.id);
  const variant=input.variant??'baseline';
  if(!['baseline','paper_v2','paper_v2_matched','paper_v3_research','paper_optimized'].includes(variant))throw new RangeError('Unknown paper variant');
- const definitions=await resolveSelection(db,ids,variant,input.revisions);
+ const definitions=await resolveSelection(db,ids,variant,input.revisions,{activeOnly:true});
  if(definitions.some(s=>s.family==="GOLD"))throw new RangeError("Original GOLD strategies are archived; select current research strategies");
  const {rows:[wallet]}=await db.query("SELECT c.id,q.tick_at,c.broker_server,now() AS start_at FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject LEFT JOIN treasury.account_quote q ON q.connection_id=c.id AND q.device_id=d.id WHERE c.id=$1 AND c.author_subject=$2 AND c.environment='demo' AND c.status='verified_readonly' AND c.wallet_observed_at>now()-interval '45 seconds' AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL",[connectionId,subject]);
  if(!wallet)throw new RangeError('Demo connector must be online');
