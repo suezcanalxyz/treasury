@@ -112,6 +112,7 @@ export const INTRABAR_STRATEGIES=Object.freeze([
     "liveEligible": false
   }
 ].map(s=>Object.freeze({...s,params:Object.freeze(s.params),risk:Object.freeze(s.risk)})));
+// Candidate setup geometry: separate momentum, pullback and range hypotheses.
 const valid=q=>[q.at,q.bid,q.ask].every(Number.isFinite)&&q.bid>0&&q.ask>=q.bid;
 export function ingestIntrabar(state,q){
  if(!valid(q))return;
@@ -137,12 +138,13 @@ export function intrabarEntry(s,quotes,q,costs){
  const cost=q.ask-q.bid+2*(costs.slippagePerSide+costs.commissionPerSide),d={fast,medium,slow,efficiency,noise,cost,spread:q.ask-q.bid};
  if(![fast,medium,slow,hi,lo,rhi,rlo,cost].every(Number.isFinite))return no('intrabar_warmup',d);
  let side=0,level=now,setup=p.setup;
- if(setup==='momentum'&&efficiency>=p.minEfficiency&&Math.abs(medium)>=Math.max(4*noise,3*cost)&&Math.sign(fast)===Math.sign(medium)&&Math.sign(slow)===Math.sign(medium)&&Math.abs(fast)>=noise){side=Math.sign(medium);level=side===1?rlo:rhi;}
- if(setup==='pullback'&&Math.abs(slow)>=Math.max(6*noise,4*cost)&&Math.sign(medium)===Math.sign(slow)&&Math.sign(fast)===Math.sign(slow)&&Math.abs(fast)>=noise&&Math.abs(medium)<Math.abs(slow)){const k=Math.sign(slow);if(k===1&&rlo<atAge(p.mediumMs)||k===-1&&rhi>atAge(p.mediumMs)){side=k;level=k===1?rlo:rhi;}}
+ if(setup==='momentum'&&efficiency>=p.minEfficiency&&Math.abs(medium)>=Math.max(4*noise,3*cost)&&Math.sign(fast)===Math.sign(medium)&&Math.sign(slow)===Math.sign(medium)&&Math.abs(fast)>=noise){const k=Math.sign(medium),edge=k===1?hi:lo;if(k*(now-edge)>=.5*noise&&k*(now-edge)<=Math.max(3*noise,Math.abs(medium)*.30)){side=k;level=k===1?rlo:rhi;}}
+ if(setup==='pullback'&&Math.abs(slow)>=Math.max(6*noise,4*cost)&&Math.sign(medium)===Math.sign(slow)&&Math.sign(fast)===Math.sign(slow)&&Math.abs(fast)>=noise){const k=Math.sign(slow),prior=a.filter(x=>x.at>=q.at-p.mediumMs&&x.at<q.at-p.fastMs);const extreme=k===1?Math.max(...prior.map(x=>x.mid)):Math.min(...prior.map(x=>x.mid)),swing=k===1?rlo:rhi,depth=k*(extreme-swing),recovery=k*(now-swing);if(Number.isFinite(depth)&&depth>=2*noise&&depth<=.6*Math.abs(slow)&&recovery>=.5*depth&&recovery<=depth+noise){side=k;level=swing;}}
  if(setup==='rejection'&&efficiency<.35&&hi-lo>=Math.max(8*noise,6*cost)){if(rlo<lo&&now>lo+noise&&fast>noise){side=1;level=rlo;}else if(rhi>hi&&now<hi-noise&&fast< -noise){side=-1;level=rhi;}}
  if(!side)return no('intrabar_no_setup',d);
- const stop=Math.max(p.minStopUsd,p.stopNoiseMultiple*noise,side*(now-level)+noise),target=stop*s.risk.targetR;
+ const fillSide=side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
+ const stop=Math.max(p.minStopUsd,p.stopNoiseMultiple*noise,side*(fillSide-level)+noise),target=stop*s.risk.targetR;
  if(q.ask-q.bid>p.maxSpreadFraction*stop||cost>target*p.maxCostFraction)return no('intrabar_cost_gate',{...d,stop,target});
- if(setup==='rejection'&&target>Math.abs((side===1?hi:lo)-now))return no('intrabar_range_target',d);
+ if(setup==='rejection'&&target+cost>side*((side===1?hi:lo)-fillSide))return no('intrabar_range_target',d);
  return {side,reason:'research_signal',setup:'intrabar_'+setup,regime:setup==='rejection'?'range':side===1?'trend_up':'trend_down',stopUsdPerOz:stop,targetUsdPerOz:target,estimatedCostUsdPerOz:cost,risk:s.risk,signalAt:q.at,diagnostics:{...d,stop,target}};
 }
