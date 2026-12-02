@@ -3,7 +3,7 @@
   "symbol": "XAUUSD",
   "status": "experimental_paper_only",
   "policy": {
-    "version": "adaptive_v1",
+    "version": "adaptive_v2_candidate",
     "maxOpen": 3,
     "maxSameSide": 2,
     "maxRiskFraction": 0.003,
