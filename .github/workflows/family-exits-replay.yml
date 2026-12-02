@@ -1,0 +1,69 @@
+name: Family exit matched replay
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/family-exits-replay.yml'
+      - 'gold/lab/adaptive-engine.mjs'
+      - 'gold/lab/**'
+      - 'gold/test/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: family-exits-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'research/family-exits-20261126'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {id: 2025q2, from: '2025-04-01', split: '2025-05-16', to: '2025-07-01'}
+          - {id: 2026q2, from: '2026-04-01', split: '2026-05-16', to: '2026-07-01'}
+          - {id: 2026q4, from: '2026-10-01', split: '2026-10-27', to: '2026-11-23'}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3dfc57e150985f9c5a1ca467c83ae50f93fab9ac
+          path: control
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix control
+      - run: npm run check
+      - run: npm test
+      - name: Historical archive
+        run: python3 gold/lab/import_multiyear.py --root "$RUNNER_TEMP/treasury-archive" --from "${{ matrix.from }}" --to "${{ matrix.to }}"
+      - name: Matched two-second sampled replay
+        run: |
+          set -euo pipefail
+          mkdir -p reports
+          cp "$RUNNER_TEMP/treasury-archive/manifest.json" reports/manifest.json
+          for arm in control candidate control_stress stress; do
+            script=gold/lab/arena-replay.mjs
+            flags=(--market-regime --learning-rank --shadow-learning)
+            if [[ "$arm" == control || "$arm" == control_stress ]]; then script=control/$script; else flags+=(--family-exits); fi
+            if [[ "$arm" == stress || "$arm" == control_stress ]]; then flags+=(--stress); fi
+            node "$script" --manifest "$RUNNER_TEMP/treasury-archive/manifest.json" --from "${{ matrix.from }}T00:00:00Z" --split "${{ matrix.split }}T00:00:00Z" --to "${{ matrix.to }}T00:00:00Z" --out "reports/$arm.json" --intrabar-all --sample-2s "${flags[@]}"
+          done
+      - name: Per-strategy evidence and eligibility
+        run: |
+          set -euo pipefail
+          node gold/lab/adaptive-compare.mjs reports/control.json reports/candidate.json reports/stress.json reports/per-strategy.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: family-exits-${{ matrix.id }}
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 14
