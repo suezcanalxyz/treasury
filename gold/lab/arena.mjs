@@ -1,4 +1,5 @@
-import {ingestIntrabar,intrabarEntry} from './intrabar.mjs';
+import {auditArm,enabled,quoteContinuity,recordAuditTrade,observeAuditTick,observeAuditSignal} from './session-audit.mjs';
+import {INTRABAR_STRATEGIES,ingestIntrabar,intrabarEntry} from './intrabar.mjs';
 import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
@@ -59,7 +60,8 @@ export function advanceArena(state,q){
  if(startup)for(const tf of FRAMES){const last=state.bars[tf].closed.at(-1);if(last&&last.t+tf*MIN<=q.at&&q.at-last.t-tf*MIN<=tf*MIN)boundaries.add(tf);}
  state.pendingHistoryFrames=[];
  const adaptiveMode=state.adaptivePolicy==='adaptive_v1',portfolio=adaptiveMode?adaptivePortfolio(state,q,costs):null;
- if(adaptiveMode&&state.legs.some(l=>l.definition?.signal==='intrabar'))ingestIntrabar(state,q);
+ const arm=adaptiveMode?auditArm(state):null,audit=arm?(state.sessionAudit??={arm,feed:{peak:state.capital*state.legs.length},signals:{},trades:{}}):null;
+ if(adaptiveMode&&(state.legs.some(l=>l.definition?.signal==='intrabar')||enabled(arm,'intrabar')))ingestIntrabar(state,q);
  for(const l of state.legs){
   const s=l.definition||BY_ID.get(l.id);if(!s)throw new Error('Unknown persisted variant');
   l.capital=state.capital;
@@ -85,7 +87,7 @@ export function advanceArena(state,q){
   if(l.position){
    const closed=state.bars[s.tf].closed,atr=l.position.trailATR&&boundaries.has(s.tf)&&closed.length>=60?features(closed).atr:null;
    const x=evaluateExit(l.position,{...q,slippagePerSide:costs.slippagePerSide},{forceFlat:l.halted||dailyBlocked||portfolio?.halted||portfolio?.dayHalted||!analyticalOpen(q.at),gap:gap>120000,deadlineFirst:experimental||(['historical_price_only','paper_v2_matched','paper_v3_research','paper_optimized'].includes(state.mode)&&state.researchMatchedRisk===true&&s.profile==='paper_v2'),commissionPerSide:costs.commissionPerSide,closedATR:atr,closedATRKnownAt:closed.at(-1)?.t+s.tf*MIN,closedBar:boundaries.has(s.tf)?closed.at(-1):null});
-   if(x.action==='close')close(l,q,x,costs);else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
+   if(x.action==='close'){if(audit)recordAuditTrade(audit.trades,s,l.position,x,q.at,pnl(l.position,x.fill,costs),costs);close(l,q,x,costs);}else if(Number.isFinite(x.nextStop))l.position.armedStop=x.nextStop;
    continue;
   }
   if(needsExternal(s)&&s.externalSilver!==true){l.reason='external_evidence_unavailable';continue;}
@@ -97,7 +99,9 @@ export function advanceArena(state,q){
   else{if(!boundaries.has(s.tf)&&!externalSignal)continue;const closedAt=state.bars[s.tf].closed.at(-1)?.t;if(!Number.isFinite(closedAt)||closedAt===l.lastEvaluatedBar)continue;l.lastEvaluatedBar=closedAt;}
   if(gap>30000){reject(l,"quote_gap");continue;}
   const higher=s.tf===60?240:60;
-  const signal=intra?intrabarEntry(s,state.intrabarQuotes??[],q,costs):evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
+  let signal=intra?intrabarEntry(s,state.intrabarQuotes??[],q,costs):evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal,...(arm?{sessionAuditArm:arm}:{})},riskState:{allowed:true}},s);
+  if(arm&&enabled(arm,'intrabar')&&s.id==='SC-01'&&signal.side){const samples=state.intrabarQuotes??[];const ib=quoteContinuity(samples,q.at)?intrabarEntry(INTRABAR_STRATEGIES.find(x=>x.id==='IB-02'),samples,q,costs):null;if(ib?.side!==signal.side)signal={...signal,side:0,reason:'audit_intrabar_confirmation'};}
+  if(audit)observeAuditSignal(audit.signals,s,signal,q.at);
   if(adaptiveMode)l.lastSignalDiagnostics={at:q.at,reason:signal.reason,regime:signal.regime??null,...(signal.diagnostics||{})};
   if(!signal.side){reject(l,signal.reason);continue;}
   const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
@@ -108,6 +112,7 @@ export function advanceArena(state,q){
   l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(adaptiveMode?{adaptive:{tf:s.tf,setup:signal.setup??s.signal},entryCost:signal.estimatedCostUsdPerOz,initialRiskUsd:oz*(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz)}:{}),entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
   l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
  }
+ if(audit)observeAuditTick(audit.feed,gap,state.legs.reduce((sum,l)=>sum+l.equity,0));
  state.lastTick=q.at;state.quotes++;return state;
 }
 export const ANALYTICAL_PAUSE_UTC=Object.freeze({start:21,end:23});
