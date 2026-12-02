@@ -1,8 +1,10 @@
 import {ingestIntrabar,intrabarEntry} from './intrabar.mjs';
 import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
+import {marketRegime,regimeCompatibility} from './market-intelligence.mjs';
+import {learningFeatures,observeOutcome,forecastOutcome,rankCandidates} from './market-learning.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
-import {STRATEGIES,evaluatePriceOnly,evaluateExit,features} from './strategy-library.mjs';
+import {STRATEGIES,evaluatePriceOnly,evaluateExit,features,validBars} from './strategy-library.mjs';
 import {LIBRARY} from './library-review.mjs';
 import {advanceResearchPaper,seedResearchPaper} from './paper-basket.js';
 const MIN=60000,FRAMES=[1,5,15,60,240],BY_ID=new Map(LIBRARY.map(s=>[s.id,s]));
@@ -42,9 +44,10 @@ function updateBars(state,q){
 const reject=(l,r)=>{l.reason=r;l.decisions[r]=(l.decisions[r]||0)+1;};
 function close(l,q,result,costs){
  const p=l.position,v=pnl(p,result.fill,costs);recordAdaptive(l,p,v);
+ if(p.learningFeatures&&p.initialRiskUsd>0)observeOutcome(l.marketLearning??={},p.learningFeatures,v/p.initialRiskUsd);
  l.realized+=v;l.equity=l.capital+l.realized;l.trades++;if(v>0){l.wins++;l.grossWin+=v;}else l.grossLoss-=v;
  const stats=l.exitStats??={closed:0,losers:0,losersPreviouslyNetFavorable:0,byReason:{}};stats.closed++;if(v<0){stats.losers++;if((p.mfe??0)>2*costs.commissionPerSide)stats.losersPreviouslyNetFavorable++;}const bucket=stats.byReason[result.reason]??={count:0,pnl:0};bucket.count++;bucket.pnl+=v;
- l.recent.unshift({openedAt:p.openedAt,closedAt:q.at,side:p.side,entry:p.entry,exit:result.fill,ounces:p.ounces,pnl:v,reason:result.reason,entryRegime:p.entryRegime??null,entryRiskPct:p.entryRiskPct??null,mfe:p.mfe??null,mae:p.mae??null});l.recent=l.recent.slice(0,100);l.position=null;l.reason=result.reason;
+ l.recent.unshift({openedAt:p.openedAt,closedAt:q.at,side:p.side,entry:p.entry,exit:result.fill,ounces:p.ounces,pnl:v,reason:result.reason,entryRegime:p.entryRegime??null,entryRiskPct:p.entryRiskPct??null,learningFeatures:p.learningFeatures??null,entryForecast:p.entryForecast??null,initialRiskUsd:p.initialRiskUsd??null,mfe:p.mfe??null,mae:p.mae??null});l.recent=l.recent.slice(0,100);l.position=null;l.reason=result.reason;
 }
 // Independent research accounts, NOT a jointly managed portfolio. No broker order path.
 // All calculations are on observed samples and modeled costs; no leverage.
@@ -60,6 +63,17 @@ export function advanceArena(state,q){
  state.pendingHistoryFrames=[];
  const adaptiveMode=state.adaptivePolicy==='adaptive_v1',portfolio=adaptiveMode?adaptivePortfolio(state,q,costs):null;
  if(adaptiveMode&&state.legs.some(l=>l.definition?.signal==='intrabar'))ingestIntrabar(state,q);
+ const ranked=state.mode==='historical_price_only'&&state.researchLearningRank===true;
+ const proposals=[];
+ const openCandidate=({l,s,signal,learning,forecast})=>{
+  const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
+  let budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
+  if(adaptiveMode){const learn=adaptiveLearning(l,signal.regime);l.adaptiveLearning=learn;budget*=learn.scale;if(budget<=0){reject(l,'adaptive_negative_expectancy');return;}const room=adaptiveCapacity(state,signal.side,entry,signal.stopUsdPerOz,signal.estimatedCostUsdPerOz,budget);budget=room.budget;if(budget<=0){reject(l,room.reason);return;}}
+  const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
+  if(oz<.001){reject(l,'virtual_minimum_size');return;}
+  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(adaptiveMode?{adaptive:{tf:s.tf,setup:signal.setup??s.signal},entryCost:signal.estimatedCostUsdPerOz,initialRiskUsd:oz*(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz)}:{}),...(ranked?{learningFeatures:learning,entryForecast:forecast}:{}),entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
+  l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
+ };
  for(const l of state.legs){
   const s=l.definition||BY_ID.get(l.id);if(!s)throw new Error('Unknown persisted variant');
   l.capital=state.capital;
@@ -100,13 +114,28 @@ export function advanceArena(state,q){
   const signal=intra?intrabarEntry(s,state.intrabarQuotes??[],q,costs):evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
   if(adaptiveMode)l.lastSignalDiagnostics={at:q.at,reason:signal.reason,regime:signal.regime??null,...(signal.diagnostics||{})};
   if(!signal.side){reject(l,signal.reason);continue;}
-  const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
-  let budget=l.equity*(signal.risk?.riskPct??s.risk.riskPct)/100;
-  if(adaptiveMode){const learn=adaptiveLearning(l,signal.regime);l.adaptiveLearning=learn;budget*=learn.scale;if(budget<=0){reject(l,'adaptive_negative_expectancy');continue;}const room=adaptiveCapacity(state,signal.side,entry,signal.stopUsdPerOz,signal.estimatedCostUsdPerOz,budget);budget=room.budget;if(budget<=0){reject(l,room.reason);continue;}}
-  const oz=Math.floor(Math.min(budget/(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz),l.equity/entry,1)*1000)/1000;
-  if(oz<.001){reject(l,'virtual_minimum_size');continue;}
-  l.position={side:signal.side,entry,openedAt:q.at,ounces:oz,stopUsdPerOz:signal.stopUsdPerOz,targetUsdPerOz:signal.targetUsdPerOz,holdMin:signal.risk?.holdMin??s.risk.holdMin,trailATR:s.risk.trailATR??null,protection:s.protection??null,...(adaptiveMode?{adaptive:{tf:s.tf,setup:signal.setup??s.signal},entryCost:signal.estimatedCostUsdPerOz,initialRiskUsd:oz*(signal.stopUsdPerOz+signal.estimatedCostUsdPerOz)}:{}),entryRegime:signal.regime,entryRiskPct:signal.risk?.riskPct??s.risk.riskPct,mfe:0,mae:0};
-  l.dailyCount++;l.reason='position_open';l.equity=state.capital+l.realized+pnl(l.position,mark(l.position,q,costs),costs);
+  // Opt-in historical challenger only; existing paper sessions retain their frozen path.
+  let entryContext=null;
+  if(state.mode==='historical_price_only'&&(state.researchRegimeGate===true||ranked)){
+   const tf=s.tf,higherTf=tf===1?5:tf===5?15:tf===15?60:240;
+   const fastBars=state.bars[tf].closed,higherBars=state.bars[higherTf].closed;
+   const calendar=state.historyPolicy?.calendar===true;
+   const fast=validBars(fastBars,tf,q.at,60,calendar)?features(fastBars):null;
+   const contextHigher=validBars(higherBars,higherTf,q.at,60,calendar)?features(higherBars):null;
+   const regime=marketRegime({fast,higher:contextHigher,at:q.at,external:state.researchExternal??{},macro:state.researchMacro??[]});
+   entryContext=regime;
+   const compatibility=regimeCompatibility(s.family,regime.regime);
+   l.lastMarketContext={at:q.at,...regime,compatibility};
+   if(state.researchRegimeGate===true&&compatibility==='observe'){reject(l,'market_regime_incompatible');continue;}
+   if(state.researchRegimeGate===true&&regime.externalDirection!==null&&regime.externalDirection!==0&&['TR','SW','BO'].includes(s.family)&&regime.externalDirection!==signal.side){reject(l,'market_intermarket_conflict');continue;}
+  }
+  const learning=learningFeatures(signal,entryContext),forecast=forecastOutcome(l.marketLearning,learning);
+  const proposal={id:s.id,l,s,signal,learning,forecast,costFraction:signal.estimatedCostUsdPerOz/signal.targetUsdPerOz};
+  if(ranked)proposals.push(proposal);else openCandidate(proposal);
+ }
+ if(ranked)for(const proposal of rankCandidates(proposals)){
+  adaptivePortfolio(state,q,costs);
+  openCandidate(proposal);
  }
  state.lastTick=q.at;state.quotes++;return state;
 }
