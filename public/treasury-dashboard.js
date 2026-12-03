@@ -83,6 +83,67 @@ const tr=text=>window.TreasuryText?.(text)||text;
     }
     for(const [key,button] of markerButtons)if(!visible.has(key)){button.remove();markerButtons.delete(key);}
   }
+  const sourceSelect=document.getElementById('chart-market-source');
+  const sharedMode=()=>sourceSelect?.value==='shared';
+  const sharedPoints=new Map();
+  let sharedObservation=null,sharedHistoryStatus='loading',sharedLastPoll=0,sharedHistoryRefresh=0,sharedHistoryKey='',sharedBusy=false,sharedGeneration=0;
+  const sharedInterval=()=>rangeMinutes>1440?'1h':'1m';
+  const sharedWidth=()=>sharedInterval()==='1h'?3600000:60000;
+  function mergeSharedCandle(p){if(![p.t,p.open,p.high,p.low,p.close].every(Number.isFinite))return;sharedPoints.set(p.t,{...p,providerCandle:true});}
+  async function refreshShared(){
+    if(!sharedMode()||document.hidden||sharedBusy||Date.now()-sharedLastPoll<5000)return;
+    sharedBusy=true;sharedLastPoll=Date.now();const generation=sharedGeneration;
+    const interval=sharedInterval(),key=interval+':'+rangeMinutes;
+    const full=sharedHistoryKey!==key;
+    if(full){sharedHistoryKey=key;sharedPoints.clear();sharedHistoryStatus='loading';sharedHistoryRefresh=0;}
+    const refreshArchive=full||(['ok','unavailable','partial'].includes(sharedHistoryStatus)&&Date.now()-sharedHistoryRefresh>=60000);
+    try{
+      const params=new URLSearchParams({source:'shared',symbol:'XAUUSD',interval,limit:full?'1000':'10'});
+      if(!refreshArchive)params.set('fast','1');
+      const response=await fetch('/api/gold/market?'+params,{credentials:'same-origin',cache:'no-store'});
+      const payload=await response.json();
+      if(generation!==sharedGeneration||!sharedMode())return;
+      if(!response.ok)throw Error('Shared market unavailable');
+      if(refreshArchive){
+        sharedHistoryRefresh=Date.now();
+        sharedHistoryStatus=payload.historyStatus||'unavailable';
+        for(const p of payload.points||[])mergeSharedCandle(p);
+      }
+      if(full){
+        let cursor=payload.nextEnd, pages=1;
+        const cutoff=Date.now()-Math.max(rangeMinutes,500)*60000;
+        while(cursor&&cursor>cutoff&&pages<4&&sharedHistoryStatus==='ok'){
+          const pageParams=new URLSearchParams({source:'shared',symbol:'XAUUSD',interval,limit:'1000',end:String(cursor)});
+          const res=await fetch('/api/gold/market?'+pageParams,{credentials:'same-origin',cache:'no-store'});
+          const page=await res.json();
+          if(generation!==sharedGeneration||!sharedMode())return;
+          if(!res.ok||page.historyStatus!=='ok'){sharedHistoryStatus=page.historyStatus||'partial';break;}
+          for(const p of page.points||[])mergeSharedCandle(p);
+          if(!page.nextEnd||page.nextEnd>=cursor){sharedHistoryStatus='partial';break;}
+          cursor=page.nextEnd;pages++;
+        }
+      }
+      const q=payload.observation;
+      if(q&&Number.isFinite(q.t)&&Number.isFinite(q.price)){
+        if(!sharedObservation||q.t>=sharedObservation.t)sharedObservation=q;
+        if(q.fresh&&Date.now()-q.t<=60000){
+          const t=Math.floor(q.t/sharedWidth())*sharedWidth(),p=sharedPoints.get(t);
+          if(p){p.high=Math.max(p.high,q.price);p.low=Math.min(p.low,q.price);p.close=q.price;}
+          else sharedPoints.set(t,{t,open:q.price,high:q.price,low:q.price,close:q.price,providerCandle:false});
+        }
+      }
+      if(refreshArchive&&['unavailable','provider_429'].includes(sharedHistoryStatus)){sharedHistoryStatus='unavailable';}
+      while(sharedPoints.size>5000)sharedPoints.delete(Math.min(...sharedPoints.keys()));
+    }catch{if(generation===sharedGeneration){sharedHistoryStatus=sharedHistoryStatus==='loading'?'unavailable':sharedHistoryStatus;if(full)sharedHistoryRefresh=Date.now();}}
+    finally{sharedBusy=false;if(generation===sharedGeneration&&sharedMode()){renderSharedPrice();draw();}}
+  }
+  function renderSharedPrice(){
+    const q=sharedObservation,fresh=q?.fresh&&Date.now()-q.t<=60000;
+    document.getElementById('gold-chart-price').textContent=q?usd(q.price):'—';
+    document.getElementById('gold-last-tick').textContent=q?new Date(q.t).toISOString().slice(0,19).replace('T',' ')+' UTC':'—';
+    document.getElementById('gold-bid-ask').textContent=(fresh?'Vembit market mark':q?'Vembit mark · stale':'Vembit price unavailable')+' · no broker bid/ask';
+  }
+  sourceSelect?.addEventListener('change',()=>{sharedGeneration++;sharedLastPoll=0;sharedHistoryKey='';sharedPoints.clear();sharedObservation=null;setNoteMode(false);lastWallet=null;lastFull=0;historyFetched=0;historyKey='';if(sharedMode())renderSharedPrice();draw();void refreshMarket();});
   const archived=()=>rangeMinutes>=1440;
   const noteButton=document.getElementById('chart-note-mode');
   function setNoteMode(on){noteMode=on;noteButton?.setAttribute('aria-pressed',String(on));if(noteButton)noteButton.textContent=tr(on?'Cancel note':'+ Note');canvas.style.cursor=on?'crosshair':'';}
@@ -92,7 +153,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
   window.addEventListener('treasury:annotation',event=>{if(window.TreasuryAccountScope?.matches(event.detail.author)){chartResearch=[event.detail,...chartResearch];draw();}});
   window.addEventListener('treasury:chart-notes',event=>{chartResearch=event.detail;draw();});
   async function refreshHistory(){
-    if(!archived())return;
+    if(sharedMode()||!archived())return;
     const wallet=document.getElementById('wallet-select')?.value||'',days=Math.ceil(rangeMinutes/1440),key=wallet+':'+days;
     if(key!==historyKey){historyKey=key;historyPoints=[];historySource='';historyFetched=0;draw();}
     if(historyBusy||Date.now()-historyFetched<60000)return;
@@ -110,13 +171,13 @@ const tr=text=>window.TreasuryText?.(text)||text;
   const ma=(bars,period)=>bars.map((_,i)=>i+1<period?null:bars.slice(i-period+1,i+1).reduce((a,p)=>a+p.mid,0)/period);
   const brokerTime=()=>archived()&&historySource==='mt5_bid_ohlc_broker_time';
   const fixedRange=()=>archived()&&rangeMinutes>=43200;
-  const chartInterval=()=>archived()?(rangeMinutes===1440?60000:3600000):rangeMinutes<=5&&recentTicks.length?5000:60000;
+  const chartInterval=()=>sharedMode()?sharedWidth():archived()?(rangeMinutes===1440?60000:3600000):rangeMinutes<=5&&recentTicks.length?5000:60000;
   function aggregate(){
     const buckets=new Map();
     const referenceMode=data.displaySource==='reference';
     const shortRange=rangeMinutes<=5;
     const interval=chartInterval();
-    const observations=archived()?historyPoints.map(p=>({t:p.t,mid:p.close,open:p.open,high:p.high,low:p.low})):referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
+    const observations=sharedMode()?[...sharedPoints.values()].sort((a,b)=>a.t-b.t).map(p=>({t:p.t,mid:p.close,open:p.open,high:p.high,low:p.low})):archived()?historyPoints.map(p=>({t:p.t,mid:p.close,open:p.open,high:p.high,low:p.low})):referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
     for(const p of observations){
       if(!Number.isFinite(p.t)||!Number.isFinite(p.mid))continue;
       const ts=Math.floor(p.t/interval)*interval;
@@ -133,14 +194,15 @@ const tr=text=>window.TreasuryText?.(text)||text;
     const ratio=Math.min(2,window.devicePixelRatio||1),bw=Math.round(w*ratio),bh=Math.round(h*ratio);if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
     ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
     const bars=aggregate();empty.hidden=bars.length>=1;
-    if(noteButton){noteButton.disabled=brokerTime();noteButton.title=brokerTime()?tr('UTC chart required for trade notes'):'';}
+    if(noteButton){noteButton.disabled=sharedMode()||brokerTime();noteButton.title=sharedMode()?'Source-aware note storage pending':brokerTime()?tr('UTC chart required for trade notes'):'';}
     const interval=chartInterval();
     const coverage=chartWindow(bars,rangeMinutes,interval,fixedRange());
     const coverageLabel=document.getElementById('gold-chart-coverage');
-    const referenceOnly=!archived()&&data.displaySource==='reference';
-    const candles=archived()||(!referenceOnly&&Boolean((data.points||[]).length));
+    const referenceOnly=!sharedMode()&&!archived()&&data.displaySource==='reference';
+    const candles=sharedMode()?bars.length>0:archived()||(!referenceOnly&&Boolean((data.points||[]).length));
     const resolution=interval===5000?'5s':interval===3600000?'H1':'M1';
     if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+' '+(referenceOnly?tr('reference observations'):archived()?(historySource==='gold_reference_archive'?tr('Reference archive'):brokerTime()?tr('MT5 archive · broker time'):'MT5 bid '+resolution+' '+tr('candles')):tr('observed')+' '+resolution+' '+tr('candles'))+' · '+(archived()?((coverage.end-bars[0].t+interval)/86400000).toFixed(1)+' '+tr('days'):Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s')+' '+tr('coverage')+(fixedRange()&&coverage.end-bars[0].t+interval<coverage.span-interval?' · '+tr('Partial coverage'):coverage.span<rangeMinutes*60000?' · '+tr('Auto-fit'):''):tr(archived()?'Waiting for recorded history':'Waiting for observed candles');
+    if(sharedMode()&&coverageLabel)coverageLabel.textContent=bars.length+' bars · Vembit · '+sharedHistoryStatus+' · sampled live marks; archive coverage not certified';
     const pad={l:16,r:88,t:15,b:32},pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b);
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='12px system-ui, sans-serif';
@@ -152,7 +214,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
       return;
     }
     const fast=interval===60000&&!referenceOnly&&!archived()?ma(bars,Math.max(2,Math.round(Number(data.fast)||10))):[],slow=interval===60000&&!referenceOnly&&!archived()?ma(bars,Math.max(3,Math.round(Number(data.slow)||30))):[];
-    const final=latestMarket&&!latestMarket.brokerFresh&&closedSnapshot?.price;
+    const final=!sharedMode()&&latestMarket&&!latestMarket.brokerFresh&&closedSnapshot?.price;
     const vals=[...(Number.isFinite(final)?[final]:[]),...bars.flatMap(b=>[b.low,b.high]),...fast.filter(v=>v!==null),...slow.filter(v=>v!==null)];
     let min=Math.min(...vals),max=Math.max(...vals),margin=Math.max(.2,(max-min)*.15);min-=margin;max+=margin;
     const {end,start,span}=coverage;
@@ -200,10 +262,10 @@ const tr=text=>window.TreasuryText?.(text)||text;
     ctx.setLineDash([4,4]);line(pad.l,lastY,w-pad.r,lastY,'#c9a75b');ctx.setLineDash([]);
     ctx.fillStyle='#3b3424';ctx.fillRect(w-pad.r+2,lastY-10,pad.r-5,20);
     ctx.fillStyle='#f5dc9c';ctx.fillText(markerPrice.toFixed(2),w-pad.r+9,lastY+4);
-    renderTradeMarkers(candles&&!brokerTime()?bars:[],interval,x,y,pad,ph);
+    renderTradeMarkers(!sharedMode()&&candles&&!brokerTime()?bars:[],interval,x,y,pad,ph);
     const scope=window.TreasuryAccountScope;
     const personal=scope?.matches(scope.viewer())?data.annotations||[]:[];
-    for(const annotation of brokerTime()?[]:[...personal,...chartResearch]){
+    for(const annotation of (sharedMode()||brokerTime())?[]:[...personal,...chartResearch]){
       const aligned=Math.floor(annotation.t/interval)*interval;
       const ix=bars.findIndex(b=>b.t===aligned);
       if(ix<0||!Number.isFinite(annotation.price))continue;
@@ -232,7 +294,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
   canvas.addEventListener('mousemove',e=>{const bars=aggregate();if(!bars.length)return;hover=nearestBar(bars,e);draw();});
   canvas.addEventListener('mouseleave',()=>{hover=-1;draw();});
   canvas.addEventListener('click',event=>{
-    if(!noteMode||brokerTime()||(!archived()&&!(data.points||[]).length)||typeof window.TreasuryOpenChartNote!=='function')return;
+    if(sharedMode()||!noteMode||brokerTime()||(!archived()&&!(data.points||[]).length)||typeof window.TreasuryOpenChartNote!=='function')return;
     const bars=aggregate();
     if(!bars.length)return;
     const rect=canvas.getBoundingClientRect();
@@ -241,7 +303,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     setNoteMode(false);window.TreasuryOpenChartNote({t:bar.observedAt||bar.t,price:bar.mid});
   });
   document.querySelectorAll('[data-timeframe]').forEach(button=>button.addEventListener('click',()=>{
-    rangeMinutes=Number(button.dataset.timeframe);document.querySelectorAll('[data-timeframe]').forEach(el=>el.classList.toggle('active',el===button));hover=-1;setNoteMode(false);draw();refreshHistory();
+    rangeMinutes=Number(button.dataset.timeframe);document.querySelectorAll('[data-timeframe]').forEach(el=>el.classList.toggle('active',el===button));hover=-1;setNoteMode(false);if(sharedMode()){sharedGeneration++;sharedLastPoll=0;sharedHistoryKey='';sharedPoints.clear();void refreshShared();}draw();refreshHistory();
   }));
   function openPanel(panel){
     document.querySelectorAll('[data-panel]').forEach(el=>el.classList.toggle('active',el.dataset.panel===panel));
@@ -260,6 +322,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
   const usd=v=>Number.isFinite(v)?new Intl.NumberFormat('en-US',
     {style:'currency',currency:'USD',maximumFractionDigits:2}).format(v):'—';
   function renderPrice({brokerFresh,ref,quote,feed}){
+    if(sharedMode())return;
     const stored=!brokerFresh&&closedSnapshot;
     const reference=!brokerFresh&&!stored&&ref?.fresh;
     data.displaySource=brokerFresh||stored?'broker':reference?'reference':'none';
@@ -280,7 +343,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
   }
   const scheduledClosure=feed=>window.TreasuryMarketHours?.closureFor({broker_server:feed?.brokerServer,environment:feed?.environment});
   async function refreshClosingArchive(wallet){
-    if(!wallet||Date.now()-closeRequestedAt<120000)return;
+    if(sharedMode()||!wallet||Date.now()-closeRequestedAt<120000)return;
     closeRequestedAt=Date.now();
     try{
       const query=new URLSearchParams({wallet,days:'7',resolution:'H1'});
@@ -293,6 +356,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     }catch{/* The last observed broker tick remains available. */}
   }
   async function refreshMarket(){
+    if(sharedMode()){await refreshShared();return;}
     if(document.hidden||snapshotRequest||authExpired)return;
     const selected=document.getElementById("wallet-select")?.value||"";
     if(selected===lastWallet&&!latestMarket?.brokerFresh&&scheduledClosure(latestMarket?.feed)&&Date.now()-lastMarketPoll<15000)return;
