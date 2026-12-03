@@ -1,4 +1,5 @@
 import {securityHeaders,workspaceSubjectForRequest} from '../../gold/auth.js';
+import {readMarketSnapshot,readHistoryPage,symbols,intervals} from '../../gold/shared-market.js';
 import {database} from '../../gold/store.js';
 import {getGoldReference,persistGoldReference,loadGoldReferenceHistory} from '../../gold/reference-gold.js';
 
@@ -11,8 +12,23 @@ export default async function market(req,res){
  if(!subject){res.statusCode=401;return res.end(JSON.stringify({ok:false}));}
  let reference=null;
  try{
-  const db=database();
   const params=new URL(req.url||'/api/gold/market','https://treasury.suezcanal.xyz').searchParams;
+  if(params.get('source')==='shared'){
+   const symbol=params.get('symbol')||'XAUUSD',interval=params.get('interval')||'1m';
+   const rawEnd=params.get('end'),end=rawEnd===null?undefined:Number(rawEnd),limit=Number(params.get('limit')||500);
+   if(!symbols.has(symbol)||!intervals.has(interval)||!Number.isSafeInteger(limit)||limit<1||limit>1000||(end!==undefined&&(!Number.isSafeInteger(end)||end<=0||end>Date.now()+5000))){
+    res.statusCode=400;return res.end(JSON.stringify({ok:false,error:'invalid_market_request'}));
+   }
+   res.setHeader('Cache-Control','private, no-store');
+   const [live,history]=await Promise.allSettled([
+    end===undefined?readMarketSnapshot(symbol):Promise.resolve(null),
+    params.has('fast')?Promise.resolve({status:'not_requested',candles:[],nextEnd:null,complete:false}):readHistoryPage(symbol,interval,{end,limit})
+   ]);
+   const observation=live.status==='fulfilled'?live.value:null;
+   const page=history.status==='fulfilled'?history.value:{status:'unavailable',candles:[],nextEnd:null,complete:false};
+   return res.end(JSON.stringify({ok:Boolean(observation||page.candles.length),displaySource:'shared',source:'vembit',symbol,interval,observation,points:page.candles,historyStatus:page.status,nextEnd:page.nextEnd,historyComplete:false,executionEnabled:false}));
+  }
+  const db=database();
   const fast=params.has('fast'),requested=params.get('wallet');
   if(requested&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requested)){res.statusCode=400;return res.end(JSON.stringify({ok:false}));}
   const {rows:[account]}=await db.query(`SELECT c.id,c.environment,c.broker_server,c.wallet_observed_at,c.device_id FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject
