@@ -86,7 +86,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
   const sourceSelect=document.getElementById('chart-market-source');
   const sharedMode=()=>sourceSelect?.value==='shared';
   const sharedPoints=new Map();
-  let sharedObservation=null,sharedHistoryStatus='loading',sharedLastPoll=0,sharedHistoryKey='',sharedBusy=false,sharedGeneration=0;
+  let sharedObservation=null,sharedHistoryStatus='loading',sharedLastPoll=0,sharedHistoryRefresh=0,sharedHistoryKey='',sharedBusy=false,sharedGeneration=0;
   const sharedInterval=()=>rangeMinutes>1440?'1h':'1m';
   const sharedWidth=()=>sharedInterval()==='1h'?3600000:60000;
   function mergeSharedCandle(p){if(![p.t,p.open,p.high,p.low,p.close].every(Number.isFinite))return;sharedPoints.set(p.t,{...p,providerCandle:true});}
@@ -95,17 +95,21 @@ const tr=text=>window.TreasuryText?.(text)||text;
     sharedBusy=true;sharedLastPoll=Date.now();const generation=sharedGeneration;
     const interval=sharedInterval(),key=interval+':'+rangeMinutes;
     const full=sharedHistoryKey!==key;
-    if(full){sharedHistoryKey=key;sharedPoints.clear();sharedHistoryStatus='loading';}
+    if(full){sharedHistoryKey=key;sharedPoints.clear();sharedHistoryStatus='loading';sharedHistoryRefresh=0;}
+    const refreshArchive=full||(['ok','unavailable','partial'].includes(sharedHistoryStatus)&&Date.now()-sharedHistoryRefresh>=60000);
     try{
-      const params=new URLSearchParams({source:'shared',symbol:'XAUUSD',interval,limit:'1000'});
-      if(!full)params.set('fast','1');
+      const params=new URLSearchParams({source:'shared',symbol:'XAUUSD',interval,limit:full?'1000':'10'});
+      if(!refreshArchive)params.set('fast','1');
       const response=await fetch('/api/gold/market?'+params,{credentials:'same-origin',cache:'no-store'});
       const payload=await response.json();
       if(generation!==sharedGeneration||!sharedMode())return;
       if(!response.ok)throw Error('Shared market unavailable');
-      if(full){
+      if(refreshArchive){
+        sharedHistoryRefresh=Date.now();
         sharedHistoryStatus=payload.historyStatus||'unavailable';
         for(const p of payload.points||[])mergeSharedCandle(p);
+      }
+      if(full){
         let cursor=payload.nextEnd, pages=1;
         const cutoff=Date.now()-Math.max(rangeMinutes,500)*60000;
         while(cursor&&cursor>cutoff&&pages<4&&sharedHistoryStatus==='ok'){
@@ -128,9 +132,9 @@ const tr=text=>window.TreasuryText?.(text)||text;
           else sharedPoints.set(t,{t,open:q.price,high:q.price,low:q.price,close:q.price,providerCandle:false});
         }
       }
-      if(full&&['unavailable','provider_429'].includes(sharedHistoryStatus))sharedHistoryKey='';
+      if(refreshArchive&&['unavailable','provider_429'].includes(sharedHistoryStatus)){sharedHistoryStatus='unavailable';}
       while(sharedPoints.size>5000)sharedPoints.delete(Math.min(...sharedPoints.keys()));
-    }catch{if(generation===sharedGeneration){sharedHistoryStatus=sharedHistoryStatus==='loading'?'unavailable':sharedHistoryStatus;if(full)sharedHistoryKey='';}}
+    }catch{if(generation===sharedGeneration){sharedHistoryStatus=sharedHistoryStatus==='loading'?'unavailable':sharedHistoryStatus;if(full)sharedHistoryRefresh=Date.now();}}
     finally{sharedBusy=false;if(generation===sharedGeneration&&sharedMode()){renderSharedPrice();draw();}}
   }
   function renderSharedPrice(){
