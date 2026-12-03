@@ -11,7 +11,7 @@ export function normalizeCandles(rows,interval,now=Date.now()){
  const width=intervals.get(interval),seen=new Map();
  for(const x of rows){
   if(![x.t,x.o,x.h,x.l,x.c].every(Number.isFinite)||!Number.isSafeInteger(x.t)||x.t<=0||x.t>now||x.l<=0||x.h<Math.max(x.o,x.c)||x.l>Math.min(x.o,x.c))throw new RangeError('invalid_candle');
-  seen.set(x.t,{t:x.t,open:x.o,high:x.h,low:x.l,close:x.c,closed:x.t+width<=now,source:'vembit',priceType:'provider_mark'});
+  seen.set(x.t,{t:x.t,open:x.o,high:x.h,low:x.l,close:x.c,volume:Number.isFinite(x.v)&&x.v>=0?x.v:null,closed:x.t+width<=now,source:'vembit',priceType:'provider_mark'});
  }
  return [...seen.values()].sort((a,b)=>a.t-b.t);
 }
