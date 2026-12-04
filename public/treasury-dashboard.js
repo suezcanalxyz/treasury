@@ -21,6 +21,8 @@ const tr=text=>window.TreasuryText?.(text)||text;
   const markerStatus=document.getElementById('trade-marker-status');
   const markerButtons=new Map();
   let arenaSession=null,classicSession=null,activeMarker=null,reviewBusy=false;
+  const marketWallet=()=>document.body.dataset.accountMode!=='live'&&
+    (arenaSession?.connectionId==='native'?arenaSession.marketSource==='vembit':document.body.dataset.nativeDemoSource==='vembit')?'native':document.getElementById('wallet-select')?.value||'';
   function showMarker(marker,focus=false){
     if(reviewBusy||activeMarker?.key!==marker.key&&markerPanel.open&&markerNote.value.trim())return;
     if(activeMarker?.key!==marker.key){
@@ -54,7 +56,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     }
   };
   function renderTradeMarkers(bars,interval,x,y,pad,ph){
-    const wallet=document.getElementById('wallet-select')?.value||'';
+    const wallet=marketWallet();
     const markers=[
       ...tradeMarkers(arenaSession?.connectionId===wallet?arenaSession:null,'arena'),
       ...tradeMarkers(classicSession?.connectionId===wallet?classicSession:null,'classic')
@@ -93,7 +95,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
   window.addEventListener('treasury:chart-notes',event=>{chartResearch=event.detail;draw();});
   async function refreshHistory(){
     if(!archived())return;
-    const wallet=document.getElementById('wallet-select')?.value||'',days=Math.ceil(rangeMinutes/1440),key=wallet+':'+days;
+    const wallet=marketWallet(),days=Math.ceil(rangeMinutes/1440),key=wallet+':'+days;
     if(key!==historyKey){historyKey=key;historyPoints=[];historySource='';historyFetched=0;draw();}
     if(historyBusy||Date.now()-historyFetched<60000)return;
     historyBusy=true;const request=++historyRequest;
@@ -116,7 +118,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     const referenceMode=data.displaySource==='reference';
     const shortRange=rangeMinutes<=5;
     const interval=chartInterval();
-    const observations=archived()?historyPoints.map(p=>({t:p.t,mid:p.close,open:p.open,high:p.high,low:p.low})):referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
+    const observations=archived()?historyPoints.map(p=>({t:p.t,mid:p.close,open:p.open,high:p.high,low:p.low})):referenceMode?(data.referencePoints||[]).map(p=>({t:p.t,mid:p.price})):(shortRange&&recentTicks.length?recentTicks:data.points||[]).map(p=>({t:p.bucket??p.t,mid:p.close??p.mark??(p.bid+p.ask)/2,open:p.open,high:p.high,low:p.low}));
     for(const p of observations){
       if(!Number.isFinite(p.t)||!Number.isFinite(p.mid))continue;
       const ts=Math.floor(p.t/interval)*interval;
@@ -140,7 +142,7 @@ const tr=text=>window.TreasuryText?.(text)||text;
     const referenceOnly=!archived()&&data.displaySource==='reference';
     const candles=archived()||(!referenceOnly&&Boolean((data.points||[]).length));
     const resolution=interval===5000?'5s':interval===3600000?'H1':'M1';
-    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+' '+(referenceOnly?tr('reference observations'):archived()?(historySource==='gold_reference_archive'?tr('Reference archive'):brokerTime()?tr('MT5 archive · broker time'):'MT5 bid '+resolution+' '+tr('candles')):tr('observed')+' '+resolution+' '+tr('candles'))+' · '+(archived()?((coverage.end-bars[0].t+interval)/86400000).toFixed(1)+' '+tr('days'):Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s')+' '+tr('coverage')+(fixedRange()&&coverage.end-bars[0].t+interval<coverage.span-interval?' · '+tr('Partial coverage'):coverage.span<rangeMinutes*60000?' · '+tr('Auto-fit'):''):tr(archived()?'Waiting for recorded history':'Waiting for observed candles');
+    if(coverageLabel)coverageLabel.textContent=bars.length?bars.length+' '+(referenceOnly?tr('reference observations'):archived()?(historySource==='vembit_mark_ohlc'?'Vembit mark '+resolution+' '+tr('candles'):historySource==='gold_reference_archive'?tr('Reference archive'):brokerTime()?tr('MT5 archive · broker time'):'MT5 bid '+resolution+' '+tr('candles')):tr('observed')+' '+resolution+' '+tr('candles'))+' · '+(archived()?((coverage.end-bars[0].t+interval)/86400000).toFixed(1)+' '+tr('days'):Math.max(1,Math.ceil((coverage.end-bars[0].t+interval)/1000))+'s')+' '+tr('coverage')+(fixedRange()&&coverage.end-bars[0].t+interval<coverage.span-interval?' · '+tr('Partial coverage'):coverage.span<rangeMinutes*60000?' · '+tr('Auto-fit'):''):tr(archived()?'Waiting for recorded history':'Waiting for observed candles');
     const pad={l:16,r:88,t:15,b:32},pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b);
     const gold='#d3ac60',blue='#6ca5c5',violet='#a88dc1';
     ctx.strokeStyle='#29343c';ctx.fillStyle='#8a959d';ctx.lineWidth=1;ctx.font='12px system-ui, sans-serif';
@@ -259,7 +261,17 @@ const tr=text=>window.TreasuryText?.(text)||text;
   let lastWallet=null;
   const usd=v=>Number.isFinite(v)?new Intl.NumberFormat('en-US',
     {style:'currency',currency:'USD',maximumFractionDigits:2}).format(v):'—';
-  function renderPrice({brokerFresh,ref,quote,feed}){
+  function renderPrice({brokerFresh,ref,quote,feed,marketSource,mark}){
+    if(marketSource==='vembit'){
+      data.displaySource='vembit';
+      const fresh=mark?.fresh&&Date.now()-mark.at<=15000;
+      const label=fresh?'VEMBIT · MARKET MARK':'VEMBIT · STALE / NO DATA';
+      const detail='Provider mark · paper spread modeled separately';
+      for(const id of ['gold-current-price','gold-chart-price']){const el=document.getElementById(id);if(el)el.textContent=usd(mark?.mark);}
+      for(const [id,value] of [['gold-bid-ask',detail],['gold-source-label',label],['gold-status-text',detail],['gold-last-tick',mark?new Date(mark.at).toISOString().slice(0,19).replace('T',' ')+' UTC':'—']]){const el=document.getElementById(id);if(el)el.textContent=value;}
+      const status=document.getElementById('gold-feed-status');if(status){status.textContent=label;status.className='status '+(fresh?'positive':'neutral');}
+      return;
+    }
     const stored=!brokerFresh&&closedSnapshot;
     const reference=!brokerFresh&&!stored&&ref?.fresh;
     data.displaySource=brokerFresh||stored?'broker':reference?'reference':'none';
@@ -294,12 +306,12 @@ const tr=text=>window.TreasuryText?.(text)||text;
   }
   async function refreshMarket(){
     if(document.hidden||snapshotRequest||authExpired)return;
-    const selected=document.getElementById("wallet-select")?.value||"";
+    const selected=marketWallet();
     if(selected===lastWallet&&!latestMarket?.brokerFresh&&scheduledClosure(latestMarket?.feed)&&Date.now()-lastMarketPoll<15000)return;
     snapshotRequest=true;lastMarketPoll=Date.now();
     if(archived())void refreshHistory();
     try{
-      const wallet=document.getElementById('wallet-select')?.value||'';
+      const wallet=marketWallet();
       const switched=wallet!==lastWallet;
       if(switched){closedSnapshot=null;latestMarket=null;closeRequestedAt=0;historyKey='';historyPoints=[];historySource='';historyFetched=0;historyRequest++;if(lastWallet!==null){markerPanel.close();data.points=[];data.annotations=[];recentTicks=[];}lastFull=0;lastWallet=wallet;draw();}
       const full=switched||Date.now()-lastFull>10000;
@@ -309,8 +321,19 @@ const tr=text=>window.TreasuryText?.(text)||text;
       if(response.status===401){authExpired=true;throw new Error('Session expired');}
       if(!response.ok)throw new Error('Market snapshot unavailable');
       const payload=await response.json();
-      if((document.getElementById('wallet-select')?.value||'')!==wallet)return;
+      if((marketWallet())!==wallet)return;
       if(!payload?.ok||!Array.isArray(payload.points))throw new Error('Invalid market snapshot');
+      if(payload.displaySource==='vembit'){
+        const incoming=payload.points.filter(p=>[p.t,p.open,p.high,p.low,p.close].every(Number.isFinite));
+        const merged=new Map((full?[]:data.points||[]).map(p=>[p.t,p]));for(const p of incoming)merged.set(p.t,p);
+        data.points=[...merged.values()].sort((a,b)=>a.t-b.t).slice(-500);
+        if(full){lastFull=Date.now();recentTicks=payload.recentTicks||[];}
+        const mark=payload.mark;
+        if(mark?.fresh&&Number.isFinite(mark.mark)&&!recentTicks.some(p=>p.t===mark.at))recentTicks.push({t:mark.at,mark:mark.mark});
+        if(mark)recentTicks=recentTicks.filter(p=>p.t>mark.at-300000).sort((a,b)=>a.t-b.t);
+        latestMarket={marketSource:'vembit',mark,brokerFresh:false};
+        renderPrice(latestMarket);if(canvas.offsetParent)draw();return;
+      }
       const incoming=payload.points.filter(p=>Number.isFinite(p.t)&&Number.isFinite(p.bid)
         &&Number.isFinite(p.ask)&&p.bid>0&&p.ask>=p.bid).sort((a,b)=>a.t-b.t);
       if(full){lastFull=Date.now();if(incoming.length||!data.points?.length)data.points=incoming;if(payload.recentTicks?.length||!recentTicks.length)recentTicks=payload.recentTicks||[];}
