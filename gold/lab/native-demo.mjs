@@ -31,7 +31,7 @@ export function createNativeDemo({definitions,capital,at,quote,rows,variant='bas
  if(!preparation.ready)throw new RangeError('native_demo_feed_or_history_not_ready');
  const state=createArena({ids:definitions.map(s=>s.id),definitions,capital,at});
  state.marketSource=NATIVE_DEMO_SOURCE;
- state.walletType='native_virtual';
+ state.walletType='native_virtual';state.barBasis='provider_bid';
  if(variant==='paper_optimized'){
   state.mode='paper_optimized';state.researchMatchedRisk=true;state.startupPolicy='latest_closed_v1';state.adaptivePolicy='adaptive_v1';
  }
