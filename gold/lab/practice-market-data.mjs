@@ -6,7 +6,7 @@ const finite=v=>typeof v==='string'&&v.trim()!==''||typeof v==='number'?Number(v
 const number=v=>{const n=finite(v);if(!Number.isFinite(n)||n<=0)throw new RangeError('invalid_provider_price');return n};
 function instrument(symbol){if(!Object.hasOwn(SYMBOLS,symbol))throw new RangeError('unsupported_symbol');return SYMBOLS[symbol]}
 export function normalizePracticeQuote(p,symbol,now=Date.now(),maxAge=45000){
- if(p?.instrument!==instrument(symbol)||p.tradeable!==true||p.status!=='tradeable')throw new RangeError('provider_market_closed');
+ if(p?.instrument!==instrument(symbol)||(p.tradeable!==undefined?p.tradeable!==true:p.status!=='tradeable'))throw new RangeError('provider_market_closed');
  const at=Date.parse(p.time),bid=number(p.bids?.[0]?.price),ask=number(p.asks?.[0]?.price);
  if(!Number.isFinite(at)||at>now||now-at>maxAge||ask<bid)throw new RangeError('invalid_or_stale_quote');
  return {symbol,at,bid,ask,source:'oanda_practice',paperOnly:true};
@@ -17,7 +17,7 @@ export function normalizePracticeCandles(data,symbol,frame,asOf){
  const rows=[],seen=new Set();
  for(const b of data.candles){
   const at=Date.parse(b.time);
-  if(!b.complete||!Number.isFinite(at)||at+width>asOf)continue;
+  if(b.complete!==true||!Number.isFinite(at)||at+width>asOf)continue;
   if(seen.has(at))throw new RangeError('duplicate_provider_bar');seen.add(at);
   const o=number(b.bid?.o),h=number(b.bid?.h),l=number(b.bid?.l),c=number(b.bid?.c);
   if(h<Math.max(o,l,c)||l>Math.min(o,c))throw new RangeError('invalid_provider_bar');
@@ -44,7 +44,7 @@ export function createPracticeMarketData({accountId,token,fetcher=globalThis.fet
   async candles(symbol,frame,count=500){
    if(!Object.hasOwn(FRAMES,frame)||!Number.isInteger(count)||count<1||count>5000)throw new RangeError('invalid_history_request');
    const asOf=now();
-   const data=await get('/instruments/'+instrument(symbol)+'/candles',{granularity:frame,count:String(count),price:'B',smooth:'false'});
+   const data=await get('/accounts/'+account+'/instruments/'+instrument(symbol)+'/candles',{granularity:frame,count:String(count),price:'B',smooth:'false',dailyAlignment:'0',alignmentTimezone:'UTC'});
    return normalizePracticeCandles(data,symbol,frame,asOf);
   }
  });
