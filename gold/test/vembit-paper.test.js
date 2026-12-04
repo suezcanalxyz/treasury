@@ -46,3 +46,40 @@ test('historical requests are made only when their timeframe bucket advances',as
  assert.equal((await refreshVembitHistory(opts)).requests,0);
  clock+=60000;assert.equal((await refreshVembitHistory(opts)).requests,1);assert.equal(calls.at(-1),'1m');
 });
+
+test('native start routes Vembit and keeps source and spread pinned through advancement',async t=>{
+ const {startArena,getDemoPreparation,arenaConnections}=await import('../lab/arena-store.mjs');
+ const {advanceNativeArena}=await import('../lab/native-arena-store.mjs');
+ const vars={TREASURY_NATIVE_DEMO_ENABLED:'1',TREASURY_MARKET_DATA_APPROVED:'1',TREASURY_NATIVE_MARKET_PROVIDER:'vembit',TREASURY_VEMBIT_PAPER_SPREAD_USD:'.3',TREASURY_ADMIN_SUBJECT:'fixture-admin'};
+ for(const [k,v] of Object.entries(vars)){const old=process.env[k];process.env[k]=v;t.after(()=>{if(old===undefined)delete process.env[k];else process.env[k]=old;});}
+ const now=Date.now(),end=Math.floor(now/60000)*60000;
+ const candles=rows.map((b,i)=>({...b,resolution:'1m',bar_at:new Date(end-(rows.length-i)*60000),closed_at:new Date(end-(rows.length-i-1)*60000)}));
+ const stored=new Map(),calls=[];
+ const db={query:async(sql,args=[])=>{
+  calls.push({sql,args});
+  if(sql.includes('strategy_library_revision r LEFT JOIN'))return {rows:[{strategy_id:'TR-01',revision:2,definition:{...baseDefinition('TR-01'),version:2},decision:'approve_demo',author_subject:'fixture-author'}]};
+  if(sql.includes('FROM treasury.treasury_mt5_connection')||sql.includes('FROM treasury.treasury_demo'))return {rows:[]};
+  if(sql.includes('FROM treasury.vembit_candle'))return {rows:candles};
+  if(sql.includes('FROM treasury.vembit_mark'))return {rows:[{symbol:'XAUUSD',observed_at:sql.includes('observed_at>$2')?new Date(args[1].getTime()+1000):new Date(now-1),mark:'3500'}]};
+  if(sql.startsWith('INSERT INTO treasury.gold_arena')){
+   const row={id:'run-'+args[0],author_subject:args[0],connection_id:null,state:JSON.parse(args[1]),started_at:args[2],updated_at:args[2]};
+   stored.set(args[0],row);return {rows:[row]};
+  }
+  if(sql.includes('FROM treasury.gold_arena')&&sql.includes('FOR UPDATE'))return {rows:stored.has(args[0])?[stored.get(args[0])]:[]};
+  if(sql.startsWith('UPDATE treasury.gold_arena')){stored.get(args[2]).state=JSON.parse(args[1]);return {rowCount:1,rows:[]};}
+  throw Error('unexpected query '+sql);
+ }};
+ const input={connectionId:'native',ids:['TR-01'],capital:100,variant:'baseline'};
+ assert.equal((await getDemoPreparation(db,'owner',input)).ready,true);
+ assert.equal((await arenaConnections(db,'owner'))[0].marketSource,'vembit');
+ const a=await startArena(db,'owner',input);assert.equal(a.marketSource,'vembit');assert.equal(a.costProfile.spreadUsd,.3);
+ assert.equal(stored.get('owner').connection_id,null);
+ process.env.TREASURY_NATIVE_MARKET_PROVIDER='oanda_practice';
+ process.env.TREASURY_VEMBIT_PAPER_SPREAD_USD='.6';
+ const tick=stored.get('owner').state.lastTick+2000;
+ assert.equal(await advanceNativeArena(db,'owner',tick,'oanda_practice'),false);
+ assert.equal(await advanceNativeArena(db,'owner',tick,'vembit'),true);
+ assert.equal(stored.get('owner').state.quotes,1);
+ assert.equal(stored.get('owner').state.costProfile.spreadUsd,.3);
+ assert.ok(!calls.some(c=>c.sql.includes('treasury.shared_market_quote')));
+});
