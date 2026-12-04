@@ -1,6 +1,8 @@
 import {loadGoldReferenceArchive} from '../../gold/reference-gold.js';
 import {securityHeaders,workspaceSubjectForRequest} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
+import {nativeDemoEnabled,nativeProvider} from '../../gold/lab/native-arena-store.mjs';
+import {vembitChartCandles} from '../../gold/lab/vembit-market-store.mjs';
 import {readJsonBody} from '../../gold/feed-policy.js';
 import {accountIdentity,isToken} from '../../gold/device-pairing.js';
 import {loadCalibratedHistory} from '../../gold/lab/history-continuity.mjs';
@@ -47,8 +49,13 @@ export default async function history(req,res){
  if(req.method!=='GET')return reply(405,{ok:false});
  const subject=await workspaceSubjectForRequest(req);if(!subject)return reply(401,{ok:false});
  const p=new URL(req.url,'https://treasury.suezcanal.xyz').searchParams, wallet=p.get('wallet'),days=Number(p.get('days')||93),resolution=p.get('resolution')||'H1';
- if((wallet&&!uuid.test(wallet))||![1,7,30,93].includes(days)||!['M1','M15','H1'].includes(resolution)||(resolution==='M1'&&days!==1)||(resolution==='M15'&&days>7))return reply(400,{ok:false});
+ if((wallet&&wallet!=='native'&&!uuid.test(wallet))||![1,7,30,93].includes(days)||!['M1','M15','H1'].includes(resolution)||(resolution==='M1'&&days!==1)||(resolution==='M15'&&days>7))return reply(400,{ok:false});
  const db=database();
+ if(wallet==='native'){
+  if(!nativeDemoEnabled()||nativeProvider()!=='vembit')return reply(404,{ok:false,error:'native_market_unavailable'});
+  const interval={M1:'1m',M15:'15m',H1:'1h'}[resolution];
+  return reply(200,{ok:true,source:'vembit_mark_ohlc',resolution,points:await vembitChartCandles(db,'XAUUSD',interval,Date.now(),{days,limit:2500})});
+ }
  const referenceArchive=async()=>reply(200,{ok:true,source:'gold_reference_archive',resolution,points:await loadGoldReferenceArchive(db,days,resolution)});
  if(!wallet)return await referenceArchive();
  const {rows:[account]}=await db.query("SELECT c.id,c.broker_server FROM treasury.treasury_mt5_connection c WHERE c.id=$1 AND c.author_subject=$2 AND c.status='verified_readonly'",[wallet,subject]);
