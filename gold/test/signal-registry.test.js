@@ -22,3 +22,28 @@ test('existing price-only strategies preserve direct evaluator results',()=>{
   assert.deepEqual(evaluateArenaSignal({definition:s,id:s.id,state,quote:q,costs:COSTS,externalSignal:null,intra:false,higher}),{...evaluatePriceOnly(s.id,input,s),executionEnabled:false},s.id);
  }
 });
+
+test('legacy dispatch matches original unseeded transition, persists through arena',async()=>{
+ const {LIBRARY}=await import('../lab/library-review.mjs');
+ const {advanceResearchPaper}=await import('../lab/paper-basket.js');
+ const {advanceArenaLegacy}=await import('../lab/arena-signal-adapters.mjs');
+ const {advanceArena}=await import('../lab/arena.mjs');
+ const at=Date.UTC(2026,10,24,12),q={at:at+1000,bid:3500,ask:3500.15};
+ for(const s of LIBRARY.filter(s=>s.signal==='legacy_gold')){
+  const state=createArena({ids:[s.id],capital:100,at});
+  const settings={engine:'gold-research-v1',candidateId:s.id,libraryRisk:{riskPct:s.risk.riskPct,atrMultiple:s.risk.stopATR,targetR:s.risk.targetR,maxHoldMinutes:s.risk.holdMin,maxSpreadFraction:s.risk.maxCostFraction}};
+  const expected=advanceResearchPaper(null,settings,100,{...q,symbol:'XAUUSD'},q.at);
+  const result=advanceArenaLegacy({definition:s,state,quote:q,previous:null});
+  assert.deepEqual(result.next,expected,s.id);assert.equal(result.executionEnabled,false);
+  advanceArena(state,q);assert.deepEqual(state.legs[0].legacyState,expected,s.id);
+ }
+});
+test('intrabar dispatch preserves direct evaluator on identical quote history',async()=>{
+ const {INTRABAR_STRATEGIES,intrabarEntry}=await import('../lab/intrabar.mjs');
+ const at=Date.UTC(2026,10,24,12),q={at,bid:3500,ask:3500.15};
+ for(const s of INTRABAR_STRATEGIES){
+  const state=createArena({ids:[s.id],capital:100,at});
+  state.intrabarQuotes=[];
+  assert.deepEqual(evaluateArenaSignal({definition:s,id:s.id,state,quote:q,costs:COSTS,externalSignal:null,intra:true,higher:60}),{...intrabarEntry(s,[],q,COSTS),executionEnabled:false},s.id);
+ }
+});
