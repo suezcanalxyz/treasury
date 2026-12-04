@@ -1,5 +1,7 @@
 import {securityHeaders,workspaceSubjectForRequest} from '../../gold/auth.js';
 import {database} from '../../gold/store.js';
+import {nativeDemoEnabled,nativeProvider} from '../../gold/lab/native-arena-store.mjs';
+import {latestVembitMark,vembitChartCandles,vembitChartMarks} from '../../gold/lab/vembit-market-store.mjs';
 import {getGoldReference,persistGoldReference,loadGoldReferenceHistory} from '../../gold/reference-gold.js';
 
 // Authenticated near-real-time dashboard snapshot. No API key or broker credential in response.
@@ -14,6 +16,12 @@ export default async function market(req,res){
   const db=database();
   const params=new URL(req.url||'/api/gold/market','https://treasury.suezcanal.xyz').searchParams;
   const fast=params.has('fast'),requested=params.get('wallet');
+  if(requested==='native'){
+   if(!nativeDemoEnabled()||nativeProvider()!=='vembit'){res.statusCode=404;return res.end(JSON.stringify({ok:false,error:'native_market_unavailable'}));}
+   const at=Date.now();
+   const [mark,points,recentTicks]=await Promise.all([latestVembitMark(db,'XAUUSD',at),vembitChartCandles(db,'XAUUSD','1m',at,{limit:fast?3:500}),fast?[]:vembitChartMarks(db,'XAUUSD',at)]);
+   return res.end(JSON.stringify({ok:true,connectionId:'native',displaySource:'vembit',marketSource:'vembit',mark:mark?{...mark,fresh:at-mark.at<=15000}:null,points,recentTicks,partial:fast,executionEnabled:false,quote:null,feed:null,reference:null}));
+  }
   if(requested&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requested)){res.statusCode=400;return res.end(JSON.stringify({ok:false}));}
   const {rows:[account]}=await db.query(`SELECT c.id,c.environment,c.broker_server,c.wallet_observed_at,c.device_id FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject
     WHERE c.author_subject=$1 AND c.status='verified_readonly' AND d.revoked_at IS NULL AND d.paired_at IS NOT NULL AND ($2::uuid IS NULL OR c.id=$2) ORDER BY c.wallet_observed_at DESC NULLS LAST LIMIT 1`,[subject,requested||null]);
@@ -54,6 +62,7 @@ export default async function market(req,res){
    environment:feed.environment,brokerServer:feed.broker_server,heartbeatFresh,quoteFresh:Boolean(freshness),wallet:heartbeatFresh&&feed.state==='connected'&&Date.now()-Date.parse(feed.wallet_at)<45000?feed.wallet:null}:null}));
  }catch(error){
   console.warn('Treasury market snapshot unavailable',error?.code||error?.name);
+  if(new URL(req.url||'/api/gold/market','https://treasury.suezcanal.xyz').searchParams.get('wallet')==='native'){res.statusCode=503;return res.end(JSON.stringify({ok:false,error:'native_market_unavailable'}));}
   if(!reference)reference=await getGoldReference();
   if(reference){
     const t=Date.parse(reference.updatedAt);
