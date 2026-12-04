@@ -47,3 +47,13 @@ test('intrabar dispatch preserves direct evaluator on identical quote history',a
   assert.deepEqual(evaluateArenaSignal({definition:s,id:s.id,state,quote:q,costs:COSTS,externalSignal:null,intra:true,higher:60}),{...intrabarEntry(s,[],q,COSTS),executionEnabled:false},s.id);
  }
 });
+
+test('unregistered and malformed adapters cannot grant execution',()=>{
+ assert.throws(()=>createSignalRegistry({bad:42}),TypeError);
+ const r=createSignalRegistry({bad:()=>null,async:async()=>({side:1}),pretend:()=>({executionEnabled:true,side:1})});
+ const ctx={asOf:100,bars:[],feedReady:true};
+ assert.deepEqual(r.engines(),['bad','async','pretend']);
+ for(const engine of ['bad','async'])assert.deepEqual(r.evaluate({engine},ctx),{eligible:false,reason:'invalid_adapter_result',executionEnabled:false});
+ assert.equal(r.evaluate({engine:'pretend'},ctx).executionEnabled,false);
+ assert.equal(r.evaluate({engine:'pretend'},{...ctx,bars:[null]}).reason,'unclosed_or_future_bar');
+});
