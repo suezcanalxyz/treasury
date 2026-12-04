@@ -1,8 +1,9 @@
-import {ingestIntrabar,intrabarEntry} from './intrabar.mjs';
+import {ingestIntrabar} from './intrabar.mjs';
+import {evaluateArenaSignal} from './arena-signal-adapters.mjs';
 import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
-import {STRATEGIES,evaluatePriceOnly,evaluateExit,features} from './strategy-library.mjs';
+import {STRATEGIES,evaluateExit,features} from './strategy-library.mjs';
 import {LIBRARY} from './library-review.mjs';
 import {advanceResearchPaper,seedResearchPaper} from './paper-basket.js';
 const MIN=60000,FRAMES=[1,5,15,60,240],BY_ID=new Map(LIBRARY.map(s=>[s.id,s]));
@@ -97,7 +98,7 @@ export function advanceArena(state,q){
   else{if(!boundaries.has(s.tf)&&!externalSignal)continue;const closedAt=state.bars[s.tf].closed.at(-1)?.t;if(!Number.isFinite(closedAt)||closedAt===l.lastEvaluatedBar)continue;l.lastEvaluatedBar=closedAt;}
   if(gap>30000){reject(l,"quote_gap");continue;}
   const higher=s.tf===60?240:60;
-  const signal=intra?intrabarEntry(s,state.intrabarQuotes??[],q,costs):evaluatePriceOnly(l.id,{...q,quoteAt:q.at,bars:state.bars[s.tf].closed,context:{costs,higherBars:state.bars[higher].closed,microHigherBars:state.bars[5].closed,adaptiveHigherBars:state.bars[s.tf===1?5:s.tf===5?15:s.tf===15?60:240].closed,historyCalendar:state.historyPolicy?.calendar===true,intermarket:externalSignal},riskState:{allowed:true}},s);
+  const signal=evaluateArenaSignal({definition:s,id:l.id,state,quote:q,costs,externalSignal,intra,higher});
   if(adaptiveMode)l.lastSignalDiagnostics={at:q.at,reason:signal.reason,regime:signal.regime??null,...(signal.diagnostics||{})};
   if(!signal.side){reject(l,signal.reason);continue;}
   const entry=signal.side===1?q.ask+costs.slippagePerSide:q.bid-costs.slippagePerSide;
