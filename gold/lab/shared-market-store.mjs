@@ -1,8 +1,9 @@
 import {NATIVE_DEMO_SOURCE,nativeQuoteReady,nativeHistory} from './native-demo.mjs';
 const SYMBOL='XAUUSD';
 const SOURCE=NATIVE_DEMO_SOURCE;
-const quoteFrom=r=>r?{source:r.source,symbol:r.symbol,at:Date.parse(r.observed_at),bid:Number(r.bid),ask:Number(r.ask),paperOnly:true}:null;
-const candleFrom=r=>({source:r.source,symbol:r.symbol,resolution:r.resolution,bar_at:new Date(r.bar_at).toISOString(),closedAt:Date.parse(r.closed_at),open_price:Number(r.open_price),high_price:Number(r.high_price),low_price:Number(r.low_price),close_price:Number(r.close_price)});
+const epoch=value=>value instanceof Date?value.getTime():Date.parse(value);
+const quoteFrom=r=>r?{source:r.source,symbol:r.symbol,at:epoch(r.observed_at),bid:Number(r.bid),ask:Number(r.ask),paperOnly:true}:null;
+const candleFrom=r=>({source:r.source,symbol:r.symbol,resolution:r.resolution,bar_at:new Date(r.bar_at).toISOString(),closedAt:epoch(r.closed_at),open_price:Number(r.open_price),high_price:Number(r.high_price),low_price:Number(r.low_price),close_price:Number(r.close_price)});
 
 export async function persistSharedQuote(db,quote,at=Date.now()){
  if(!nativeQuoteReady(quote,at))throw new RangeError('invalid_shared_quote');
