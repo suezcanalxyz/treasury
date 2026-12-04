@@ -29,18 +29,23 @@ export async function collectVembitWindow({provider,ingestDb,symbols=DEFAULT_MAR
  return {count,inserted,latest:Object.fromEntries(latest)};
 }
 // Backfill independent native timeframes; no synthetic missing candles.
-export async function refreshVembitHistory({provider,ingestDb,symbols=DEFAULT_MARKETS,initial=false,now=Date.now}){
- let inserted=0,rejected=0;
- for(const symbol of symbols)for(const interval of ['1m','5m','15m','1h','4h','1d']){
-  const {rows,rejected:bad}=await provider.history(symbol,interval,initial?500:5);
+export async function refreshVembitHistory({provider,ingestDb,symbols=DEFAULT_MARKETS,checkpoint={},now=Date.now}){
+ const frames={'1m':60000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000};
+ let inserted=0,rejected=0,requests=0;
+ for(const symbol of symbols)for(const [interval,width] of Object.entries(frames)){
+  const key=symbol+':'+interval,bucket=Math.floor(now()/width)*width;
+  if(checkpoint[key]===bucket)continue;
+  const initial=checkpoint[key]===undefined;
+  const {rows,rejected:bad}=await provider.history(symbol,interval,initial?500:5);requests++;
   inserted+=await persistVembitCandles(ingestDb,rows,now());rejected+=bad;
   // Extra page warms M5/H4 aggregations from M1/H1, instead of guessing gaps.
   if(initial&&['1m','1h'].includes(interval)&&rows.length){
-   const older=await provider.history(symbol,interval,500,rows[0].t);
+   const older=await provider.history(symbol,interval,500,rows[0].t);requests++;
    inserted+=await persistVembitCandles(ingestDb,older.rows,now());rejected+=older.rejected;
   }
+  checkpoint[key]=bucket;
  }
- return {inserted,rejected};
+ return {inserted,rejected,requests};
 }
 export async function advanceVembitAccounts({appPool,now=Date.now,adminSubject=null}){
  const {rows}=await appPool.query('SELECT subject FROM treasury.workspace_member WHERE enabled=true ORDER BY subject');
@@ -67,11 +72,11 @@ async function main(){
  const looping=process.argv.includes('--loop'),adminSubject=process.env.TREASURY_ADMIN_SUBJECT;
  const opts={provider,ingestDb,signal:stop.signal};
  const run=async(fn,interval)=>{do{try{console.log(JSON.stringify(await fn()));}catch{console.error('vembit_worker_cycle_failed');if(!looping)process.exitCode=1;}if(looping&&!stop.signal.aborted)await delay(interval,undefined,{signal:stop.signal}).catch(()=>{});}while(looping&&!stop.signal.aborted);};
- let initial=true;
+ const historyCheckpoint={};
  try{
   await Promise.all([
    run(()=>collectVembitWindow({...opts,windowMs:looping?60000:5000}),1000),
-   run(async()=>{const out=await refreshVembitHistory({...opts,initial});initial=false;return out;},60000),
+   run(()=>refreshVembitHistory({...opts,checkpoint:historyCheckpoint}),15000),
    run(()=>advanceVembitAccounts({appPool,adminSubject}),5000)
   ]);
  }finally{await Promise.all([ingestDb.end(),appPool.end()]);}
