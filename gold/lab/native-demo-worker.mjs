@@ -30,7 +30,7 @@ export async function runNativeMarketCycle({provider,ingestDb,appPool,checkpoint
   let db;
   try{
    db=await appPool.connect();await db.query('BEGIN');await scopeArena(db,subject);
-   if(await advanceNativeArena(db,subject,now()))advanced++;
+   if(await advanceNativeArena(db,subject,now(),'oanda_practice'))advanced++;
    await db.query('COMMIT');
   }catch{failed++;if(db)await db.query('ROLLBACK').catch(()=>{});}
   finally{db?.release();}
