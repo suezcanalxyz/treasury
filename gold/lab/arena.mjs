@@ -1,11 +1,10 @@
 import {ingestIntrabar} from './intrabar.mjs';
-import {evaluateArenaSignal} from './arena-signal-adapters.mjs';
+import {evaluateArenaSignal,advanceArenaLegacy} from './arena-signal-adapters.mjs';
 import {adaptiveLearning,recordAdaptive,adaptivePortfolio,adaptiveCapacity} from './adaptive-engine.mjs';
 import {silverEvidence} from './external-evidence.mjs';
 import {closedBucket,knownClosureBetween} from './history-continuity.mjs';
 import {STRATEGIES,evaluateExit,features} from './strategy-library.mjs';
 import {LIBRARY} from './library-review.mjs';
-import {advanceResearchPaper,seedResearchPaper} from './paper-basket.js';
 const MIN=60000,FRAMES=[1,5,15,60,240],BY_ID=new Map(LIBRARY.map(s=>[s.id,s]));
 export const ARENA_VERSION=1;
 export const COSTS=Object.freeze({slippagePerSide:.10,commissionPerSide:.05});
@@ -65,13 +64,9 @@ export function advanceArena(state,q){
   const s=l.definition||BY_ID.get(l.id);if(!s)throw new Error('Unknown persisted variant');
   l.capital=state.capital;
   if(s.signal==='legacy_gold'){
-   const settings={engine:'gold-research-v1',candidateId:s.id,libraryRisk:{riskPct:s.risk.riskPct,atrMultiple:s.risk.stopATR,targetR:s.risk.targetR,maxHoldMinutes:s.risk.holdMin,maxSpreadFraction:s.risk.maxCostFraction}};
-   if(!l.legacyState){
-    const seed=Object.fromEntries([[15,'b15'],[60,'b1'],[240,'b4']].map(([tf,k])=>[k,state.bars[tf].closed.filter(b=>b.t+tf*MIN<=state.startedAt).map(b=>({t:b.t,open:b.o,high:b.h,low:b.l,close:b.c,first:b.t,last:b.t+tf*MIN-MIN}))]));
-    const adequate=seed.b4.length>=50&&seed.b1.length>=50&&seed.b15.length>=28&&state.startedAt-seed.b4.at(-1).t<=9*3600000&&state.startedAt-seed.b1.at(-1).t<=3*3600000&&state.startedAt-seed.b15.at(-1).t<=45*60000&&seed.b15.slice(-13).every((b,i,a)=>!i||b.t-a[i-1].t===15*MIN);
-    l.legacyState=adequate?seedResearchPaper(settings,state.capital,seed):null;
-   }
-   const prev=l.legacyState, next=advanceResearchPaper(prev,settings,state.capital,{...q,symbol:'XAUUSD'},q.at);
+   const result=advanceArenaLegacy({definition:s,state,quote:q,previous:l.legacyState});
+   if(!result.next){reject(l,result.reason||'legacy_transition_unavailable');continue;}
+   const {prev,next}=result;
    const n=next.tradeCount-(prev?.tradeCount||0);
    for(const t of next.trades.slice(0,n)){if(t.pnl>0){l.wins++;l.grossWin+=t.pnl;}else l.grossLoss-=t.pnl;l.recent.unshift({...t,side:t.side==='long'?1:-1});}
    l.recent=l.recent.slice(0,100);l.legacyState=next;l.equity=next.equity;l.realized=next.realized;l.trades=next.tradeCount;l.peak=next.peak;l.maxDD=next.research?.maxDD||0;l.halted=next.halted;l.position=next.position?{...next.position,side:next.position.side==='long'?1:-1}:null;l.decisions=next.decisions||{};l.reason=next.position?'position_open':next.halted?'risk_limit':next.warmup?.ready?'waiting_for_setup':'warmup_or_bar_gap';continue;
