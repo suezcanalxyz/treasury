@@ -1,3 +1,4 @@
+import {nativeDemoEnabled,NATIVE_WALLET,nativeWalletStatus,presentNativeArena,getNativePreparation,startNativeArena} from './native-arena-store.mjs';
 import {preparationStatus} from './demo-preparation.mjs';
 import {loadCalibratedHistory} from './history-continuity.mjs';
 import {resolveSelection} from './library-review.mjs';
@@ -5,10 +6,11 @@ import {advanceArena,arenaSelection,arenaSummary,brokerSeed,createArena,refreshA
 const UUID=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export async function scopeArena(db,subject){await db.query("SELECT set_config('treasury.lab_subject',$1,true)",[subject]);}
 export async function arenaConnections(db,subject){
- const {rows}=await db.query("SELECT c.id,c.broker_server,c.wallet_observed_at,q.tick_at,(c.wallet_observed_at>now()-interval '45 seconds') AS wallet_ready FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject AND d.paired_at IS NOT NULL AND d.revoked_at IS NULL LEFT JOIN treasury.account_quote q ON q.connection_id=c.id AND q.device_id=d.id WHERE c.author_subject=$1 AND c.environment='demo' AND c.status='verified_readonly' ORDER BY q.tick_at DESC NULLS LAST",[subject]);return rows;
+ const {rows}=await db.query("SELECT c.id,c.broker_server,c.wallet_observed_at,q.tick_at,(c.wallet_observed_at>now()-interval '45 seconds') AS wallet_ready FROM treasury.treasury_mt5_connection c JOIN treasury.treasury_mt5_device d ON d.id=c.device_id AND d.author_subject=c.author_subject AND d.paired_at IS NOT NULL AND d.revoked_at IS NULL LEFT JOIN treasury.account_quote q ON q.connection_id=c.id AND q.device_id=d.id WHERE c.author_subject=$1 AND c.environment='demo' AND c.status='verified_readonly' ORDER BY q.tick_at DESC NULLS LAST",[subject]);const native=await nativeWalletStatus(db);return native?[native,...rows]:rows;
 }
-export function presentArena(row){return row?{id:row.id,connectionId:row.connection_id,startedAt:row.started_at,stoppedAt:row.stopped_at,updatedAt:row.updated_at,...arenaSummary(row.state)}:null;}
+export function presentArena(row){if(row?.state?.walletType==='native_virtual')return presentNativeArena(row);return row?{id:row.id,connectionId:row.connection_id,startedAt:row.started_at,stoppedAt:row.stopped_at,updatedAt:row.updated_at,...arenaSummary(row.state)}:null;}
 export async function getDemoPreparation(db,subject,input){
+ if(input.connectionId===NATIVE_WALLET||(!input.connectionId&&nativeDemoEnabled()))return getNativePreparation(db,subject,input);
  const {connectionId,ids,variant='baseline'}=input;
  if(!UUID.test(connectionId||'')||!['baseline','paper_optimized'].includes(variant)||!Array.isArray(ids)||!ids.length)throw new RangeError('Select a demo wallet and strategies');
  const wallets=await arenaConnections(db,subject),wallet=wallets.find(c=>c.id===connectionId);if(!wallet)throw new RangeError('Demo wallet not found');
@@ -17,6 +19,7 @@ export async function getDemoPreparation(db,subject,input){
  return preparationStatus(history,at,definitions,wallet.wallet_ready?Date.parse(wallet.tick_at):NaN);
 }
 export async function startArena(db,subject,input){
+ if(input.connectionId===NATIVE_WALLET||(!input.connectionId&&nativeDemoEnabled()))return startNativeArena(db,subject,input);
  const {connectionId,family='ALL',desk='ALL',strategy='ALL',capital}=input;
  if(!UUID.test(connectionId||'')||!Number.isFinite(capital)||capital<100||capital>10000||Math.round(capital*100)/100!==capital)throw new RangeError('Select a demo feed and $100–10,000 per strategy');
  const ids=input.ids??arenaSelection(family,desk,strategy).map(x=>x.id);
