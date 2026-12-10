@@ -38,7 +38,7 @@ internal static class TreasuryLauncher {
             || string.Equals(uri, "treasury://annotation/", StringComparison.OrdinalIgnoreCase);
     }
     private static int OpenAnnotation() {
-        if (!Confirm("Open Treasury Annotation Basic on this PC? Public BTC market data is fetched from Coinbase; voice and AI processing stay local. No trading services are started.")) return 0;
+        if (!Confirm("Open Treasury Annotation Basic on this PC? Import your existing Treasury XAUUSD historical archive; voice and AI processing stay local. No trading services are started.")) return 0;
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string python = Path.Combine(local, @"Suez\TreasuryConnect\venv\Scripts\python.exe");
         if (!File.Exists(python)) python = Path.Combine(local, @"Programs\Python\Python312\python.exe");
