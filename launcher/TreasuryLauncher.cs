@@ -14,7 +14,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Treasury Launcher")]
 [assembly: AssemblyProduct("Treasury")]
 [assembly: AssemblyCompany("Suez Republic")]
-[assembly: AssemblyVersion("0.7.12.0")]
+[assembly: AssemblyVersion("0.8.0.0")]
 
 internal static class TreasuryLauncher {
     private const string Key = @"Software\Classes\treasury";
@@ -32,7 +32,37 @@ internal static class TreasuryLauncher {
     private static string Root { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Suez", "TreasuryLauncher"); } }
     private static string Installed { get { return Path.Combine(Root, "TreasuryLauncher.exe"); } }
     private static string Command { get { return "\"" + Installed + "\" \"%1\""; } }
-    private static bool Allowed(string uri) { return string.Equals(uri, "treasury://setup", StringComparison.OrdinalIgnoreCase) || string.Equals(uri, "treasury://setup/", StringComparison.OrdinalIgnoreCase) || Reconnect(uri) || MarketOnly(uri); }
+    private static bool Allowed(string uri) { return string.Equals(uri, "treasury://setup", StringComparison.OrdinalIgnoreCase) || string.Equals(uri, "treasury://setup/", StringComparison.OrdinalIgnoreCase) || Reconnect(uri) || MarketOnly(uri) || Annotation(uri); }
+    private static bool Annotation(string uri) {
+        return string.Equals(uri, "treasury://annotation", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(uri, "treasury://annotation/", StringComparison.OrdinalIgnoreCase);
+    }
+    private static int OpenAnnotation() {
+        if (!Confirm("Open Treasury Annotation Basic on this PC? Public BTC market data is fetched from Coinbase; voice and AI processing stay local. No trading services are started.")) return 0;
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string python = Path.Combine(local, @"Suez\TreasuryConnect\venv\Scripts\python.exe");
+        if (!File.Exists(python)) python = Path.Combine(local, @"Programs\Python\Python312\python.exe");
+        if (!File.Exists(python)) {
+            Alert("Python 3.12 x64 is required. Install it for this user from python.org or complete Treasury guided setup first.");
+            return 3;
+        }
+        string directory = Path.Combine(local, "Suez", "TreasuryAnnotation");
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "annotation-" + Guid.NewGuid().ToString("N") + ".py");
+        try {
+            using (var src = Assembly.GetExecutingAssembly().GetManifestResourceStream("Treasury.AnnotationBasic.py")) {
+                if (src == null) throw new InvalidOperationException("Annotation resource missing.");
+                using (var dest = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) src.CopyTo(dest);
+            }
+            using (var child = Process.Start(new ProcessStartInfo {
+                FileName = python, Arguments = "\"" + path + "\"", UseShellExecute = false,
+                CreateNoWindow = false, WorkingDirectory = directory
+            })) {
+                if (child == null) throw new IOException("Annotation process could not start.");
+                child.WaitForExit(); return child.ExitCode;
+            }
+        } finally { try { File.Delete(path); } catch (IOException) {} }
+    }
     private static bool Reconnect(string uri) { return string.Equals(uri, "treasury://reconnect", StringComparison.OrdinalIgnoreCase) || string.Equals(uri, "treasury://reconnect/", StringComparison.OrdinalIgnoreCase); }
     private static bool MarketOnly(string uri) {
         return string.Equals(uri, "treasury://reconnect-market", StringComparison.OrdinalIgnoreCase)
@@ -299,12 +329,16 @@ internal static class TreasuryLauncher {
     }
     [STAThread]
     private static int Main(string[] args) {
-        if (args.Length == 1 && args[0] == "--self-test") return Allowed("treasury://setup") && Allowed("treasury://setup/") && Allowed("treasury://reconnect") && !Allowed("treasury://reconnect?cmd=x") && !Allowed("treasury://setup?cmd=x") && !Allowed("treasury://install") && !Allowed("treasury://setup/anything") && Script().Length > 1000 && TestReopen() && TestProtocolRoutes() && TestUpgradeReplacement() ? 0 : 1;
+        if (args.Length == 1 && args[0] == "--self-test") return Allowed("treasury://setup") && Allowed("treasury://setup/") && Allowed("treasury://reconnect") && !Allowed("treasury://reconnect?cmd=x") && !Allowed("treasury://setup?cmd=x") && !Allowed("treasury://install") && !Allowed("treasury://setup/anything") && Script().Length > 1000 && Annotation("treasury://annotation") && !Allowed("treasury://annotation?cmd=x") && Assembly.GetExecutingAssembly().GetManifestResourceInfo("Treasury.AnnotationBasic.py") != null && TestReopen() && TestProtocolRoutes() && TestUpgradeReplacement() ? 0 : 1;
         bool applyingUpdate = (args.Length == 2 || (args.Length == 3 && args[2] == "market-only")) && args[0] == "--apply-update";
         bool marketOnly = applyingUpdate ? args.Length == 3 : args.Length == 1 && MarketOnly(args[0]);
-        if (!applyingUpdate && (args.Length > 1 || (args.Length == 1 && !Allowed(args[0]) && args[0] != "--unregister"))) return 2;
+        if (!applyingUpdate && (args.Length > 1 || (args.Length == 1 && !Allowed(args[0]) && args[0] != "--unregister" && args[0] != "--annotation"))) return 2;
         try {
             if (!Environment.Is64BitOperatingSystem || !Environment.Is64BitProcess) throw new InvalidOperationException("Windows x64 required.");
+            if (args.Length == 1 && (args[0] == "--annotation" || Annotation(args[0]))) {
+                if (Annotation(args[0]) && !Registered()) { Alert("Install Treasury Launcher first."); return 3; }
+                return OpenAnnotation();
+            }
             if (applyingUpdate) {
                 int previousPid;
                 if (!IsStagedUpdater(Assembly.GetExecutingAssembly().Location) ||
